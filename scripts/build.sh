@@ -1,0 +1,1 @@
+docker run --rm -t --name astra-sim-run-3d  --shm-size=8g -v /Users/oric/assignments/astra-sim:/workspace/astra-sim -w /workspace/astra-sim astra-sim:latest bash -lc 'set -e; cd /workspace/astra-sim; ./build/astra_ns3/build.sh -c 2>&1'

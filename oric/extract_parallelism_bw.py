@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+import argparse
+import re
+from collections import defaultdict
+
+
+def parse_bw_lines(log_path: str):
+    # Patterns emitted by Statistics::dump_parallelism_bw_timeseries()
+    # Example (with logger prefix): [ts] [statistics] [info] DP_BW,sys[0] bins(ns->bytes/ns): 0:123.45 10000:67.89 ...
+    pat = re.compile(r"(DP_BW|PP_BW|TP_BW),sys\[(\d+)\] bins\(ns->bytes/ns\):\s*(.*)$")
+    series = {"DP_BW": defaultdict(float), "PP_BW": defaultdict(float), "TP_BW": defaultdict(float)}
+    with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
+        for raw in f:
+            line = raw.rstrip("\n")
+            m = pat.search(line)
+            if not m:
+                continue
+            label, sys_id, rest = m.groups()
+            for token in rest.split():
+                if ":" not in token:
+                    continue
+                t_str, v_str = token.split(":", 1)
+                try:
+                    t = int(t_str)
+                    v = float(v_str)
+                except ValueError:
+                    continue
+                series[label][t] += v  # sum across systems
+    return series
+
+
+def to_vectors(series):
+    # Union of all ticks
+    ticks = sorted(set(list(series["DP_BW"].keys()) + list(series["PP_BW"].keys()) + list(series["TP_BW"].keys())))
+    dp = [series["DP_BW"].get(t, 0.0) for t in ticks]
+    pp = [series["PP_BW"].get(t, 0.0) for t in ticks]
+    tp = [series["TP_BW"].get(t, 0.0) for t in ticks]
+    return ticks, dp, pp, tp
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("log_path", help="Path to simulation log file")
+    ap.add_argument("--out", help="Optional CSV output path")
+    ap.add_argument("--png", help="Optional path to save a PNG plot")
+    args = ap.parse_args()
+
+    series = parse_bw_lines(args.log_path)
+    ticks, dp, pp, tp = to_vectors(series)
+
+    if args.out:
+        with open(args.out, "w") as f:
+            f.write("time_ns,dp_bytes_per_ns,pp_bytes_per_ns,tp_bytes_per_ns\n")
+            for i, t in enumerate(ticks):
+                f.write(f"{t},{dp[i]},{pp[i]},{tp[i]}\n")
+        print(f"Wrote CSV: {args.out}")
+    else:
+        # Print Python-like vectors for quick copy/paste
+        print("time_ns = [" + ", ".join(str(t) for t in ticks) + "]")
+        print("dp_bw = [" + ", ".join(f"{v}" for v in dp) + "]")
+        print("pp_bw = [" + ", ".join(f"{v}" for v in pp) + "]")
+        print("tp_bw = [" + ", ".join(f"{v}" for v in tp) + "]")
+
+    if args.png:
+        try:
+            import matplotlib
+            matplotlib.use("Agg")
+            import matplotlib.pyplot as plt
+        except Exception as e:
+            print(f"Matplotlib not available: {e}")
+            return
+
+        # Convert x to ms, y to GB/s (1 byte/ns == 1 GB/s)
+        x_ms = [t / 1e6 for t in ticks]
+        dp_gbs = dp
+        pp_gbs = pp
+        tp_gbs = tp
+
+        plt.figure(figsize=(10,4))
+        if ticks:
+            plt.plot(x_ms, dp_gbs, label="DP", linewidth=2)
+            plt.plot(x_ms, pp_gbs, label="PP", linewidth=2)
+            plt.plot(x_ms, tp_gbs, label="TP", linewidth=2)
+        plt.xlabel("Time (ms)")
+        plt.ylabel("Bandwidth (GB/s)")
+        plt.title("Parallelism Bandwidth over Time")
+        plt.legend(loc="best")
+        plt.tight_layout()
+        plt.savefig(args.png, dpi=150)
+        print(f"Wrote PNG: {args.png}")
+
+
+if __name__ == "__main__":
+    main()
+
+

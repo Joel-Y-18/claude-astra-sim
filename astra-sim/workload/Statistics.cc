@@ -32,6 +32,36 @@ void Statistics::record_start(std::shared_ptr<Chakra::ETFeederNode> node,
     const auto type = OperatorStatistics::get_operator_type(node);
     operator_statistics[node_id] =
         OperatorStatistics(node_id, start_time, type);
+    // Classify communication nodes by parallelism type
+    if (type == OperatorStatistics::OperatorType::COMM) {
+        auto& st = operator_statistics[node_id];
+        // Determine if send-like
+        const auto nt = node->type();
+        bool is_send = (nt == ChakraNodeType::COMM_SEND_NODE || nt == ChakraNodeType::COMM_COLL_NODE);
+        st.is_send_like = is_send;
+        // Determine parallelism by involved_dim where applicable
+        Statistics::OperatorStatistics::CommParallelism p = Statistics::OperatorStatistics::CommParallelism::UNKNOWN;
+        if (nt == ChakraNodeType::COMM_COLL_NODE) {
+            if (node->has_attr("involved_dim")) {
+                // Bool list marks which dimension the collective uses
+                const auto& attr = node->get_attr_msg("involved_dim");
+                if (attr.has_bool_list()) {
+                    // Expect exactly one true in our generator
+                    int true_idx = -1;
+                    for (int i = 0; i < attr.bool_list().values_size(); ++i) {
+                        if (attr.bool_list().values(i)) { true_idx = i; break; }
+                    }
+                    if (true_idx == 0) p = OperatorStatistics::CommParallelism::DP;
+                    else if (true_idx == 1) p = OperatorStatistics::CommParallelism::PP;
+                    else if (true_idx == 2) p = OperatorStatistics::CommParallelism::TP;
+                }
+            }
+        } else if (nt == ChakraNodeType::COMM_SEND_NODE || nt == ChakraNodeType::COMM_RECV_NODE) {
+            // Pipeline p2p uses dim1 in our generator
+            p = OperatorStatistics::CommParallelism::PP;
+        }
+        st.comm_parallelism = p;
+    }
     start_times.insert({start_time, node_id});
 }
 
@@ -217,6 +247,53 @@ void Statistics::report(std::shared_ptr<spdlog::logger> logger) const {
 
 void Statistics::report() const {
     report(LoggerFactory::get_logger("statistics"));
+}
+
+void Statistics::dump_parallelism_bw_timeseries() const {
+    // Bin size: 10,000 ns (10 us) default
+    const Tick bin = 10000;
+    auto logger = LoggerFactory::get_logger("statistics");
+    std::map<Tick, double> dp_bw, pp_bw, tp_bw; // bytes/ns per bin
+
+    auto add_interval = [&](Tick s, Tick e, uint64_t bytes,
+                            OperatorStatistics::CommParallelism p) {
+        if (e <= s || bytes == 0) return;
+        double duration = static_cast<double>(e - s);
+        double avg_bw = static_cast<double>(bytes) / duration; // bytes/ns
+        // Spread over bins proportionally (approximation)
+        Tick cs = (s / bin) * bin;
+        for (Tick t = cs; t < e; t += bin) {
+            Tick seg_s = std::max<Tick>(t, s);
+            Tick seg_e = std::min<Tick>(t + bin, e);
+            if (seg_e <= seg_s) continue;
+            double frac = static_cast<double>(seg_e - seg_s) / duration;
+            double contrib = avg_bw * (seg_e - seg_s) / (seg_e - seg_s); // avg over seg = avg_bw
+            Tick key = t;
+            switch (p) {
+                case OperatorStatistics::CommParallelism::DP: dp_bw[key] += contrib; break;
+                case OperatorStatistics::CommParallelism::PP: pp_bw[key] += contrib; break;
+                case OperatorStatistics::CommParallelism::TP: tp_bw[key] += contrib; break;
+                default: break;
+            }
+        }
+    };
+
+    for (const auto& [node_id, st] : operator_statistics) {
+        if (st.type != OperatorStatistics::OperatorType::COMM) continue;
+        if (!st.comm_size.has_value() || !st.comm_parallelism.has_value()) continue;
+        add_interval(st.start_time, st.end_time, st.comm_size.value(), st.comm_parallelism.value());
+    }
+
+    auto dump_map = [&](const char* label, const std::map<Tick,double>& m) {
+        if (m.empty()) return;
+        std::ostringstream oss;
+        oss << label << ",sys[" << workload->sys->id << "] bins(ns->bytes/ns):";
+        for (const auto& [k,v] : m) { oss << " " << k << ":" << v; }
+        logger->info(oss.str());
+    };
+    dump_map("DP_BW", dp_bw);
+    dump_map("PP_BW", pp_bw);
+    dump_map("TP_BW", tp_bw);
 }
 
 void Statistics::extract_utilizations() {

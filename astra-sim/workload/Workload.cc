@@ -572,6 +572,8 @@ void Workload::report() {
                sys->id, curr_tick, curr_tick - hw_resource->tics_gpu_ops);
     stats->post_processing();
     stats->report();
+  // Emit DP/PP/TP bandwidth timeseries to the log (per system)
+  stats->dump_parallelism_bw_timeseries();
     if (this->sys->track_local_mem) {
         this->local_mem_usage_tracker->buildMemoryTrace();
         this->local_mem_usage_tracker->buildMemoryTimeline();

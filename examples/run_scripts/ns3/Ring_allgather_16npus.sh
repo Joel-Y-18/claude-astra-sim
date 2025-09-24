@@ -15,6 +15,11 @@ LOGICAL_TOPOLOGY="${EXAMPLES_DIR:?}"/network/ns3/sample_16nodes_1D.json
 MEMORY="${EXAMPLES_DIR:?}"/remote_memory/analytical/no_memory_expansion.json
 COMM_GROUP_CONFIGURATION="empty"
 
+# Flow file is opened for reading; ensure it exists (empty is fine)
+if [ ! -e "${NS3_DIR}/scratch/output/flow.txt" ]; then
+    : > "${NS3_DIR}/scratch/output/flow.txt"
+fi
+
 cd "${NS3_DIR}/build/scratch"
 
 echo "Running simulation with WORKLOAD: ${WORKLOAD}"

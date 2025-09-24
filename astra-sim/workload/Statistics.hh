@@ -60,6 +60,11 @@ class Statistics {
         std::optional<double>
             network_bandwidth;  // Achieved bandwidth in bytes/ns
 
+        // parallelism classification (for communication nodes)
+        enum class CommParallelism { DP, PP, TP, UNKNOWN };
+        std::optional<CommParallelism> comm_parallelism;  // if COMM
+        std::optional<bool> is_send_like;  // true for SEND and collectives, false for RECV
+
         // remote memory node
 
         // replay node
@@ -89,6 +94,9 @@ class Statistics {
     void report(std::shared_ptr<spdlog::logger> logger) const;
 
     void report() const;
+
+    // Dump per-time-bin bandwidth timeseries split by DP/PP/TP for this sys
+    void dump_parallelism_bw_timeseries() const;
 
   private:
     void extract_type_time();
