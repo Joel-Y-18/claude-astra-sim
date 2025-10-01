@@ -30,3 +30,4 @@ build/astra_htsim/build/
 # runs
 runs
 *~
+__pycache__
