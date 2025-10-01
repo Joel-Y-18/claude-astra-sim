@@ -328,6 +328,9 @@ class Sys : public Callable {
 
     // skip simulation for all nodes and use current duration
     bool replay_only;
+
+    // if true, skip issuing any network communication (COMM nodes are finished immediately)
+    bool no_comm;
 };
 
 }  // namespace AstraSim

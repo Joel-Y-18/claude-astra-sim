@@ -495,6 +495,14 @@ bool Sys::initialize_sys(string name) {
             this->replay_only = false;
         }
     }
+    this->no_comm = false;
+    if (j.contains("no-comm")) {
+        if (j["no-comm"] != 0) {
+            this->no_comm = true;
+        } else {
+            this->no_comm = false;
+        }
+    }
     this->track_local_mem = false;
     if (j.contains("track-local-mem")) {
         if (j["track-local-mem"] != 0) {

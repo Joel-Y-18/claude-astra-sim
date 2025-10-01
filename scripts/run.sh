@@ -1,1 +1,0 @@
-docker run --rm -t --name astra-sim-run-3d  --shm-size=8g -v /Users/oric/assignments/astra-sim:/workspace/astra-sim -w /workspace/astra-sim astra-sim:latest bash -lc 'set -e; cd /workspace/astra-sim/oric; DP=2 PP=2 TP=4 ./3d_parallelism.sh 2>&1 | tee /workspace/astra-sim/log/3d_parallelism_DP2_PP2_TP4.log'

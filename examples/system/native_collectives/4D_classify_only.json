@@ -1,0 +1,18 @@
+{
+  "scheduling-policy": "LIFO",
+  "endpoint-delay": 0,
+  "active-chunks-per-dimension": 1,
+  "preferred-dataset-splits": 1,
+  "all-reduce-implementation": ["ring", "ring", "ring", "ring"],
+  "all-gather-implementation": ["ring", "ring", "ring", "ring"],
+  "reduce-scatter-implementation": ["ring", "ring", "ring", "ring"],
+  "all-to-all-implementation": ["ring", "ring", "ring", "ring"],
+  "collective-optimization": "baseline",
+  "local-mem-bw": 1600,
+  "roofline-enabled": 0,
+  "peak-perf": 900,
+  "trace-enabled": 0,
+  "replay-only": 1,
+  "no-comm": 1
+}
+
