@@ -1,5 +1,17 @@
+OS_NAME=$(uname -s)
+if [ "$OS_NAME" = "Darwin" ]; then
+    HOST_PATH="/Users/$USER/assignments/astra-sim"
+else
+    HOST_PATH="/home/ori.cohen/astra-sim"
+fi
+
+EXTRA_MOUNT=""
+if [ -d "/mnt/bigdisk/ori.cohen" ]; then
+  EXTRA_MOUNT="-v /mnt/bigdisk/ori.cohen:/mnt/bigdisk/ori.cohen"
+fi
+
 docker run --rm -t --name astra-sim-download --shm-size=8g \
-      -v /Users/oric/assignments/astra-sim:/workspace/astra-sim \
+      -v "$HOST_PATH:/workspace/astra-sim" $EXTRA_MOUNT \
         -w /workspace/astra-sim astra-sim:latest bash -lc 'set -e
 DEST=/workspace/astra-sim/examples/workload/eth/MoE8x13B_TP4_PP4_DP8
 mkdir -p "$DEST" && cd "$DEST"

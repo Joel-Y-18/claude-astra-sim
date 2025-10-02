@@ -24,21 +24,10 @@ case "$MODE" in
     echo "Running native 3D parallelism example..."
     cd /workspace/astra-sim/oric
     
-    # Check if 3d_parallelism.sh exists, if not use a basic test
     if [ -f "./3d_parallelism.sh" ]; then
       DP=$DP PP=$PP TP=$TP ./3d_parallelism.sh
     else
-      echo "3d_parallelism.sh not found, running basic test..."
-      # Run a basic native collective test
-      cd /workspace/astra-sim/extern/network_backend/ns-3/build/scratch
-      export LD_LIBRARY_PATH=$PWD:$(dirname $PWD)/lib:$LD_LIBRARY_PATH
-      ./ns3.42-AstraSimNetwork-default \
-        --workload-configuration=/workspace/astra-sim/examples/workload/microbenchmarks/all_reduce/16npus_1MB/all_reduce \
-        --system-configuration=/workspace/astra-sim/examples/system/native_collectives/Ring_4chunks.json \
-        --network-configuration=/workspace/astra-sim/extern/network_backend/ns-3/scratch/config/config_clos16.txt \
-        --remote-memory-configuration=/workspace/astra-sim/examples/remote_memory/analytical/no_memory_expansion.json \
-        --logical-topology-configuration=/workspace/astra-sim/examples/network/ns3/sample_16nodes_1D.json \
-        --comm-group-configuration=empty
+      echo "3d_parallelism.sh not found, exit..."
     fi
     ;;
     
@@ -57,7 +46,7 @@ case "$MODE" in
         echo "Found converted traces in $V3_DIR"
         BASENAME=$(ls $V3_DIR/*.0.et | head -1 | sed "s/\.0\.et$//")
         cd /workspace/astra-sim/extern/network_backend/ns-3/build/scratch
-        export LD_LIBRARY_PATH=$PWD:$(dirname $PWD)/lib:$LD_LIBRARY_PATH
+        export LD_LIBRARY_PATH="$PWD:$(dirname "$PWD")/lib:${LD_LIBRARY_PATH:-}"
         ./ns3.42-AstraSimNetwork-default \
           --workload-configuration="$BASENAME" \
           --system-configuration=/workspace/astra-sim/examples/system/native_collectives/4D_clos.json \
@@ -91,7 +80,7 @@ case "$MODE" in
     SYSTEM_CONFIG="/workspace/astra-sim/examples/system/native_collectives/4D_classify_only.json"
     
     cd /workspace/astra-sim/extern/network_backend/ns-3/build/scratch
-    export LD_LIBRARY_PATH=$PWD:$(dirname $PWD)/lib:$LD_LIBRARY_PATH
+    export LD_LIBRARY_PATH="$PWD:$(dirname "$PWD")/lib:${LD_LIBRARY_PATH:-}"
     
     echo "Running analysis with:"
     echo "  Workload: $WORKLOAD_CONFIG"

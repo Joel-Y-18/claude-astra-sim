@@ -1,5 +1,13 @@
+OS_NAME=$(uname -s)
+if [ "$OS_NAME" = "Darwin" ]; then
+    HOST_PATH="/Users/$USER/assignments/astra-sim"
+else
+    HOST_PATH="/home/ori.cohen/astra-sim"
+fi
+
 docker run --rm -t --name astra-sim-convert --shm-size=8g \
-      -v /Users/oric/assignments/astra-sim:/workspace/astra-sim \
+      -v "$HOST_PATH:/workspace/astra-sim" \
+      -v /mnt/bigdisk/ori.cohen:/mnt/bigdisk/ori.cohen \
         -w /workspace/astra-sim astra-sim:latest bash -lc '
 # Check if et_def_pb2.py exists, if not generate it
 if [ ! -f "extern/graph_frontend/chakra/schema/protobuf/et_def_pb2.py" ]; then

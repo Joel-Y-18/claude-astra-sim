@@ -1,8 +1,20 @@
 #!/bin/bash
 # Analyze node types in MoE chakra trace
 
+OS_NAME=$(uname -s)
+if [ "$OS_NAME" = "Darwin" ]; then
+    HOST_PATH="/Users/$USER/assignments/astra-sim"
+else
+    HOST_PATH="/home/ori.cohen/astra-sim"
+fi
+
+EXTRA_MOUNT=""
+if [ -d "/mnt/bigdisk/ori.cohen" ]; then
+  EXTRA_MOUNT="-v /mnt/bigdisk/ori.cohen:/mnt/bigdisk/ori.cohen"
+fi
+
 docker run --rm -t --name astra-sim-analyze-nodes \
-    -v /Users/oric/assignments/astra-sim:/workspace/astra-sim \
+    -v "$HOST_PATH:/workspace/astra-sim" $EXTRA_MOUNT \
     -w /workspace/astra-sim astra-sim:latest bash -lc '
 
 # Check if et_def_pb2.py exists, if not generate it

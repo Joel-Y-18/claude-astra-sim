@@ -57,12 +57,12 @@ ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 # Set defaults based on mode
 case "$MODE" in
   native)
-    DP=${DP:-8}
-    PP=${PP:-4}
+    DP=${DP:-2}
+    PP=${PP:-2}
     TP=${TP:-4}
-    EP=${EP:-4}
+    EP=${EP:-1}
     CONTAINER_NAME=${CONTAINER_NAME:-"astra-sim-native"}
-    LOG_FILE=${LOG_FILE:-"4d_parallelism_DP${DP}_PP${PP}_TP${TP}_EP${EP}.log"}
+    LOG_FILE=${LOG_FILE:-"3d_parallelism_DP${DP}_PP${PP}_TP${TP}.log"}
     ;;
   moe | moe8x13b)
     DP=${DP:-8}
@@ -76,7 +76,7 @@ case "$MODE" in
     DP=${DP:-8}
     PP=${PP:-4}
     TP=${TP:-4}
-    EP=${EP:-4}
+    EP=${EP:-1}
     CONTAINER_NAME=${CONTAINER_NAME:-"astra-sim-analyze"}
     LOG_FILE=${LOG_FILE:-"analyze_nocomm_DP${DP}_PP${PP}_TP${TP}_EP${EP}.log"}
     ;;
@@ -125,8 +125,13 @@ fi
 mkdir -p "$ROOT_DIR/log"
 
 # Run the Docker container
+EXTRA_MOUNT=()
+if [ -d "/mnt/bigdisk/ori.cohen" ]; then
+  EXTRA_MOUNT=("-v" "/mnt/bigdisk/ori.cohen:/mnt/bigdisk/ori.cohen")
+fi
+
 docker run --rm -t "${NAME_FLAG[@]}" "${MEM_FLAG[@]}" "${SHMEM_FLAG[@]}" \
-  -v "$ROOT_DIR:/workspace/astra-sim" \
+  -v "$ROOT_DIR:/workspace/astra-sim" "${EXTRA_MOUNT[@]}" \
   -w /workspace/astra-sim "$IMAGE" bash -lc "
     $ENV_FLAGS
     ./scripts/run_inside_docker.sh $MODE 2>&1 | tee /workspace/astra-sim/log/$LOG_FILE
