@@ -64,10 +64,6 @@ class Workload : public Callable {
     std::unordered_map<int, DataSet*> collective_comm_wrapper_map;
     bool is_finished;
 
-    // Progress reporting per system
-    uint64_t progress_issued_counter = 0;
-    uint64_t progress_total_nodes = 0;
-
   private:
     // From the ET node, find out the corresponding communicator group, and
     // return the pointer. If no communicator group is specified for this ET

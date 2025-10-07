@@ -87,10 +87,6 @@ Statistics::OperatorStatistics::OperatorType Statistics::OperatorStatistics::
                 ? Statistics::OperatorStatistics::OperatorType::CPU
                 : Statistics::OperatorStatistics::OperatorType::GPU;
         break;
-    case ChakraNodeType::METADATA_NODE:
-        // Treat metadata/replay markers as REPLAY to avoid failing stats
-        stat_node_type = Statistics::OperatorStatistics::OperatorType::REPLAY;
-        break;
     case ChakraNodeType::COMM_COLL_NODE:
     case ChakraNodeType::COMM_SEND_NODE:
     case ChakraNodeType::COMM_RECV_NODE:

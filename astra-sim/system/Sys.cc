@@ -495,14 +495,6 @@ bool Sys::initialize_sys(string name) {
             this->replay_only = false;
         }
     }
-    this->no_comm = false;
-    if (j.contains("no-comm")) {
-        if (j["no-comm"] != 0) {
-            this->no_comm = true;
-        } else {
-            this->no_comm = false;
-        }
-    }
     this->track_local_mem = false;
     if (j.contains("track-local-mem")) {
         if (j["track-local-mem"] != 0) {
@@ -594,8 +586,17 @@ void Sys::call_events() {
             (get<0>(callable))->call(get<1>(callable), get<2>(callable));
         } catch (const std::exception& e) {
             auto logger = LoggerFactory::get_logger("system");
-            logger->critical("warning! a callable is removed before call {}",
-                             e.what());
+            logger->critical("[ERROR] Callable exception at tick {}: {}",
+                             Sys::boostedTick(), e.what());
+            // Log more context about the callable
+            try {
+                auto* cb = get<0>(callable);
+                if (cb) {
+                    logger->critical("[ERROR] Callable type info available");
+                }
+            } catch (...) {
+                logger->critical("[ERROR] Could not get callable info");
+            }
         }
     }
     if (event_queue[Sys::boostedTick()].size() > 0) {

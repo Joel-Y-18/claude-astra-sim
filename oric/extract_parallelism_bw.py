@@ -77,14 +77,16 @@ def main():
         tp_gbs = tp
 
         plt.figure(figsize=(10,4))
-        if ticks:
-            plt.plot(x_ms, dp_gbs, label="DP", linewidth=2)
-            plt.plot(x_ms, pp_gbs, label="PP", linewidth=2)
-            plt.plot(x_ms, tp_gbs, label="TP", linewidth=2)
+        # Plot in specific z-order: TP in back, PP in middle, DP in front
+        # Use alpha for slight transparency to see overlaps
+        plt.plot(x_ms, tp_gbs, label="TP", linewidth=1, alpha=0.7, zorder=1, color='green')
+        plt.plot(x_ms, pp_gbs, label="PP", linewidth=1, alpha=0.8, zorder=2, color='orange')
+        plt.plot(x_ms, dp_gbs, label="DP", linewidth=1, alpha=0.9, zorder=3, color='blue')
         plt.xlabel("Time (ms)")
         plt.ylabel("Bandwidth (GB/s)")
-        plt.title("Parallelism Bandwidth over Time")
+        plt.title("3D Parallelism Bandwidth over Time")
         plt.legend(loc="best")
+        plt.grid(True, alpha=0.3)
         plt.tight_layout()
         plt.savefig(args.png, dpi=150)
         print(f"Wrote PNG: {args.png}")

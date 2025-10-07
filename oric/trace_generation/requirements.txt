@@ -1,0 +1,18 @@
+# Requirements for Chakra trace generation from PyTorch models
+torch>=2.0.0
+transformers>=4.30.0
+accelerate>=0.20.0
+datasets>=2.12.0
+timm>=0.9.0
+torchvision>=0.15.0
+einops>=0.6.1
+numpy>=1.23.0
+pandas>=1.5.0
+tqdm>=4.65.0
+matplotlib>=3.5.0
+seaborn>=0.12.0
+jsonlines>=3.1.0
+protobuf>=3.20.0
+sentencepiece>=0.1.99
+tokenizers>=0.13.0
+safetensors>=0.3.1

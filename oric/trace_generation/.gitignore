@@ -1,0 +1,17 @@
+# Virtual environment
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Generated traces
+8gpu_traces/
+*.et
+*.eg
+
+# Temporary files
+*.log
+*.tmp
