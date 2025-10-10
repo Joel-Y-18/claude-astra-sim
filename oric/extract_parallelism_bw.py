@@ -30,12 +30,32 @@ def parse_bw_lines(log_path: str):
 
 
 def to_vectors(series):
-    # Union of all ticks
-    ticks = sorted(set(list(series["DP_BW"].keys()) + list(series["PP_BW"].keys()) + list(series["TP_BW"].keys())))
-    dp = [series["DP_BW"].get(t, 0.0) for t in ticks]
-    pp = [series["PP_BW"].get(t, 0.0) for t in ticks]
-    tp = [series["TP_BW"].get(t, 0.0) for t in ticks]
-    return ticks, dp, pp, tp
+    # Get all unique timestamps
+    all_ticks = set()
+    for s in series.values():
+        all_ticks.update(s.keys())
+    
+    if not all_ticks:
+        return [], [], [], []
+    
+    # Fill in missing 10us intervals to avoid false interpolation
+    min_tick = min(all_ticks)
+    max_tick = max(all_ticks)
+    bin_size = 10000  # 10 microseconds
+    
+    # Create complete timeline with all 10us intervals
+    complete_ticks = []
+    t = min_tick
+    while t <= max_tick:
+        complete_ticks.append(t)
+        t += bin_size
+    
+    # Fill in values, defaulting to 0 for missing timestamps
+    dp = [series["DP_BW"].get(t, 0.0) for t in complete_ticks]
+    pp = [series["PP_BW"].get(t, 0.0) for t in complete_ticks]
+    tp = [series["TP_BW"].get(t, 0.0) for t in complete_ticks]
+    
+    return complete_ticks, dp, pp, tp
 
 
 def main():
@@ -43,6 +63,7 @@ def main():
     ap.add_argument("log_path", help="Path to simulation log file")
     ap.add_argument("--out", help="Optional CSV output path")
     ap.add_argument("--png", help="Optional path to save a PNG plot")
+    ap.add_argument("--svg", help="Optional path to save an SVG plot (vector format)")
     args = ap.parse_args()
 
     series = parse_bw_lines(args.log_path)
@@ -61,7 +82,8 @@ def main():
         print("pp_bw = [" + ", ".join(f"{v}" for v in pp) + "]")
         print("tp_bw = [" + ", ".join(f"{v}" for v in tp) + "]")
 
-    if args.png:
+    # Generate plot if any format is requested
+    if args.png or args.svg:
         try:
             import matplotlib
             matplotlib.use("Agg")
@@ -76,7 +98,7 @@ def main():
         pp_gbs = pp
         tp_gbs = tp
 
-        plt.figure(figsize=(10,4))
+        plt.figure(figsize=(12, 5))  
         # Plot in specific z-order: TP in back, PP in middle, DP in front
         # Use alpha for slight transparency to see overlaps
         plt.plot(x_ms, tp_gbs, label="TP", linewidth=1, alpha=0.7, zorder=1, color='green')
@@ -88,8 +110,17 @@ def main():
         plt.legend(loc="best")
         plt.grid(True, alpha=0.3)
         plt.tight_layout()
-        plt.savefig(args.png, dpi=150)
-        print(f"Wrote PNG: {args.png}")
+        
+        # Save in requested formats
+        if args.png:
+            plt.savefig(args.png, dpi=300, bbox_inches='tight')  # Higher DPI for PNG
+            print(f"Wrote PNG: {args.png}")
+        
+        if args.svg:
+            plt.savefig(args.svg, format='svg', bbox_inches='tight')
+            print(f"Wrote SVG: {args.svg} (vector format - no quality loss on zoom)")
+        
+        plt.close()  # Clean up the figure
 
 
 if __name__ == "__main__":

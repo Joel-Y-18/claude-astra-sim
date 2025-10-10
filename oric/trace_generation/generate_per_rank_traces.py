@@ -7,6 +7,9 @@ import json
 import argparse
 from pathlib import Path
 
+# Import compute configuration
+from compute_config import ComputeConfig
+
 # Try to import the protobuf modules
 try:
     import et_def_pb2 as pb
@@ -94,11 +97,9 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
                 node.id = node_id
                 node.name = f"layer_{layer_idx}_iter{iteration}_mb{mb}_compute"
                 node.type = pb.NodeType.COMP_NODE
-                
-                attr = pb.AttributeProto()
-                attr.name = "duration_us"
-                attr.int64_val = 1000  # 1ms compute time
-                node.attr.append(attr)
+                # Divide compute time by number of layers in this pipeline stage
+                layers_per_stage = (stage_end - stage_start)
+                node.duration_micros = ComputeConfig.FORWARD_US // layers_per_stage
                 
                 if last_comp_id >= 0:
                     node.data_deps.append(last_comp_id)
@@ -155,11 +156,9 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
                 node.id = node_id
                 node.name = f"mlp_{layer_idx}_iter{iteration}_mb{mb}_compute"
                 node.type = pb.NodeType.COMP_NODE
-                
-                attr = pb.AttributeProto()
-                attr.name = "duration_us"
-                attr.int64_val = 1000  # 1ms compute time
-                node.attr.append(attr)
+                # Divide compute time by number of layers in this pipeline stage
+                layers_per_stage = (stage_end - stage_start)
+                node.duration_micros = ComputeConfig.BACKWARD_US // layers_per_stage
                 
                 node.data_deps.append(last_comp_id)
                 nodes.append(node)
@@ -280,6 +279,21 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
             nodes.append(node)
             last_comp_id = node_id
             node_id += 1
+        
+        # Add optimizer step at the end of each iteration
+        node = pb.Node()
+        node.id = node_id
+        node.name = f"optimizer_step_iter{iteration}"
+        node.type = pb.NodeType.COMP_NODE
+        # Set duration directly on the node, not as an attribute!
+        node.duration_micros = ComputeConfig.OPTIMIZER_US
+        
+        if last_comp_id >= 0:
+            node.data_deps.append(last_comp_id)
+        
+        nodes.append(node)
+        last_comp_id = node_id
+        node_id += 1
     
     # Write trace to file
     with open(output_path, 'wb') as f:
@@ -341,6 +355,9 @@ def generate_comm_groups(config, output_dir):
     return comm_groups
 
 def main():
+    # Print compute configuration summary
+    print(ComputeConfig.get_summary())
+    
     parser = argparse.ArgumentParser(description='Generate per-rank Chakra ET traces')
     parser.add_argument('--config', required=True, help='Path to config JSON file')
     parser.add_argument('--comm', required=True, help='Path to communication JSON file')

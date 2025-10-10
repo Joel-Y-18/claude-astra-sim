@@ -15,3 +15,12 @@ __pycache__/
 # Temporary files
 *.log
 *.tmp
+
+# Output directories
+outputs/
+traces/
+models/
+
+# External tools/libraries
+HolisticTraceAnalysis/
+param/

@@ -2,6 +2,8 @@
 
 echo "Analyzing 3D parallelism overlap for 8-GPU simulation (DP=2, PP=2, TP=2)"
 
+EXTENSION="_speedup4"
+
 # First, run the simulation and capture output
 echo "Running simulation and capturing output..."
 docker run --rm \
@@ -20,24 +22,22 @@ docker run --rm \
       --remote-memory-configuration="/workspace/astra-sim/examples/remote_memory/analytical/no_memory_expansion.json" \
       --logical-topology-configuration="/workspace/astra-sim/examples/network/ns3/sample_8nodes_3D.json" \
       --comm-group-configuration="/workspace/astra-sim/oric/trace_generation/8gpu_traces/comm_groups.json" \
-      > /workspace/astra-sim/log/megatron_8gpu_dp2_pp2_tp2.log 2>&1
+      > /workspace/astra-sim/log/megatron_8gpu_dp2_pp2_tp2${EXTENSION}.log 2>&1
     
-    echo "Simulation complete. Log saved to log/megatron_8gpu_dp2_pp2_tp2.log"
+    echo "Simulation complete. Log saved to log/megatron_8gpu_dp2_pp2_tp2${EXTENSION}.log"
   '
 
 # Then analyze the bandwidth overlap
 echo "Extracting parallelism bandwidth data..."
 python3 oric/extract_parallelism_bw.py \
-  log/megatron_8gpu_dp2_pp2_tp2.log \
-  --out log/megatron_8gpu_dp2_pp2_tp2_bw.csv \
-  --png log/megatron_8gpu_dp2_pp2_tp2_overlap.png
+  log/megatron_8gpu_dp2_pp2_tp2${EXTENSION}.log \
+  --out log/megatron_8gpu_dp2_pp2_tp2_bw${EXTENSION}.csv \
+  --png log/megatron_8gpu_dp2_pp2_tp2_overlap${EXTENSION}.png \
+  --svg log/megatron_8gpu_dp2_pp2_tp2_overlap${EXTENSION}.svg
 
 echo "Analysis complete!"
 echo "Results:"
-echo "  - CSV data: log/megatron_8gpu_dp2_pp2_tp2_bw.csv"
-echo "  - Visualization: log/megatron_8gpu_dp2_pp2_tp2_overlap.png"
+echo "  - CSV data: log/megatron_8gpu_dp2_pp2_tp2_bw${EXTENSION}.csv"
+echo "  - PNG: log/megatron_8gpu_dp2_pp2_tp2_overlap${EXTENSION}.png"
+echo "  - SVG: log/megatron_8gpu_dp2_pp2_tp2_overlap${EXTENSION}.svg"
 echo ""
-echo "To view the overlap graph:"
-echo "  xdg-open log/megatron_8gpu_dp2_pp2_tp2_overlap.png   # Linux"
-echo "  open log/megatron_8gpu_dp2_pp2_tp2_overlap.png        # macOS"
-
