@@ -2,13 +2,14 @@
 
 echo "Analyzing 3D parallelism overlap for 8-GPU simulation (DP=2, PP=2, TP=2)"
 
-EXTENSION="_speedup4"
+EXTENSION="_4speedup"
 
 # First, run the simulation and capture output
 echo "Running simulation and capturing output..."
 docker run --rm \
   --name astra-sim-8gpu-analyze \
   --shm-size=32g \
+  -e EXTENSION="${EXTENSION}" \
   -v $(pwd):/workspace/astra-sim \
   astra-sim:latest \
   bash -lc '
@@ -16,7 +17,7 @@ docker run --rm \
     export LD_LIBRARY_PATH="$PWD:$(dirname "$PWD")/lib:${LD_LIBRARY_PATH:-}"
     
     ./ns3.42-AstraSimNetwork-default \
-      --workload-configuration="/workspace/astra-sim/oric/trace_generation/8gpu_traces/chakra_8gpu" \
+      --workload-configuration="/workspace/astra-sim/oric/trace_generation/8gpu_traces${EXTENSION}/chakra" \
       --system-configuration="/workspace/astra-sim/examples/system/native_collectives/3D_ring_dp_pp_tp.json" \
       --network-configuration="/workspace/astra-sim/extern/network_backend/ns-3/scratch/config/config.txt" \
       --remote-memory-configuration="/workspace/astra-sim/examples/remote_memory/analytical/no_memory_expansion.json" \

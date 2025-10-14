@@ -1,0 +1,23 @@
+{
+  "pipeline_parallel": {
+    "type": "P2P",
+    "frequency": "per_micro_batch",
+    "volume_per_comm_bytes": 4194304,
+    "num_comms_per_iteration": 4,
+    "participants": "adjacent_pipeline_stages"
+  },
+  "tensor_parallel": {
+    "type": "AllReduce",
+    "frequency": "per_layer",
+    "volume_per_comm_bytes": 4194304,
+    "num_comms_per_iteration": 48,
+    "participants": "tensor_parallel_group"
+  },
+  "data_parallel": {
+    "type": "AllReduce",
+    "frequency": "per_iteration",
+    "volume_per_comm_bytes": 100663296,
+    "num_comms_per_iteration": 1,
+    "participants": "data_parallel_group"
+  }
+}

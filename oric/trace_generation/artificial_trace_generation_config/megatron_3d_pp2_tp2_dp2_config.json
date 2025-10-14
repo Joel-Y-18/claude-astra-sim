@@ -1,0 +1,12 @@
+{
+  "tensor_parallel_size": 2,
+  "pipeline_parallel_size": 2,
+  "data_parallel_size": 2,
+  "world_size": 8,
+  "hidden_size": 1024,
+  "num_layers": 24,
+  "num_attention_heads": 16,
+  "micro_batch_size": 2,
+  "global_batch_size": 8,
+  "sequence_length": 512
+}

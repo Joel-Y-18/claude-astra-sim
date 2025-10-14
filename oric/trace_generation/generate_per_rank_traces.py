@@ -90,9 +90,15 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
                 last_comp_id = node_id
                 node_id += 1
             
-            # Process layers in this pipeline stage
+            # Process layers: run all forward computes first (with TP attention AR),
+            # then start backward only after the full forward chain completes. Backward
+            # runs in reverse layer order (with TP MLP AR) and is chained only to the
+            # previous backward (first backward depends on the final forward).
+
+            # Forward chain across all layers in this stage
+            forward_tail_id = last_comp_id
             for layer_idx in range(stage_start, stage_end):
-                # Layer compute
+                # Forward compute
                 node = pb.Node()
                 node.id = node_id
                 node.name = f"layer_{layer_idx}_iter{iteration}_mb{mb}_compute"
@@ -100,44 +106,44 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
                 # Divide compute time by number of layers in this pipeline stage
                 layers_per_stage = (stage_end - stage_start)
                 node.duration_micros = ComputeConfig.FORWARD_US // layers_per_stage
-                
-                if last_comp_id >= 0:
-                    node.data_deps.append(last_comp_id)
-                
+
+                if forward_tail_id >= 0:
+                    node.data_deps.append(forward_tail_id)
+
                 nodes.append(node)
-                last_comp_id = node_id
+                forward_tail_id = node_id
                 node_id += 1
-                
-                # Tensor parallel AllReduce for attention
+
+                # Tensor parallel AllReduce for attention (after forward)
                 if tp_size > 1:
                     node = pb.Node()
                     node.id = node_id
                     node.name = f"tp_allreduce_attention_layer{layer_idx}_iter{iteration}_mb{mb}"
                     node.type = pb.NodeType.COMM_COLL_NODE
-                    
+
                     attr = pb.AttributeProto()
                     attr.name = "comm_type"
                     attr.int64_val = 0  # ALL_REDUCE = 0
                     node.attr.append(attr)
-                    
+
                     attr = pb.AttributeProto()
                     attr.name = "comm_size"
                     attr.int64_val = comm_info['tensor_parallel']['volume_per_comm_bytes']
                     node.attr.append(attr)
-                    
+
                     # Add tensor parallel group info
                     attr = pb.AttributeProto()
                     attr.name = "comm_group_size"
                     attr.int64_val = tp_size
                     node.attr.append(attr)
-                    
+
                     # Add process group name (TP groups are 0-3)
                     tp_group_id = pp_rank * dp_size + dp_rank
                     attr = pb.AttributeProto()
                     attr.name = "pg_name"
                     attr.string_val = str(tp_group_id)
                     node.attr.append(attr)
-                    
+
                     # Add involved_dim for TP (dimension 2: [false, false, true])
                     attr = pb.AttributeProto()
                     attr.name = "involved_dim"
@@ -145,13 +151,16 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
                     attr.bool_list.values.append(False)  # dim 1 (PP)
                     attr.bool_list.values.append(True)   # dim 2 (TP)
                     node.attr.append(attr)
-                    
-                    node.data_deps.append(last_comp_id)
+
+                    node.data_deps.append(forward_tail_id)
                     nodes.append(node)
-                    last_comp_id = node_id
+                    forward_tail_id = node_id
                     node_id += 1
-                
-                # MLP compute
+
+            # Backward chain across all layers in reverse order
+            last_bwd_id = -1
+            for layer_idx in range(stage_end - 1, stage_start - 1, -1):
+                # Backward compute
                 node = pb.Node()
                 node.id = node_id
                 node.name = f"mlp_{layer_idx}_iter{iteration}_mb{mb}_compute"
@@ -159,41 +168,45 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
                 # Divide compute time by number of layers in this pipeline stage
                 layers_per_stage = (stage_end - stage_start)
                 node.duration_micros = ComputeConfig.BACKWARD_US // layers_per_stage
-                
-                node.data_deps.append(last_comp_id)
+
+                # First backward depends on final forward; subsequent on previous backward
+                dep_id = forward_tail_id if last_bwd_id == -1 else last_bwd_id
+                if dep_id >= 0:
+                    node.data_deps.append(dep_id)
+
                 nodes.append(node)
-                last_comp_id = node_id
+                last_bwd_id = node_id
                 node_id += 1
-                
-                # Tensor parallel AllReduce for MLP
+
+                # Tensor parallel AllReduce for MLP (after backward compute)
                 if tp_size > 1:
                     node = pb.Node()
                     node.id = node_id
                     node.name = f"tp_allreduce_mlp_layer{layer_idx}_iter{iteration}_mb{mb}"
                     node.type = pb.NodeType.COMM_COLL_NODE
-                    
+
                     attr = pb.AttributeProto()
                     attr.name = "comm_type"
                     attr.int64_val = 0  # ALL_REDUCE = 0
                     node.attr.append(attr)
-                    
+
                     attr = pb.AttributeProto()
                     attr.name = "comm_size"
                     attr.int64_val = comm_info['tensor_parallel']['volume_per_comm_bytes']
                     node.attr.append(attr)
-                    
+
                     attr = pb.AttributeProto()
                     attr.name = "comm_group_size"
                     attr.int64_val = tp_size
                     node.attr.append(attr)
-                    
+
                     # Add process group name (TP groups are 0-3)
                     tp_group_id = pp_rank * dp_size + dp_rank
                     attr = pb.AttributeProto()
                     attr.name = "pg_name"
                     attr.string_val = str(tp_group_id)
                     node.attr.append(attr)
-                    
+
                     # Add involved_dim for TP (dimension 2: [false, false, true])
                     attr = pb.AttributeProto()
                     attr.name = "involved_dim"
@@ -201,11 +214,14 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
                     attr.bool_list.values.append(False)  # dim 1 (PP)
                     attr.bool_list.values.append(True)   # dim 2 (TP)
                     node.attr.append(attr)
-                    
-                    node.data_deps.append(last_comp_id)
+
+                    node.data_deps.append(last_bwd_id)
                     nodes.append(node)
-                    last_comp_id = node_id
+                    last_bwd_id = node_id
                     node_id += 1
+
+            # Update last_comp_id to the tail of backward chain (or forward if no backward)
+            last_comp_id = last_bwd_id if last_bwd_id != -1 else forward_tail_id
             
             # Pipeline send to next stage
             if pp_rank < pp_size - 1:
@@ -296,6 +312,9 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
         node_id += 1
     
     # Write trace to file
+    output_path = Path(output_path)
+    if not output_path.parent.exists():
+        output_path.parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, 'wb') as f:
         for node in nodes:
             encodeMessage(f, node)
