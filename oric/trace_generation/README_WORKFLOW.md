@@ -9,7 +9,7 @@ Generate synthetic Megatron-style 3D parallelism traces for AstraSim simulation.
 ./setup.sh && source venv/bin/activate
 
 # 2. Generate traces for 8 GPUs (PP=2, TP=2, DP=2)
-python3 generate_per_rank_traces.py \
+python3 generate_artificial_traces.py \
   --config 8gpu_traces/megatron_3d_pp2_tp2_dp2_config.json \
   --comm 8gpu_traces/megatron_3d_pp2_tp2_dp2_comm.json \
   --output-prefix 8gpu_traces/chakra_8gpu \
@@ -21,7 +21,7 @@ python3 generate_per_rank_traces.py \
 
 ## Files
 
-- `generate_per_rank_traces.py` - Main trace generator (creates Chakra .et files)
+- `generate_artificial_traces.py` - Main trace generator (creates Chakra .et files)
 - `setup.sh` - Environment setup
 - `requirements.txt` - Python dependencies
 
