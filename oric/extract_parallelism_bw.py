@@ -101,9 +101,9 @@ def main():
         plt.figure(figsize=(12, 5))  
         # Plot in specific z-order: TP in back, PP in middle, DP in front
         # Use alpha for slight transparency to see overlaps
-        plt.plot(x_ms, tp_gbs, label="TP", linewidth=1, alpha=0.7, zorder=1, color='green')
-        plt.plot(x_ms, pp_gbs, label="PP", linewidth=1, alpha=0.8, zorder=2, color='orange')
-        plt.plot(x_ms, dp_gbs, label="DP", linewidth=1, alpha=0.9, zorder=3, color='blue')
+        plt.plot(x_ms, tp_gbs, label="TP", linewidth=0.3, alpha=0.7, zorder=1, color='green')
+        plt.plot(x_ms, pp_gbs, label="PP", linewidth=0.3, alpha=0.8, zorder=2, color='orange')
+        plt.plot(x_ms, dp_gbs, label="DP", linewidth=0.3, alpha=0.9, zorder=3, color='blue')
         plt.xlabel("Time (ms)")
         plt.ylabel("Bandwidth (GB/s)")
         plt.title("3D Parallelism Bandwidth over Time")

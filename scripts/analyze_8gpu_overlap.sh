@@ -23,7 +23,7 @@ docker run --rm \
       --remote-memory-configuration="/workspace/astra-sim/examples/remote_memory/analytical/no_memory_expansion.json" \
       --logical-topology-configuration="/workspace/astra-sim/examples/network/ns3/sample_8nodes_3D.json" \
       --comm-group-configuration="/workspace/astra-sim/oric/trace_generation/8gpu_traces/comm_groups.json" \
-      > /workspace/astra-sim/log/megatron_8gpu_dp2_pp2_tp2${EXTENSION}.log 2>&1
+      2>&1 | tee /workspace/astra-sim/log/megatron_8gpu_dp2_pp2_tp2${EXTENSION}.log
     
     echo "Simulation complete. Log saved to log/megatron_8gpu_dp2_pp2_tp2${EXTENSION}.log"
   '

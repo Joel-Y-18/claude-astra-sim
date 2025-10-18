@@ -19,6 +19,160 @@ except ImportError:
     print("Error details: No module named 'protolib'")
     exit(1)
 
+# ----------------------------------------
+# Helper functions for node construction
+# ----------------------------------------
+def add_comp_node(nodes, node_id, name, duration_us, deps=None):
+    node = pb.Node()
+    node.id = node_id
+    node.name = name
+    node.type = pb.NodeType.COMP_NODE
+    node.duration_micros = duration_us
+    if deps:
+        for d in deps:
+            if d >= 0:
+                node.data_deps.append(d)
+    nodes.append(node)
+    return node_id + 1
+
+def add_tp_allreduce(nodes, node_id, name, comm_size_bytes, tp_size, pg_name, deps=None):
+    node = pb.Node()
+    node.id = node_id
+    node.name = name
+    node.type = pb.NodeType.COMM_COLL_NODE
+
+    attr = pb.AttributeProto()
+    attr.name = "comm_type"
+    attr.int64_val = 0  # ALL_REDUCE
+    node.attr.append(attr)
+
+    attr = pb.AttributeProto()
+    attr.name = "comm_size"
+    attr.int64_val = comm_size_bytes
+    node.attr.append(attr)
+
+    attr = pb.AttributeProto()
+    attr.name = "comm_group_size"
+    attr.int64_val = tp_size
+    node.attr.append(attr)
+
+    attr = pb.AttributeProto()
+    attr.name = "pg_name"
+    attr.string_val = str(pg_name)
+    node.attr.append(attr)
+
+    # involved_dim for TP: [False, False, True]
+    attr = pb.AttributeProto()
+    attr.name = "involved_dim"
+    attr.bool_list.values.append(False)
+    attr.bool_list.values.append(False)
+    attr.bool_list.values.append(True)
+    node.attr.append(attr)
+
+    if deps:
+        for d in deps:
+            if d >= 0:
+                node.data_deps.append(d)
+    nodes.append(node)
+    return node_id + 1
+
+def add_pp_recv(nodes, node_id, name, comm_size_bytes, src_rank, tag, deps=None):
+    node = pb.Node()
+    node.id = node_id
+    node.name = name
+    node.type = pb.NodeType.COMM_RECV_NODE
+
+    attr = pb.AttributeProto()
+    attr.name = "comm_size"
+    attr.int64_val = comm_size_bytes
+    node.attr.append(attr)
+
+    attr = pb.AttributeProto()
+    attr.name = "comm_src"
+    attr.int64_val = src_rank
+    node.attr.append(attr)
+
+    attr = pb.AttributeProto()
+    attr.name = "comm_tag"
+    attr.int64_val = tag
+    node.attr.append(attr)
+
+    if deps:
+        for d in deps:
+            if d >= 0:
+                node.data_deps.append(d)
+    nodes.append(node)
+    return node_id + 1
+
+def add_pp_send(nodes, node_id, name, comm_size_bytes, dst_rank, tag, deps=None):
+    node = pb.Node()
+    node.id = node_id
+    node.name = name
+    node.type = pb.NodeType.COMM_SEND_NODE
+
+    attr = pb.AttributeProto()
+    attr.name = "comm_size"
+    attr.int64_val = comm_size_bytes
+    node.attr.append(attr)
+
+    attr = pb.AttributeProto()
+    attr.name = "comm_dst"
+    attr.int64_val = dst_rank
+    node.attr.append(attr)
+
+    attr = pb.AttributeProto()
+    attr.name = "comm_tag"
+    attr.int64_val = tag
+    node.attr.append(attr)
+
+    if deps:
+        for d in deps:
+            if d >= 0:
+                node.data_deps.append(d)
+    nodes.append(node)
+    return node_id + 1
+
+def add_dp_allreduce(nodes, node_id, name, comm_size_bytes, dp_size, pg_name, deps=None):
+    node = pb.Node()
+    node.id = node_id
+    node.name = name
+    node.type = pb.NodeType.COMM_COLL_NODE
+
+    attr = pb.AttributeProto()
+    attr.name = "comm_type"
+    attr.int64_val = 0  # ALL_REDUCE
+    node.attr.append(attr)
+
+    attr = pb.AttributeProto()
+    attr.name = "comm_size"
+    attr.int64_val = comm_size_bytes
+    node.attr.append(attr)
+
+    attr = pb.AttributeProto()
+    attr.name = "comm_group_size"
+    attr.int64_val = dp_size
+    node.attr.append(attr)
+
+    attr = pb.AttributeProto()
+    attr.name = "pg_name"
+    attr.string_val = str(pg_name)
+    node.attr.append(attr)
+
+    # involved_dim for DP: [True, False, False]
+    attr = pb.AttributeProto()
+    attr.name = "involved_dim"
+    attr.bool_list.values.append(True)
+    attr.bool_list.values.append(False)
+    attr.bool_list.values.append(False)
+    node.attr.append(attr)
+
+    if deps:
+        for d in deps:
+            if d >= 0:
+                node.data_deps.append(d)
+    nodes.append(node)
+    return node_id + 1
+
 def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations=3):
     """Generate a trace file for a specific rank"""
     
@@ -57,6 +211,10 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
     
     # Generate traces for multiple training iterations
     for iteration in range(num_iterations):
+        # Track per-microbatch tails to allow DP/optimizer to depend on all
+        mb_backward_tails = []
+        # Serialize forward passes across micro-batches within this stage
+        prev_mb_forward_tail_id = -1
         # Process microbatches for this iteration
         for mb in range(num_microbatches):
             # Pipeline recv from previous stage
@@ -82,12 +240,8 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
                 node.attr.append(attr)
                 
                 # Note: P2P operations don't need involved_dim
-                
-                if last_comp_id >= 0:
-                    node.data_deps.append(last_comp_id)
-                
                 nodes.append(node)
-                last_comp_id = node_id
+                pp_recv_id = node_id
                 node_id += 1
             
             # Process layers: run all forward computes first (with TP attention AR),
@@ -96,7 +250,8 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
             # previous backward (first backward depends on the final forward).
 
             # Forward chain across all layers in this stage
-            forward_tail_id = last_comp_id
+            forward_tail_id = pp_recv_id if pp_rank > 0 else -1
+            last_forward_compute_id = -1
             for layer_idx in range(stage_start, stage_end):
                 # Forward compute
                 node = pb.Node()
@@ -109,9 +264,13 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
 
                 if forward_tail_id >= 0:
                     node.data_deps.append(forward_tail_id)
+                # Enforce micro-batch serialization: first layer of mb depends on previous mb's tail
+                if prev_mb_forward_tail_id >= 0 and layer_idx == stage_start:
+                    node.data_deps.append(prev_mb_forward_tail_id)
 
                 nodes.append(node)
                 forward_tail_id = node_id
+                last_forward_compute_id = node_id
                 node_id += 1
 
                 # Tensor parallel AllReduce for attention (after forward)
@@ -157,6 +316,33 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
                     forward_tail_id = node_id
                     node_id += 1
 
+            # Insert a single gradient recv barrier before backward (from next stage)
+            grad_barrier_id = -1
+            if pp_rank < pp_size - 1:
+                node = pb.Node()
+                node.id = node_id
+                node.name = f"pp_grad_recv_iter{iteration}_mb{mb}_from_stage{pp_rank+1}"
+                node.type = pb.NodeType.COMM_RECV_NODE
+
+                attr = pb.AttributeProto()
+                attr.name = "comm_size"
+                attr.int64_val = comm_info['pipeline_parallel']['volume_per_comm_bytes']
+                node.attr.append(attr)
+
+                attr = pb.AttributeProto()
+                attr.name = "comm_src"
+                attr.int64_val = rank + (tp_size * dp_size)
+                node.attr.append(attr)
+
+                attr = pb.AttributeProto()
+                attr.name = "comm_tag"
+                attr.int64_val = (iteration * num_microbatches + mb) + 100000  # separate domain from forward
+                node.attr.append(attr)
+
+                nodes.append(node)
+                grad_barrier_id = node_id
+                node_id += 1
+
             # Backward chain across all layers in reverse order
             last_bwd_id = -1
             for layer_idx in range(stage_end - 1, stage_start - 1, -1):
@@ -173,12 +359,15 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
                 dep_id = forward_tail_id if last_bwd_id == -1 else last_bwd_id
                 if dep_id >= 0:
                     node.data_deps.append(dep_id)
+                if grad_barrier_id >= 0 and last_bwd_id == -1:
+                    node.data_deps.append(grad_barrier_id)
 
                 nodes.append(node)
                 last_bwd_id = node_id
                 node_id += 1
 
                 # Tensor parallel AllReduce for MLP (after backward compute)
+                tp_tail_id = last_bwd_id
                 if tp_size > 1:
                     node = pb.Node()
                     node.id = node_id
@@ -220,96 +409,89 @@ def generate_trace_for_rank(rank, config, comm_info, output_path, num_iterations
                     last_bwd_id = node_id
                     node_id += 1
 
-            # Update last_comp_id to the tail of backward chain (or forward if no backward)
-            last_comp_id = last_bwd_id if last_bwd_id != -1 else forward_tail_id
-            
-            # Pipeline send to next stage
+            # Single gradient send to previous stage after backward completes
+            if pp_rank > 0:
+                node = pb.Node()
+                node.id = node_id
+                node.name = f"pp_grad_send_iter{iteration}_mb{mb}_to_stage{pp_rank-1}"
+                node.type = pb.NodeType.COMM_SEND_NODE
+
+                attr = pb.AttributeProto()
+                attr.name = "comm_size"
+                attr.int64_val = comm_info['pipeline_parallel']['volume_per_comm_bytes']
+                node.attr.append(attr)
+
+                attr = pb.AttributeProto()
+                attr.name = "comm_dst"
+                attr.int64_val = rank - (tp_size * dp_size)
+                node.attr.append(attr)
+
+                attr = pb.AttributeProto()
+                attr.name = "comm_tag"
+                attr.int64_val = (iteration * num_microbatches + mb) + 100000
+                node.attr.append(attr)
+
+                node.data_deps.append(last_bwd_id if last_bwd_id >= 0 else forward_tail_id)
+                nodes.append(node)
+                node_id += 1
+
+            # Forward pipeline send to next stage, immediately after forward chain
             if pp_rank < pp_size - 1:
                 node = pb.Node()
                 node.id = node_id
                 node.name = f"pp_send_iter{iteration}_mb{mb}_to_stage{pp_rank+1}"
                 node.type = pb.NodeType.COMM_SEND_NODE
-                
+
                 attr = pb.AttributeProto()
                 attr.name = "comm_size"
                 attr.int64_val = comm_info['pipeline_parallel']['volume_per_comm_bytes']
                 node.attr.append(attr)
-                
+
                 attr = pb.AttributeProto()
                 attr.name = "comm_dst"
-                attr.int64_val = rank + (tp_size * dp_size)  # Next pipeline stage
+                attr.int64_val = rank + (tp_size * dp_size)
                 node.attr.append(attr)
-                
+
                 attr = pb.AttributeProto()
                 attr.name = "comm_tag"
-                attr.int64_val = iteration * num_microbatches + mb  # Unique tag per iteration and mb
+                attr.int64_val = iteration * num_microbatches + mb
                 node.attr.append(attr)
-                
-                # Note: P2P operations don't need involved_dim
-                
-                node.data_deps.append(last_comp_id)
+
+                # Depend on the final forward chain tail (include TP AR if present)
+                node.data_deps.append(forward_tail_id)
                 nodes.append(node)
-                last_comp_id = node_id
                 node_id += 1
+
+            # Record this micro-batch tail for iteration-level synchronization
+            mb_backward_tails.append(last_bwd_id if last_bwd_id != -1 else forward_tail_id)
+            # Update previous micro-batch forward tail for next micro-batch
+            prev_mb_forward_tail_id = last_forward_compute_id if last_forward_compute_id >= 0 else forward_tail_id
         
         # Data parallel gradient AllReduce at the end of each iteration
         if dp_size > 1:
-            node = pb.Node()
-            node.id = node_id
-            node.name = f"dp_allreduce_gradients_iter{iteration}"
-            node.type = pb.NodeType.COMM_COLL_NODE
-            
-            attr = pb.AttributeProto()
-            attr.name = "comm_type"
-            attr.int64_val = 0  # ALL_REDUCE = 0
-            node.attr.append(attr)
-            
-            attr = pb.AttributeProto()
-            attr.name = "comm_size"
-            attr.int64_val = comm_info['data_parallel']['volume_per_comm_bytes']
-            node.attr.append(attr)
-            
-            attr = pb.AttributeProto()
-            attr.name = "comm_group_size"
-            attr.int64_val = dp_size
-            node.attr.append(attr)
-            
-            # Add process group name (DP groups are 8-11)
             dp_group_id = 8 + pp_rank * tp_size + tp_rank
-            attr = pb.AttributeProto()
-            attr.name = "pg_name"
-            attr.string_val = str(dp_group_id)
-            node.attr.append(attr)
-            
-            # Add involved_dim for DP (dimension 0: [true, false, false])
-            attr = pb.AttributeProto()
-            attr.name = "involved_dim"
-            attr.bool_list.values.append(True)   # dim 0 (DP)
-            attr.bool_list.values.append(False)  # dim 1 (PP)
-            attr.bool_list.values.append(False)  # dim 2 (TP)
-            node.attr.append(attr)
-            
-            if last_comp_id >= 0:
-                node.data_deps.append(last_comp_id)
-            
-            nodes.append(node)
-            last_comp_id = node_id
-            node_id += 1
+            # Depend on all micro-batch tails on this rank
+            deps = [tid for tid in mb_backward_tails if tid >= 0]
+            node_id = add_dp_allreduce(
+                nodes,
+                node_id,
+                f"dp_allreduce_gradients_iter{iteration}",
+                comm_info['data_parallel']['volume_per_comm_bytes'],
+                dp_size,
+                dp_group_id,
+                deps=deps
+            )
+            # Update last_comp_id to dp allreduce node id - 1 (just created)
+            last_comp_id = node_id - 1
         
         # Add optimizer step at the end of each iteration
-        node = pb.Node()
-        node.id = node_id
-        node.name = f"optimizer_step_iter{iteration}"
-        node.type = pb.NodeType.COMP_NODE
-        # Set duration directly on the node, not as an attribute!
-        node.duration_micros = ComputeConfig.OPTIMIZER_US
-        
-        if last_comp_id >= 0:
-            node.data_deps.append(last_comp_id)
-        
-        nodes.append(node)
-        last_comp_id = node_id
-        node_id += 1
+        node_id = add_comp_node(
+            nodes,
+            node_id,
+            f"optimizer_step_iter{iteration}",
+            ComputeConfig.OPTIMIZER_US,
+            deps=[last_comp_id if dp_size > 1 else d for d in (mb_backward_tails if dp_size == 1 else [last_comp_id])]
+        )
     
     # Write trace to file
     output_path = Path(output_path)
