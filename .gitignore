@@ -31,3 +31,6 @@ build/astra_htsim/build/
 runs
 *~
 __pycache__
+
+# virtual envs
+*env

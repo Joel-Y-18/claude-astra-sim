@@ -130,8 +130,8 @@ void Statistics::extract_comp_comm_overlap() {
             has_comm = true;
             break;
         default:
-            throw std::runtime_error(
-                "Only GPU and COMM types are supported for overlap extraction");
+            // Ignore CPU and other node types for overlap calculation
+            break;
         }
     }
     if (!has_comp || !has_comm) {
