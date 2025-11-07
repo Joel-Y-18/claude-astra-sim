@@ -77781,8 +77781,8 @@
                         "PIPELINE_MODEL_PARALLEL_GROUP"
                     ],
                     0,
-                    "init",
-                    [],
+                    1,
+                    "send",
                     [],
                     1,
                     2,
@@ -77790,17 +77790,12 @@
                 ],
                 "shapes": [
                     [
-                        [],
-                        []
+                        [
+                            128,
+                            1,
+                            512
+                        ]
                     ],
-                    [
-                        [],
-                        []
-                    ],
-                    [],
-                    [],
-                    [],
-                    [],
                     [],
                     [],
                     []
@@ -155637,7 +155632,7 @@
                         "PIPELINE_MODEL_PARALLEL_GROUP"
                     ],
                     1,
-                    "recv",
+                    "send",
                     [],
                     [],
                     1,
@@ -155652,18 +155647,6 @@
                             512
                         ]
                     ],
-                    [
-                        [],
-                        []
-                    ],
-                    [
-                        [],
-                        []
-                    ],
-                    [],
-                    [],
-                    [],
-                    [],
                     [],
                     [],
                     []
@@ -155847,8 +155830,239 @@
                     "value": 2
                 }
             ],
-            "inclusive_dur": 58.047,
-            "exclusive_dur": 58.047,
+            "inclusive_dur": 29.0235,
+            "exclusive_dur": 29.0235,
+            "ts": 2720003261010.106,
+            "inter_thread_dep": null,
+            "cat": "kernel",
+            "ph": "X",
+            "stream": 23
+        },
+        {
+            "id": 2994,
+            "name": "ncclDevKernel_SendRecv(ncclDevComm*, unsigned long, ncclWork*)",
+            "ctrl_deps": 1113,
+            "inputs": {
+                "values": [
+                    [
+                        [
+                            1539,
+                            1036,
+                            0,
+                            65536,
+                            4,
+                            "cuda:1"
+                        ]
+                    ],
+                    [
+                        2,
+                        true
+                    ],
+                    [
+                        "27",
+                        "PIPELINE_MODEL_PARALLEL_GROUP"
+                    ],
+                    1,
+                    "recv",
+                    [],
+                    [],
+                    1,
+                    2,
+                    2
+                ],
+                "shapes": [
+                    [
+                        [
+                            128,
+                            1,
+                            512
+                        ]
+                    ],
+                    [],
+                    [],
+                    []
+                ],
+                "types": [
+                    "GenericList[Tensor(float)]",
+                    "Tuple[Int,Bool]",
+                    "Tuple[String,String]",
+                    "Int",
+                    "String",
+                    "GenericList[]",
+                    "GenericList[]",
+                    "Int",
+                    "Int",
+                    "Int"
+                ],
+                "strides": [
+                    [
+                        [
+                            512,
+                            512,
+                            1
+                        ]
+                    ],
+                    [
+                        [],
+                        []
+                    ],
+                    [
+                        [],
+                        []
+                    ],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                    []
+                ]
+            },
+            "outputs": {
+                "values": [
+                    [
+                        [
+                            1539,
+                            1036,
+                            0,
+                            65536,
+                            4,
+                            "cuda:1"
+                        ]
+                    ]
+                ],
+                "shapes": [
+                    [
+                        [
+                            128,
+                            1,
+                            512
+                        ]
+                    ]
+                ],
+                "types": [
+                    "GenericList[Tensor(float)]"
+                ],
+                "strides": [
+                    [
+                        [
+                            512,
+                            512,
+                            1
+                        ]
+                    ]
+                ]
+            },
+            "attrs": [
+                {
+                    "name": "rf_id",
+                    "type": "uint64",
+                    "value": 928
+                },
+                {
+                    "name": "fw_parent",
+                    "type": "uint64",
+                    "value": 0
+                },
+                {
+                    "name": "seq_id",
+                    "type": "int64",
+                    "value": -1
+                },
+                {
+                    "name": "scope",
+                    "type": "uint64",
+                    "value": 0
+                },
+                {
+                    "name": "tid",
+                    "type": "uint64",
+                    "value": 1
+                },
+                {
+                    "name": "fw_tid",
+                    "type": "uint64",
+                    "value": 0
+                },
+                {
+                    "name": "op_schema",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "kernel_backend",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "kernel_file",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "tensor_range",
+                    "type": "string",
+                    "value": ""
+                },
+                {
+                    "name": "collective_name",
+                    "type": "string",
+                    "value": "recv"
+                },
+                {
+                    "name": "dtype",
+                    "type": "string",
+                    "value": "Float"
+                },
+                {
+                    "name": "in_msg_nelems",
+                    "type": "uint64",
+                    "value": 65536
+                },
+                {
+                    "name": "out_msg_nelems",
+                    "type": "uint64",
+                    "value": 65536
+                },
+                {
+                    "name": "in_split_size",
+                    "type": "string",
+                    "value": "[]"
+                },
+                {
+                    "name": "out_split_size",
+                    "type": "string",
+                    "value": "[]"
+                },
+                {
+                    "name": "global_rank_start",
+                    "type": "uint64",
+                    "value": 1
+                },
+                {
+                    "name": "global_rank_stride",
+                    "type": "uint64",
+                    "value": 2
+                },
+                {
+                    "name": "pg_name",
+                    "type": "string",
+                    "value": "27"
+                },
+                {
+                    "name": "pg_desc",
+                    "type": "string",
+                    "value": "PIPELINE_MODEL_PARALLEL_GROUP"
+                },
+                {
+                    "name": "pg_size",
+                    "type": "uint64",
+                    "value": 2
+                }
+            ],
+            "inclusive_dur": 29.0235,
+            "exclusive_dur": 29.0235,
             "ts": 2720003261010.106,
             "inter_thread_dep": null,
             "cat": "kernel",
@@ -269901,18 +270115,6 @@
                             512
                         ]
                     ],
-                    [
-                        [],
-                        []
-                    ],
-                    [
-                        [],
-                        []
-                    ],
-                    [],
-                    [],
-                    [],
-                    [],
                     [],
                     [],
                     []

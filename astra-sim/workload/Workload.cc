@@ -477,12 +477,6 @@ void Workload::skip_invalid(shared_ptr<Chakra::FeederV3::ETFeederNode> node) {
 }
 
 void Workload::call(EventType event, CallData* data) {
-    static int call_count = 0;
-    if (sys->id == 0 && call_count++ < 20) {
-        std::cout << "[CALL] Workload::call invoked, count=" << call_count 
-                  << " event=" << static_cast<int>(event)
-                  << " tick=" << Sys::boostedTick() << std::endl;
-    }
     if (is_finished) {
         return;
     }
@@ -599,8 +593,9 @@ void Workload::report() {
                sys->id, curr_tick, curr_tick - hw_resource->tics_gpu_ops);
     stats->post_processing();
     stats->report();
-  // Emit DP/PP/TP bandwidth timeseries to the log (per system)
-  stats->dump_parallelism_bw_timeseries();
+    // Emit DP/PP/TP bandwidth timeseries to the log (per system)
+    stats->dump_parallelism_bw_timeseries();
+    
     if (this->sys->track_local_mem) {
         this->local_mem_usage_tracker->buildMemoryTrace();
         this->local_mem_usage_tracker->buildMemoryTimeline();

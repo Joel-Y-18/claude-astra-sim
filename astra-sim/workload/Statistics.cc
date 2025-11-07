@@ -35,18 +35,26 @@ void Statistics::record_start(std::shared_ptr<Chakra::ETFeederNode> node,
     // Classify communication nodes by parallelism type
     if (type == OperatorStatistics::OperatorType::COMM) {
         auto& st = operator_statistics[node_id];
-        // Determine if send-like
         const auto nt = node->type();
         bool is_send = (nt == ChakraNodeType::COMM_SEND_NODE || nt == ChakraNodeType::COMM_COLL_NODE);
         st.is_send_like = is_send;
-        // Determine parallelism by involved_dim where applicable
-        Statistics::OperatorStatistics::CommParallelism p = Statistics::OperatorStatistics::CommParallelism::UNKNOWN;
+        
+        // Extract comm_size for bandwidth calculation
+        if (node->has_attr("comm_size")) {
+            try {
+                st.comm_size = node->get_attr<uint64_t>("comm_size");
+            } catch (...) {
+                // Silently skip if extraction fails
+            }
+        }
+        
+        // Classify parallelism
+        Statistics::OperatorStatistics::CommParallelism p = OperatorStatistics::CommParallelism::UNKNOWN;
+        
         if (nt == ChakraNodeType::COMM_COLL_NODE) {
             if (node->has_attr("involved_dim")) {
-                // Bool list marks which dimension the collective uses
                 const auto& attr = node->get_attr_msg("involved_dim");
                 if (attr.has_bool_list()) {
-                    // Expect exactly one true in our generator
                     int true_idx = -1;
                     for (int i = 0; i < attr.bool_list().values_size(); ++i) {
                         if (attr.bool_list().values(i)) { true_idx = i; break; }
@@ -57,9 +65,10 @@ void Statistics::record_start(std::shared_ptr<Chakra::ETFeederNode> node,
                 }
             }
         } else if (nt == ChakraNodeType::COMM_SEND_NODE || nt == ChakraNodeType::COMM_RECV_NODE) {
-            // Pipeline p2p uses dim1 in our generator
+            // SEND/RECV nodes are pipeline parallel communications
             p = OperatorStatistics::CommParallelism::PP;
         }
+        
         st.comm_parallelism = p;
     }
     start_times.insert({start_time, node_id});
@@ -250,9 +259,10 @@ void Statistics::report() const {
 }
 
 void Statistics::dump_parallelism_bw_timeseries() const {
+    auto logger = LoggerFactory::get_logger("statistics");
+    
     // Bin size: 10,000 ns (10 us) default
     const Tick bin = 10000;
-    auto logger = LoggerFactory::get_logger("statistics");
     std::map<Tick, double> dp_bw, pp_bw, tp_bw; // bytes/ns per bin
 
     auto add_interval = [&](Tick s, Tick e, uint64_t bytes,
@@ -344,25 +354,34 @@ void Statistics::extract_utilizations() {
 
 void Statistics::post_processing() {
     const auto& logger = LoggerFactory::get_logger("statistics");
-    logger->info("sys[{}]. Post statistics processing start.",
-                 this->workload->sys->id);
+    logger->info("DBG_POST: Post statistics processing START for sys[{}]", this->workload->sys->id);
+    logger->info("DBG_POST:   operator_statistics size: {}", operator_statistics.size());
 
     this->wall_time = 0;
+    logger->info("DBG_POST: Calculating wall_time...");
     for (const auto& [node_id, stat] : operator_statistics) {
         if (stat.end_time == Statistics::OperatorStatistics::INVALID_TICK) {
-            logger->critical("Node {} did not finish, start_time={}", node_id,
-                             stat.start_time);
+            logger->critical("Node {} did not finish, start_time={}", node_id, stat.start_time);
             exit(EXIT_FAILURE);
         } else {
             this->wall_time = std::max(this->wall_time, stat.end_time);
         }
     }
+    logger->info("DBG_POST: wall_time={}", this->wall_time);
+    
+    logger->info("DBG_POST: Calling extract_type_time()...");
     extract_type_time();
+    
     if (workload->sys->roofline_enabled) {
+        logger->info("DBG_POST: Calling extract_utilizations()...");
         extract_utilizations();
     }
+    
+    logger->info("DBG_POST: Calling extract_comp_comm_overlap()...");
     extract_comp_comm_overlap();
-
-    logger->info("sys[{}]. Post statistics processing end.",
-                 this->workload->sys->id);
+    
+    logger->info("DBG_POST: Calling dump_parallelism_bw_timeseries()...");
+    dump_parallelism_bw_timeseries();
+    
+    logger->info("DBG_POST: Post statistics processing COMPLETE for sys[{}]", this->workload->sys->id);
 }

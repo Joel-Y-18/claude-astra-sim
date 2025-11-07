@@ -93,7 +93,9 @@ def main():
             return
 
         # Convert x to ms, y to GB/s (1 byte/ns == 1 GB/s)
-        x_ms = [t / 1e6 for t in ticks]
+        # Shift time so the figure starts at 0 ms
+        base_tick = ticks[0] if ticks else 0
+        x_ms = [(t - base_tick) / 1e6 for t in ticks]
         dp_gbs = dp
         pp_gbs = pp
         tp_gbs = tp
