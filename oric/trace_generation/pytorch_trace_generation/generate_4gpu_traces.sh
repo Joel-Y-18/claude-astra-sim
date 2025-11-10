@@ -3,7 +3,7 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="$(cd "$SCRIPT_DIR/../megatron_trace_generation_config" && pwd)"
-BASE_OUTPUT_DIR="$SCRIPT_DIR/4gpu_traces"
+BASE_OUTPUT_DIR="$SCRIPT_DIR/4gpu_traces_test"
 
 echo "================================================================================"
 echo "4-GPU TRACE GENERATION"
@@ -22,8 +22,8 @@ echo "==========================================================================
 echo ""
 
 # Activate environment
-source "$SCRIPT_DIR/../../../megatron-gpu-env/bin/activate"
-export PYTHONPATH="/home/ori.cohen/astra-sim-pytorch:$PYTHONPATH"
+source "$SCRIPT_DIR/../../../.venv_megatron/bin/activate"
+export PYTHONPATH="$(cd "$SCRIPT_DIR/../../.." && pwd):$PYTHONPATH"
 export CUDA_VISIBLE_DEVICES=0,1,2,3
 
 # Check GPU availability

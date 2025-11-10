@@ -1,0 +1,25 @@
+FROM nvcr.io/nvidia/pytorch:23.10-py3
+
+LABEL description="Megatron-LM environment for trace generation with PyTorch Profiler"
+LABEL maintainer="ori.cohen"
+
+WORKDIR /workspace
+
+# Install Megatron-LM
+RUN git clone https://github.com/NVIDIA/Megatron-LM.git && \
+    cd Megatron-LM && \
+    pip install -e . && \
+    cd ..
+
+# Install Chakra tools for trace processing
+RUN pip install git+https://github.com/mlcommons/chakra.git
+
+# Install additional dependencies
+RUN pip install transformers datasets
+
+# Set Python path
+ENV PYTHONPATH=/workspace:${PYTHONPATH}
+
+# Default command
+CMD ["/bin/bash"]
+

@@ -93,9 +93,8 @@ def main():
             return
 
         # Convert x to ms, y to GB/s (1 byte/ns == 1 GB/s)
-        # Shift time so the figure starts at 0 ms
-        base_tick = ticks[0] if ticks else 0
-        x_ms = [(t - base_tick) / 1e6 for t in ticks]
+        # Start at 0 ms (absolute timeline from t=0)
+        x_ms = [t / 1e6 for t in ticks]
         dp_gbs = dp
         pp_gbs = pp
         tp_gbs = tp
@@ -109,6 +108,8 @@ def main():
         plt.xlabel("Time (ms)")
         plt.ylabel("Bandwidth (GB/s)")
         plt.title("3D Parallelism Bandwidth over Time")
+        # Force x-axis to start at 0 ms
+        plt.xlim(left=0)
         plt.legend(loc="best")
         plt.grid(True, alpha=0.3)
         plt.tight_layout()

@@ -1,0 +1,5 @@
+{
+  "logical-dims": ["1","1","4"],
+  "comment": "TP=4, PP=1, DP=1 (4 GPUs total)"
+}
+

@@ -104,78 +104,65 @@ def process_config_dir(config_dir):
         # Build direction/peer/size queue from linked json SendRecv nodes (after our splitting)
         linked_path = os.path.join(config_dir, f"linked_rank{rank}.json")
         dir_queue = []  # entries: {dir:'send'|'recv', peer:int, size:int}
+        lj_data = None
+        
         if os.path.isfile(linked_path):
             try:
                 with open(linked_path, 'r') as lj:
                     lj_data = json.load(lj)
-                for n in lj_data.get('nodes', []):
-                    name = n.get('name', '')
-                    if 'ncclDevKernel_SendRecv' in name:
-                        vals = n.get('inputs', {}).get('values', [])
-                        shapes = n.get('inputs', {}).get('shapes', [])
-                        # Layout: [Tensor, [pg_id,is_p2p], [pg_name,pg_desc], peer(int), dir(str), ...]
-                        peer_val = None
-                        dir_val = None
-                        if isinstance(vals, list) and len(vals) >= 5:
-                            peer_val = vals[3]
-                            dir_val = vals[4]
-                        if isinstance(peer_val, list) and len(peer_val) > 0:
-                            peer_val = peer_val[0]
-                        if isinstance(dir_val, list) and len(dir_val) > 0:
-                            dir_val = dir_val[0]
-                        try:
-                            peer_val = int(peer_val)
-                        except Exception:
-                            peer_val = None
-                        if isinstance(dir_val, str):
-                            dir_str = 'recv' if 'recv' in dir_val.lower() else 'send'
-                        else:
-                            dir_str = None
-                        
-                        # Calculate comm_size from tensor shapes (vals[0] has tensor info)
-                        comm_size = None
-                        if isinstance(vals, list) and len(vals) > 0:
-                            tensor_info = vals[0]
-                            if isinstance(tensor_info, list) and len(tensor_info) > 0:
-                                # vals[0] format: [[num_elems, ptr, device_idx, device_type, dtype, device_str]]
-                                # OR from shapes[0]: [[dim1, dim2, dim3]]
-                                if shapes and isinstance(shapes[0], list) and len(shapes[0]) > 0:
-                                    try:
-                                        num_elements = 1
-                                        for dim in shapes[0][0]:  # shapes[0] is a list of tensor shapes
-                                            num_elements *= dim
-                                        comm_size = num_elements * 2  # Assuming fp16
-                                    except:
-                                        pass
-                        
-                        # Include ALL SendRecv nodes (even those that were marked "init")
-                        if dir_str and peer_val is not None:
-                            dir_queue.append({'dir': dir_str, 'peer': peer_val, 'size': comm_size})
             except Exception as e:
-                print(f"  Warning: failed to parse linked JSON for rank {rank}: {e}")
+                print(f"  Warning: failed to load linked JSON for rank {rank}: {e}")
         
-        # Build mapping from linked JSON node IDs to queue entries
-        # (ET nodes may be in different order than linked JSON)
-        lj_sendrecv_ids = []
-        for n in lj_data.get('nodes', []):
-            if 'ncclDevKernel_SendRecv' in n.get('name', ''):
-                vals = n.get('inputs', {}).get('values', [])
-                if len(vals) >= 5:
-                    peer_val = vals[3]
-                    dir_val = vals[4]
+        if lj_data:
+            for n in lj_data.get('nodes', []):
+                name = n.get('name', '')
+                if 'ncclDevKernel_SendRecv' in name:
+                    vals = n.get('inputs', {}).get('values', [])
+                    shapes = n.get('inputs', {}).get('shapes', [])
+                    # Layout: [Tensor, [pg_id,is_p2p], [pg_name,pg_desc], peer(int), dir(str), ...]
+                    peer_val = None
+                    dir_val = None
+                    if isinstance(vals, list) and len(vals) >= 5:
+                        peer_val = vals[3]
+                        dir_val = vals[4]
                     if isinstance(peer_val, list) and len(peer_val) > 0:
                         peer_val = peer_val[0]
+                    if isinstance(dir_val, list) and len(dir_val) > 0:
+                        dir_val = dir_val[0]
                     try:
-                        int(peer_val)  # Valid peer
-                        lj_sendrecv_ids.append(n['id'])
-                    except:
-                        pass
+                        peer_val = int(peer_val)
+                    except Exception:
+                        peer_val = None
+                    if isinstance(dir_val, str):
+                        dir_str = 'recv' if 'recv' in dir_val.lower() else 'send'
+                    else:
+                        dir_str = None
+                    
+                    # Calculate comm_size from tensor shapes (vals[0] has tensor info)
+                    comm_size = None
+                    if isinstance(vals, list) and len(vals) > 0:
+                        tensor_info = vals[0]
+                        if isinstance(tensor_info, list) and len(tensor_info) > 0:
+                            # vals[0] format: [[num_elems, ptr, device_idx, device_type, dtype, device_str]]
+                            # OR from shapes[0]: [[dim1, dim2, dim3]]
+                            if shapes and isinstance(shapes[0], list) and len(shapes[0]) > 0:
+                                try:
+                                    num_elements = 1
+                                    for dim in shapes[0][0]:  # shapes[0] is a list of tensor shapes
+                                        num_elements *= dim
+                                    comm_size = num_elements * 2  # Assuming fp16
+                                except:
+                                    pass
+                    
+                    # Include ALL SendRecv nodes (even those that were marked "init")
+                    if dir_str and peer_val is not None:
+                        dir_queue.append({'dir': dir_str, 'peer': peer_val, 'size': comm_size, 'node_id': n['id']})
         
-        # Map: linked_json_node_id -> queue_index
+        # Build mapping from linked JSON node IDs to queue entries
         id_to_queue_idx = {}
-        for i, node_id in enumerate(lj_sendrecv_ids):
-            if i < len(dir_queue):
-                id_to_queue_idx[node_id] = i
+        for i, entry in enumerate(dir_queue):
+            if 'node_id' in entry:
+                id_to_queue_idx[entry['node_id']] = i
 
         tmp_path = et_path + '.tmp'
         with open(et_path, 'rb') as fin, open(tmp_path, 'wb') as fout:
@@ -185,7 +172,7 @@ def process_config_dir(config_dir):
 
             send_tag_counter = {}  # peer_rank -> next send tag
             recv_tag_counter = {}  # peer_rank -> next recv tag
-            id_offset = 0  # No shift yet (this runs on 4gpu_traces_with_dimensions, before fix_chakra_traces)
+            id_offset = 0  # No shift yet (this runs BEFORE fix_chakra_traces)
             
             while True:
                 node = Node()
@@ -200,13 +187,18 @@ def process_config_dir(config_dir):
                         entry = dir_queue[id_to_queue_idx[original_id]]
                         direction = entry.get('dir')
                         comm_size = entry.get('size')
+                        peer = entry.get('peer')  # Use peer from linked JSON directly
                     else:
                         # Fallback
                         direction = 'send'
                         comm_size = None
+                        peer = None
                     
-                    # ALWAYS use peer_map for correct global peer rank
-                    peer = peer_map.get(rank, rank)
+                    # Use peer_map if available, otherwise use peer from linked JSON
+                    if peer_map and rank in peer_map:
+                        peer = peer_map.get(rank, peer)
+                    elif peer is None:
+                        peer = rank  # Last resort fallback
                     
                     # Set src/dst based on direction
                     if direction == 'recv':

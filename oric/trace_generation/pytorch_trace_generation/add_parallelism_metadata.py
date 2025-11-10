@@ -143,13 +143,16 @@ def process_trace_directory(trace_dir):
         return
     
     for rank, linked_file in linked_files:
-        # Extract config name from directory
-        config_name = os.path.basename(trace_dir)
-        et_file = os.path.join(trace_dir, f"{config_name}.{rank}.et")
+        # Find the corresponding ET file (search for *.{rank}.et pattern)
+        et_pattern = os.path.join(trace_dir, f"*.{rank}.et")
+        import glob
+        et_files = glob.glob(et_pattern)
         
-        if not os.path.exists(et_file):
-            print(f"  Rank {rank}: ET file not found ({et_file})")
+        if not et_files:
+            print(f"  Rank {rank}: ET file not found (pattern: {et_pattern})")
             continue
+        
+        et_file = et_files[0]  # Use first match
         
         # Extract pg_desc mapping
         node_to_pg_desc = extract_pg_desc_mapping(linked_file)

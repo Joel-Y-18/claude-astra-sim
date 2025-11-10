@@ -15,13 +15,17 @@ from et_def_pb2 import GlobalMetadata, Node, NodeType
 from protolib import encodeMessage as encode_msg, decodeMessage as decode_msg
 
 
-def fix_trace(input_file, output_file=None):
+def fix_trace(input_file, output_file=None, overwrite=True):
     """Add metadata node with ID 0 to the beginning of the trace."""
     
     if output_file is None:
+        # Always use temp file and replace
         output_file = input_file + '.tmp'
+        overwrite = True
     
     print(f"Processing: {input_file}")
+    if not overwrite and output_file != input_file + '.tmp':
+        print(f"  Output:    {output_file}")
     
     with open(input_file, 'rb') as f_in, open(output_file, 'wb') as f_out:
         # Read global metadata
@@ -33,13 +37,18 @@ def fix_trace(input_file, output_file=None):
         # Write global metadata
         encode_msg(f_out, global_metadata)
         
-        # Create and write metadata node with ID 0
-        metadata_node = Node()
-        metadata_node.id = 0
-        metadata_node.name = "metadata"
-        metadata_node.type = NodeType.METADATA_NODE
-        encode_msg(f_out, metadata_node)
-        print(f"  ✓ Added metadata node (ID 0)")
+        # Create and write dummy computation node with ID 0 (zero duration)
+        # Using COMP_NODE instead of METADATA_NODE for analytical backend compatibility
+        dummy_node = Node()
+        dummy_node.id = 0
+        dummy_node.name = "dummy_root"
+        dummy_node.type = NodeType.COMP_NODE
+        # Add duration attribute with value 0 (no computation time)
+        dur_attr = dummy_node.attr.add()
+        dur_attr.name = "duration"
+        dur_attr.uint64_val = 0
+        encode_msg(f_out, dummy_node)
+        print(f"  ✓ Added dummy root node (ID 0, zero duration)")
         
         # First pass: collect all node IDs from original trace
         original_node_ids = set()
@@ -74,9 +83,11 @@ def fix_trace(input_file, output_file=None):
         print(f"  ✓ Processed {node_count} nodes (IDs shifted by +1)")
     
     # Replace original file if output_file was temp
-    if output_file == input_file + '.tmp':
+    if overwrite and output_file == input_file + '.tmp':
         os.replace(output_file, input_file)
         print(f"  ✓ Updated: {input_file}")
+    else:
+        print(f"  ✓ Saved:   {output_file}")
     
     return True
 
@@ -85,9 +96,19 @@ def main():
     if len(sys.argv) < 2:
         print("Usage: fix_chakra_traces.py <trace_file> [trace_file2 ...]")
         print("   or: fix_chakra_traces.py <directory>")
+        print("   or: fix_chakra_traces.py --separate <directory>  (write to separate files)")
         sys.exit(1)
     
+    # Check for --separate flag
+    overwrite = True
     paths = sys.argv[1:]
+    if '--separate' in paths:
+        overwrite = False
+        paths.remove('--separate')
+    
+    if not paths:
+        print("Error: No paths specified")
+        sys.exit(1)
     
     for path in paths:
         if os.path.isdir(path):
@@ -102,12 +123,12 @@ def main():
             print("=" * 80)
             
             for et_file in sorted(et_files):
-                fix_trace(et_file)
+                fix_trace(et_file, overwrite=overwrite)
                 print()
         
         elif os.path.isfile(path) and path.endswith('.et'):
             # Process single file
-            fix_trace(path)
+            fix_trace(path, overwrite=overwrite)
             print()
         
         else:
