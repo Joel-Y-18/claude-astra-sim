@@ -16,7 +16,7 @@ from protolib import encodeMessage as encode_msg, decodeMessage as decode_msg
 
 
 def fix_trace(input_file, output_file=None, overwrite=True):
-    """Add metadata node with ID 0 to the beginning of the trace."""
+    """Add metadata node with ID 0 to the beginning of the trace by replicating first node."""
     
     if output_file is None:
         # Always use temp file and replace
@@ -37,18 +37,27 @@ def fix_trace(input_file, output_file=None, overwrite=True):
         # Write global metadata
         encode_msg(f_out, global_metadata)
         
-        # Create and write dummy computation node with ID 0 (zero duration)
-        # Using COMP_NODE instead of METADATA_NODE for analytical backend compatibility
-        dummy_node = Node()
-        dummy_node.id = 0
-        dummy_node.name = "dummy_root"
-        dummy_node.type = NodeType.COMP_NODE
-        # Add duration attribute with value 0 (no computation time)
-        dur_attr = dummy_node.attr.add()
-        dur_attr.name = "duration"
-        dur_attr.uint64_val = 0
-        encode_msg(f_out, dummy_node)
-        print(f"  ✓ Added dummy root node (ID 0, zero duration)")
+        # Read the first node to use as template
+        first_node = Node()
+        if not decode_msg(f_in, first_node):
+            print(f"ERROR: Could not read first node from {input_file}")
+            return False
+        
+        # Create a copy of the first node with ID 0 (no dependencies)
+        metadata_node = Node()
+        metadata_node.CopyFrom(first_node)
+        metadata_node.id = 0
+        metadata_node.name = f"{first_node.name}_metadata"
+        # Clear all dependencies for the metadata node
+        del metadata_node.data_deps[:]
+        del metadata_node.ctrl_deps[:]
+        
+        encode_msg(f_out, metadata_node)
+        print(f"  ✓ Added metadata node (ID 0, replicated from first node: {first_node.name})")
+        
+        # Reset to read all nodes from the beginning (after metadata)
+        f_in.seek(0)
+        decode_msg(f_in, GlobalMetadata())  # Skip metadata
         
         # First pass: collect all node IDs from original trace
         original_node_ids = set()

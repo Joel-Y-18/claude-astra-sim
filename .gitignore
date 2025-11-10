@@ -20,12 +20,15 @@ build/astra_htsim/build/
 *.eg
 *.et
 !examples/**/*.et
+*traces*
+*.tr
 
 # vscode
 .vscode
 
 # logs
 **/*.log
+log/
 
 # runs
 runs
@@ -34,3 +37,7 @@ __pycache__
 
 # virtual envs
 *env
+.venv*/
+
+# DGX backups
+*.tar.gz

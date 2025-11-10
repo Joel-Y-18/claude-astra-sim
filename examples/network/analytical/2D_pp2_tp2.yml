@@ -1,0 +1,5 @@
+topology: [ Ring, Ring ]
+npus_count: [ 2, 2 ]  # PP=2, TP=2
+bandwidth: [ 50.0, 50.0 ]  # GB/s per dimension
+latency: [ 500.0, 500.0 ]  # ns per dimension
+
