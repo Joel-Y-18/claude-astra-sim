@@ -9,6 +9,8 @@ LICENSE file in the root directory of this source tree.
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <set>
+#include <queue>
 
 #include "astra-sim/system/Callable.hh"
 #include "astra-sim/system/CommunicatorGroup.hh"
@@ -48,6 +50,8 @@ class Workload : public Callable {
     void issue_send_comm(std::shared_ptr<Chakra::FeederV3::ETFeederNode> node);
     void issue_recv_comm(std::shared_ptr<Chakra::FeederV3::ETFeederNode> node);
     void skip_invalid(std::shared_ptr<Chakra::FeederV3::ETFeederNode> node);
+    
+    
     void call(EventType event, CallData* data);
     void fire();
 
@@ -63,6 +67,11 @@ class Workload : public Callable {
     std::unordered_map<int, uint64_t> collective_comm_node_id_map;
     std::unordered_map<int, DataSet*> collective_comm_wrapper_map;
     bool is_finished;
+
+    // reconfiguration state tracking (currently disabled)
+    int current_dimension = 0;
+    int num_using_dimension = 0;
+    Tick dimension_last_used_time = 0;
 
   private:
     // From the ET node, find out the corresponding communicator group, and

@@ -126,7 +126,10 @@ enum class EventType {
     CollectiveCommunicationFinished,
     CompFinished,
     MemLoadFinished,
-    MemStoreFinished
+    MemStoreFinished,
+    BothSendRecvReady,
+    BothSendRecvConfigured,
+    ReconfigurationComplete
 };
 
 class CloneInterface {

@@ -16,6 +16,8 @@ LICENSE file in the root directory of this source tree.
 #include <iostream>
 #include <stdlib.h>
 #include <unistd.h>
+#include <limits>
+#include <string>
 
 using namespace std;
 using namespace AstraSim;
@@ -24,6 +26,36 @@ using json = nlohmann::json;
 
 typedef ChakraProtoMsg::NodeType ChakraNodeType;
 typedef ChakraProtoMsg::CollectiveCommType ChakraCollectiveCommType;
+
+#define MAX_NODES 1000000
+#define RECONF_TICKS 10000000
+
+namespace {
+// Helper function to extract dimension from a node
+int node_dimension(std::shared_ptr<Chakra::FeederV3::ETFeederNode> node) {
+    if (node->type() == ChakraNodeType::COMM_SEND_NODE || 
+        node->type() == ChakraNodeType::COMM_RECV_NODE) {
+        // Send/Recv nodes are pipeline parallel (PP)
+        return 2;  // PP dimension
+    }
+    
+    if (node->type() == ChakraNodeType::COMM_COLL_NODE) {
+        if (node->has_attr("involved_dim")) {
+            const auto& attr = node->get_attr_msg("involved_dim");
+            if (attr.has_bool_list()) {
+                // Return first true dimension: 1=DP, 2=PP, 3=TP
+                for (int i = 0; i < attr.bool_list().values_size(); ++i) {
+                    if (attr.bool_list().values(i)) {
+                        return i + 1;
+                    }
+                }
+            }
+        }
+    }
+    
+    return 0;  // Unknown/no dimension
+}
+}  // anonymous namespace
 
 Workload::Workload(Sys* sys, string et_filename, string comm_group_filename) {
     string workload_filename = et_filename + "." + to_string(sys->id) + ".et";
@@ -365,6 +397,9 @@ void Workload::issue_coll_comm(
     // same pg
     const auto comm_priority = node->comm_priority<uint32_t>();  // default 0u
 
+    // Track dimension usage
+    num_using_dimension++;
+
     if (comm_type == ChakraCollectiveCommType::ALL_REDUCE) {
         DataSet* fp = sys->generate_all_reduce(comm_size, involved_dims,
                                                comm_group, comm_priority);
@@ -423,6 +458,9 @@ void Workload::issue_send_comm(
     stats->get_operator_statistics(node->id()).comm_size = size;
     const auto tag = node->comm_tag<uint32_t>();
 
+    // Track dimension usage
+    num_using_dimension++;
+
     sim_request snd_req;
     snd_req.srcRank = src;
     snd_req.dstRank = dst;
@@ -448,6 +486,9 @@ void Workload::issue_recv_comm(
     // Record communication size for bandwidth calculation
     stats->get_operator_statistics(node->id()).comm_size = size;
     const auto tag = node->comm_tag<uint32_t>();
+
+    // Track dimension usage
+    num_using_dimension++;
 
     sim_request rcv_req;
     RecvPacketEventHandlerData* rcehd = new RecvPacketEventHandlerData;
@@ -501,6 +542,10 @@ void Workload::call(EventType event, CallData* data) {
         hw_resource->release(node);
         stats->record_end(node, Sys::boostedTick());
 
+        // Track dimension usage end for collective communications
+        num_using_dimension--;
+        dimension_last_used_time = sys->boostedTick();
+
         // Calculate network bandwidth
         auto& op_stat = stats->get_operator_statistics(node_id);
         Tick execution_time = int_data->execution_time;
@@ -541,6 +586,12 @@ void Workload::call(EventType event, CallData* data) {
 
             hw_resource->release(node);
             stats->record_end(node, Sys::boostedTick());
+
+            // Track dimension usage end for point-to-point communications
+            if (event == EventType::PacketSent || event == EventType::PacketReceived) {
+                num_using_dimension--;
+                dimension_last_used_time = sys->boostedTick();
+            }
 
             // Calculate network bandwidth for point-to-point communications
             if (event == EventType::PacketSent ||

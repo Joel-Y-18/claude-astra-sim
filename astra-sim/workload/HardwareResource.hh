@@ -53,6 +53,8 @@ class HardwareResource {
     uint32_t num_in_flight_cpu_ops;
     uint32_t num_in_flight_gpu_comp_ops;
     uint32_t num_in_flight_gpu_comm_ops;
+    uint32_t num_in_flight_gpu_recv_ops;
+    uint32_t num_in_flight_gpu_send_ops;
 
     uint64_t num_cpu_ops;
     uint64_t num_gpu_ops;
