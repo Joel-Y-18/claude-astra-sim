@@ -70,8 +70,19 @@ if [ -f "${TRACES_DIR}/comm_groups.json" ]; then
 fi
 cp "${TRACES_DIR}"/metadata_rank*.json "${STAGE1}/" 2>/dev/null || true
 
-# Link traces
-for rank in 0 1 2 3; do
+# Link traces - detect all available ranks
+RANK_FILES=($(ls "${TRACES_DIR}"/pytorch_et_rank*.json 2>/dev/null | sort -V))
+if [ ${#RANK_FILES[@]} -eq 0 ]; then
+    echo "Error: No pytorch_et_rank*.json files found in ${TRACES_DIR}"
+    exit 1
+fi
+
+NUM_RANKS=${#RANK_FILES[@]}
+echo "Found ${NUM_RANKS} ranks to process"
+echo ""
+
+for et_file in "${RANK_FILES[@]}"; do
+    rank=$(basename "${et_file}" | sed 's/pytorch_et_rank\([0-9]*\)\.json/\1/')
     echo "  Linking rank ${rank}..."
     chakra_trace_link \
         --rank ${rank} \
@@ -99,8 +110,12 @@ echo "==========================================================================
 # Copy all JSON files from stage2 to stage3
 cp "${STAGE2}"/*.json "${STAGE3}/" 2>/dev/null || true
 
-# Convert to ET
-for rank in 0 1 2 3; do
+# Convert to ET - process all linked ranks
+for linked_file in "${STAGE3}"/linked_rank*.json; do
+    if [ ! -f "$linked_file" ]; then
+        continue
+    fi
+    rank=$(basename "${linked_file}" | sed 's/linked_rank\([0-9]*\)\.json/\1/')
     echo "  Converting rank ${rank}..."
     chakra_converter PyTorch \
         --input "${STAGE3}/linked_rank${rank}.json" \

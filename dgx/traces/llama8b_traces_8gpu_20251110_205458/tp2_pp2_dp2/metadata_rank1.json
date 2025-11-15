@@ -1,0 +1,15 @@
+{
+  "rank": 1,
+  "pp_rank": 0,
+  "tp_rank": 1,
+  "dp_rank": 0,
+  "tp_pg_id": 0,
+  "dp_pg_id": 5,
+  "config": {
+    "num_layers": 4,
+    "hidden_size": 4096,
+    "tensor_parallel_size": 2,
+    "pipeline_parallel_size": 2,
+    "data_parallel_size": 2
+  }
+}
