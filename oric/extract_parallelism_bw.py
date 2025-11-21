@@ -35,24 +35,28 @@ import re
 from collections import defaultdict
 
 
-def parse_bw_lines_dual(log_path: str):
+def parse_bw_lines_dual(log_path: str, target_sys_id: int = 0):
     """
-    Parse bandwidth lines and return both aggregated and sys0-specific data.
+    Parse bandwidth lines and return both aggregated and specific system data.
+    
+    Args:
+        log_path: Path to the log file
+        target_sys_id: System ID to extract (default: 0)
     
     Returns:
-        tuple: (aggregated_series, sys0_series) where each is a dict with DP_BW, PP_BW, TP_BW
+        tuple: (aggregated_series, sys_series) where each is a dict with DP_BW, PP_BW, TP_BW
     """
     # Pattern: (DP_BW|PP_BW|TP_BW)(_PARTIAL)?,sys[X] bins(ns->bytes/ns): ...
     pat = re.compile(r"(DP_BW|PP_BW|TP_BW)(_PARTIAL)?,sys\[(\d+)\] bins\(ns->bytes/ns\):\s*(.*)$")
     
-    # Store final and partial data separately for both aggregated and sys0
+    # Store final and partial data separately for both aggregated and target system
     agg_final = {"DP_BW": defaultdict(float), "PP_BW": defaultdict(float), "TP_BW": defaultdict(float)}
     agg_partial = {"DP_BW": defaultdict(float), "PP_BW": defaultdict(float), "TP_BW": defaultdict(float)}
-    sys0_final = {"DP_BW": defaultdict(float), "PP_BW": defaultdict(float), "TP_BW": defaultdict(float)}
-    sys0_partial = {"DP_BW": defaultdict(float), "PP_BW": defaultdict(float), "TP_BW": defaultdict(float)}
+    sys_final = {"DP_BW": defaultdict(float), "PP_BW": defaultdict(float), "TP_BW": defaultdict(float)}
+    sys_partial = {"DP_BW": defaultdict(float), "PP_BW": defaultdict(float), "TP_BW": defaultdict(float)}
     
     has_agg_final = {label: False for label in ["DP_BW", "PP_BW", "TP_BW"]}
-    has_sys0_final = {label: False for label in ["DP_BW", "PP_BW", "TP_BW"]}
+    has_sys_final = {label: False for label in ["DP_BW", "PP_BW", "TP_BW"]}
     
     with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
         for raw in f:
@@ -85,15 +89,15 @@ def parse_bw_lines_dual(log_path: str):
                     agg_final[label][t] += v
                 has_agg_final[label] = True
             
-            # Update sys0 series (only system 0)
-            if sys_id == 0:
+            # Update target system series
+            if sys_id == target_sys_id:
                 if is_partial == "_PARTIAL":
                     for t, v in data_points.items():
-                        sys0_partial[label][t] += v
+                        sys_partial[label][t] += v
                 else:
                     for t, v in data_points.items():
-                        sys0_final[label][t] += v
-                    has_sys0_final[label] = True
+                        sys_final[label][t] += v
+                    has_sys_final[label] = True
     
     # Choose final vs partial for aggregated
     agg_series = {}
@@ -107,36 +111,40 @@ def parse_bw_lines_dual(log_path: str):
         else:
             agg_series[label] = defaultdict(float)
     
-    # Choose final vs partial for sys0
-    sys0_series = {}
+    # Choose final vs partial for target system
+    sys_series = {}
     for label in ["DP_BW", "PP_BW", "TP_BW"]:
-        if has_sys0_final[label]:
-            sys0_series[label] = sys0_final[label]
-            print(f"[System 0] Using FINAL data for {label} ({len(sys0_final[label])} bins)")
-        elif sys0_partial[label]:
-            sys0_series[label] = sys0_partial[label]
-            print(f"[System 0] WARNING: Using PARTIAL data for {label} ({len(sys0_partial[label])} bins)")
+        if has_sys_final[label]:
+            sys_series[label] = sys_final[label]
+            print(f"[System {target_sys_id}] Using FINAL data for {label} ({len(sys_final[label])} bins)")
+        elif sys_partial[label]:
+            sys_series[label] = sys_partial[label]
+            print(f"[System {target_sys_id}] WARNING: Using PARTIAL data for {label} ({len(sys_partial[label])} bins)")
         else:
-            sys0_series[label] = defaultdict(float)
+            sys_series[label] = defaultdict(float)
     
-    return agg_series, sys0_series
+    return agg_series, sys_series
 
 
-def parse_reconfig_events(log_path: str):
+def parse_reconfig_events(log_path: str, target_sys_id: int = 0):
     """
     Parse reconfiguration events from log.
     
     Format: RECONFIG_EVENT,sys[X],timestamp,from_dim,to_dim,delay_ticks
     
+    Args:
+        log_path: Path to the log file
+        target_sys_id: System ID to extract (default: 0)
+    
     Returns:
-        tuple: (all_reconfigs, sys0_reconfigs) where each is a list of 
+        tuple: (all_reconfigs, sys_reconfigs) where each is a list of 
                (start_time_ns, end_time_ns, from_dim, to_dim) tuples
     """
     # Pattern: RECONFIG_EVENT,sys[X],timestamp,from_dim,to_dim,delay_ticks
     pat = re.compile(r"RECONFIG_EVENT,sys\[(\d+)\],(\d+),(\d+),(\d+),(\d+)")
     
     all_reconfigs = []
-    sys0_reconfigs = []
+    sys_reconfigs = []
     
     with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
         for line in f:
@@ -150,13 +158,13 @@ def parse_reconfig_events(log_path: str):
             reconfig = (start_time, end_time, from_dim, to_dim)
             
             all_reconfigs.append(reconfig)
-            if sys_id == 0:
-                sys0_reconfigs.append(reconfig)
+            if sys_id == target_sys_id:
+                sys_reconfigs.append(reconfig)
     
     print(f"Found {len(all_reconfigs)} total reconfiguration events")
-    print(f"Found {len(sys0_reconfigs)} reconfiguration events for system 0")
+    print(f"Found {len(sys_reconfigs)} reconfiguration events for system {target_sys_id}")
     
-    return all_reconfigs, sys0_reconfigs
+    return all_reconfigs, sys_reconfigs
 
 
 def downsample_vectors(ticks, dp, pp, tp, factor):
@@ -458,25 +466,30 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("log_path", help="Path to simulation log file")
     ap.add_argument("--out-agg", required=True, help="CSV output path for aggregated data")
-    ap.add_argument("--out-sys0", required=True, help="CSV output path for system 0 data")
+    ap.add_argument("--out-sys0", required=True, help="CSV output path for specific system data")
     ap.add_argument("--plot-agg", required=True, help="Plot output path for aggregated data (PNG or SVG)")
-    ap.add_argument("--plot-sys0", required=True, help="Plot output path for system 0 data (PNG or SVG)")
+    ap.add_argument("--plot-sys0", required=True, help="Plot output path for specific system data (PNG or SVG)")
     ap.add_argument("--downsample", type=int, default=1, help="Downsample factor (default=1)")
     ap.add_argument("--sparse", action="store_true", help="Only output non-zero data points (sparse CSV)")
     ap.add_argument("--start-time-s", type=float, default=0, help="Start time in seconds (filter data before this time)")
     ap.add_argument("--combined", action="store_true", help="Plot all parallelisms on same figure (no separate subplots)")
     ap.add_argument("--auto-xlim", action="store_true", help="Auto-detect first non-zero point for x-axis start")
+    ap.add_argument("--sys-id", type=int, default=0, help="System ID to extract (default=0)")
+    ap.add_argument("--show-reconfig", action="store_true", help="Show reconfiguration events on the plot")
     args = ap.parse_args()
     
     print("=" * 70)
     print("Parsing log file...")
     print("=" * 70)
-    agg_series, sys0_series = parse_bw_lines_dual(args.log_path)
+    agg_series, sys_series = parse_bw_lines_dual(args.log_path, args.sys_id)
     
-    print("\n" + "=" * 70)
-    print("Parsing reconfiguration events...")
-    print("=" * 70)
-    all_reconfigs, sys0_reconfigs = parse_reconfig_events(args.log_path)
+    # Only parse reconfiguration events if requested
+    all_reconfigs, sys_reconfigs = [], []
+    if args.show_reconfig:
+        print("\n" + "=" * 70)
+        print("Parsing reconfiguration events...")
+        print("=" * 70)
+        all_reconfigs, sys_reconfigs = parse_reconfig_events(args.log_path, args.sys_id)
     
     print("\n" + "=" * 70)
     print("Processing AGGREGATED data...")
@@ -509,34 +522,34 @@ def main():
                 combined=args.combined, auto_xlim=args.auto_xlim, reconfig_events=all_reconfigs)
     
     print("\n" + "=" * 70)
-    print("Processing SYSTEM 0 data...")
+    print(f"Processing SYSTEM {args.sys_id} data...")
     print("=" * 70)
-    sys0_ticks, sys0_dp, sys0_pp, sys0_tp = to_vectors(sys0_series)
+    sys_ticks, sys_dp, sys_pp, sys_tp = to_vectors(sys_series)
     
     # Filter by start time if specified
     if args.start_time_s > 0:
         start_time_ns = int(args.start_time_s * 1e9)
         print(f"Filtering data to start from {args.start_time_s}s ({start_time_ns} ns)...")
-        filtered_indices = [i for i, t in enumerate(sys0_ticks) if t >= start_time_ns]
+        filtered_indices = [i for i, t in enumerate(sys_ticks) if t >= start_time_ns]
         if filtered_indices:
-            sys0_ticks = [sys0_ticks[i] for i in filtered_indices]
-            sys0_dp = [sys0_dp[i] for i in filtered_indices]
-            sys0_pp = [sys0_pp[i] for i in filtered_indices]
-            sys0_tp = [sys0_tp[i] for i in filtered_indices]
-            print(f"  Kept {len(sys0_ticks)} data points after filtering")
+            sys_ticks = [sys_ticks[i] for i in filtered_indices]
+            sys_dp = [sys_dp[i] for i in filtered_indices]
+            sys_pp = [sys_pp[i] for i in filtered_indices]
+            sys_tp = [sys_tp[i] for i in filtered_indices]
+            print(f"  Kept {len(sys_ticks)} data points after filtering")
         else:
             print(f"  WARNING: No data found after {args.start_time_s}s")
     
     if args.downsample > 1:
         print(f"Downsampling by factor {args.downsample}...")
-        orig_count = len(sys0_ticks)
-        sys0_ticks, sys0_dp, sys0_pp, sys0_tp = downsample_vectors(
-            sys0_ticks, sys0_dp, sys0_pp, sys0_tp, args.downsample)
-        print(f"  Reduced from {orig_count} to {len(sys0_ticks)} data points")
+        orig_count = len(sys_ticks)
+        sys_ticks, sys_dp, sys_pp, sys_tp = downsample_vectors(
+            sys_ticks, sys_dp, sys_pp, sys_tp, args.downsample)
+        print(f"  Reduced from {orig_count} to {len(sys_ticks)} data points")
     
-    write_csv(args.out_sys0, sys0_ticks, sys0_dp, sys0_pp, sys0_tp, sparse=args.sparse)
-    create_plot(args.plot_sys0, sys0_ticks, sys0_dp, sys0_pp, sys0_tp, " (System 0 Only)", 
-                combined=args.combined, auto_xlim=args.auto_xlim, reconfig_events=sys0_reconfigs)
+    write_csv(args.out_sys0, sys_ticks, sys_dp, sys_pp, sys_tp, sparse=args.sparse)
+    create_plot(args.plot_sys0, sys_ticks, sys_dp, sys_pp, sys_tp, f" (System {args.sys_id} Only)", 
+                combined=args.combined, auto_xlim=args.auto_xlim, reconfig_events=sys_reconfigs)
     
     print("\n" + "=" * 70)
     print("DONE! Generated 2 CSVs and 2 plots")

@@ -200,9 +200,11 @@ void Workload::issue_dep_free_nodes() {
                 current_dimension = needed_dimension;
             }
             
-            // If dimension switch detected, log it (but don't block)
+            // Only log reconfiguration if:
+            // 1. Dimension actually changed
+            // 2. At least one operation completed in the previous dimension (num_using_dimension == 0)
             if (needed_dimension != 0 && current_dimension != 0 && 
-                needed_dimension != current_dimension) {
+                needed_dimension != current_dimension && num_using_dimension == 0) {
                 
                 auto logger = LoggerFactory::get_logger("workload");
                 logger->info("RECONFIG_EVENT,sys[{}],{},{},{},{}", 
