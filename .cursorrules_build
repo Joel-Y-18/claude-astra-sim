@@ -1,0 +1,267 @@
+# AstraSim Build Guide
+
+## Overview
+Build instructions for AstraSim with different backend options (analytical, ns-3, garnet).
+
+## Prerequisites
+- Docker image `astra-sim:latest` must be built
+- Build directory: `/home/ori.cohen/astra-sim-pytorch/build/`
+
+## Build Backends Available
+
+### 1. Analytical Backend (Congestion Unaware/Aware)
+### 2. NS-3 Backend
+### 3. Garnet Backend
+
+---
+
+## Analytical Backend Build
+
+### Build Command (Inside Docker)
+```bash
+cd /home/ori.cohen/astra-sim-pytorch
+
+docker run --rm -t \
+  --name astra-sim-build-analytical \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace/astra-sim" \
+  -w /workspace/astra-sim \
+  astra-sim:latest \
+  bash -lc 'cd /workspace/astra-sim/build/astra_analytical && ./build.sh -t congestion_unaware'
+```
+
+### Build Options
+- **Congestion Unaware**: `-t congestion_unaware`
+- **Congestion Aware**: `-t congestion_aware`
+
+### Output Binary Location
+```
+build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware
+build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware
+```
+
+### Build Script Location
+```
+build/astra_analytical/build.sh
+```
+
+---
+
+## Running After Build
+
+### Analytical Simulation Run
+```bash
+cd /home/ori.cohen/astra-sim-pytorch
+
+docker run --rm --shm-size=32g \
+  -v $(pwd):/workspace/astra-sim \
+  astra-sim:latest bash -lc "
+/workspace/astra-sim/build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
+  --workload-configuration=/workspace/astra-sim/dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage6_final_analytical/tp2_pp2_dp2_fixed \
+  --comm-group-configuration=/workspace/astra-sim/dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage6_final_analytical/comm_groups.json \
+  --system-configuration=/workspace/astra-sim/examples/system/native_collectives/3D_ring_dims_2_2_2.json \
+  --network-configuration=/workspace/astra-sim/examples/network/analytical/3D_dims_2_2_2.yml \
+  --remote-memory-configuration=/workspace/astra-sim/examples/remote_memory/analytical/no_memory_expansion.json
+" 2>&1 | tee log/analytical_8gpu.txt
+```
+
+### Run with Grep for Specific Output
+```bash
+# Check for reconfiguration events
+docker run --rm --shm-size=32g \
+  -v $(pwd):/workspace/astra-sim \
+  astra-sim:latest bash -lc "..." \
+  2>&1 | tee log/analytical_8gpu.txt | grep -E "RECONFIG_EVENT|finished|Exiting"
+
+# Check for critical warnings
+docker run --rm --shm-size=32g \
+  -v $(pwd):/workspace/astra-sim \
+  astra-sim:latest bash -lc "..." \
+  2>&1 | tee log/analytical_8gpu.txt | grep -E "critical|warning|ERROR"
+```
+
+---
+
+## Common Build Patterns
+
+### Clean Build
+```bash
+# Remove build directory and rebuild from scratch
+cd /home/ori.cohen/astra-sim-pytorch
+rm -rf build/astra_analytical/build
+
+docker run --rm -t \
+  --name astra-sim-build-analytical \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace/astra-sim" \
+  -w /workspace/astra-sim \
+  astra-sim:latest \
+  bash -lc 'cd /workspace/astra-sim/build/astra_analytical && ./build.sh -t congestion_unaware'
+```
+
+### Incremental Build
+```bash
+# Just rebuild without cleaning (faster)
+cd /home/ori.cohen/astra-sim-pytorch
+
+docker run --rm -t \
+  --name astra-sim-build-analytical \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace/astra-sim" \
+  -w /workspace/astra-sim \
+  astra-sim:latest \
+  bash -lc 'cd /workspace/astra-sim/build/astra_analytical && ./build.sh -t congestion_unaware'
+```
+
+---
+
+## Build Troubleshooting
+
+### Build fails with "Docker not found"
+- Check docker service: `sudo systemctl status docker`
+- Start docker: `sudo systemctl start docker`
+
+### Build fails with "Image not found: astra-sim:latest"
+- Build the base image first:
+  ```bash
+  cd /home/ori.cohen/astra-sim-pytorch
+  docker build -t astra-sim:latest -f Dockerfile .
+  ```
+
+### Build fails with compilation errors
+1. Check if you modified source files correctly
+2. Try clean build (remove build directory)
+3. Check for linter errors:
+   ```bash
+   # Use cursor's read_lints tool on modified files
+   ```
+
+### Out of disk space
+- Clean up old docker containers: `docker container prune`
+- Clean up old images: `docker image prune`
+- Clean build artifacts: `rm -rf build/*/build`
+
+---
+
+## File Locations Reference
+
+### Source Files
+- **Workload**: `astra-sim/workload/Workload.{cc,hh}`
+- **HardwareResource**: `astra-sim/workload/HardwareResource.{cc,hh}`
+- **System**: `astra-sim/system/Sys.{cc,hh}`
+- **Common**: `astra-sim/common/Common.hh`, `astra-sim/system/Common.hh`
+
+### Build Files
+- **Analytical build script**: `build/astra_analytical/build.sh`
+- **CMake files**: `build/astra_analytical/CMakeLists.txt`
+- **Binary output**: `build/astra_analytical/build/bin/`
+
+### Configuration Files
+- **System configs**: `examples/system/native_collectives/*.json`
+- **Network configs**: `examples/network/analytical/*.yml`
+- **Remote memory configs**: `examples/remote_memory/analytical/*.json`
+
+### Trace Files
+- **8 GPU traces**: `dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage6_final_analytical/`
+- **Comm groups**: `dgx/traces/*/comm_groups.json`
+
+---
+
+## Build Verification
+
+### Check Binary Exists
+```bash
+ls -lh /home/ori.cohen/astra-sim-pytorch/build/astra_analytical/build/bin/
+```
+
+### Quick Test Run
+```bash
+# Run with a small trace to verify build works
+cd /home/ori.cohen/astra-sim-pytorch
+
+docker run --rm --shm-size=8g \
+  -v $(pwd):/workspace/astra-sim \
+  astra-sim:latest \
+  /workspace/astra-sim/build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
+  --help
+```
+
+---
+
+## Quick Reference
+
+### Most Common Build Command
+```bash
+cd /home/ori.cohen/astra-sim-pytorch && \
+docker run --rm -t --name astra-sim-build-analytical --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace/astra-sim" \
+  -w /workspace/astra-sim astra-sim:latest \
+  bash -lc 'cd /workspace/astra-sim/build/astra_analytical && ./build.sh -t congestion_unaware'
+```
+
+### Most Common Run Command
+```bash
+cd /home/ori.cohen/astra-sim-pytorch && \
+docker run --rm --shm-size=32g -v $(pwd):/workspace/astra-sim astra-sim:latest bash -lc "
+/workspace/astra-sim/build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
+  --workload-configuration=/workspace/astra-sim/dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage6_final_analytical/tp2_pp2_dp2_fixed \
+  --comm-group-configuration=/workspace/astra-sim/dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage6_final_analytical/comm_groups.json \
+  --system-configuration=/workspace/astra-sim/examples/system/native_collectives/3D_ring_dims_2_2_2.json \
+  --network-configuration=/workspace/astra-sim/examples/network/analytical/3D_dims_2_2_2.yml \
+  --remote-memory-configuration=/workspace/astra-sim/examples/remote_memory/analytical/no_memory_expansion.json
+" 2>&1 | tee log/analytical_8gpu.txt
+```
+
+---
+
+## Build Times
+
+- **Clean build**: ~2-3 minutes
+- **Incremental build**: ~30-60 seconds
+- **No changes rebuild**: ~10 seconds
+
+---
+
+## Docker Resource Settings
+
+### Memory/SHM Settings
+- **Build**: `--shm-size=8g` (sufficient for compilation)
+- **Run**: `--shm-size=32g` (needed for large simulations)
+
+### Why SHM is needed
+- Shared memory for inter-process communication in simulation
+- Larger traces require more shared memory
+- Default docker shm (64MB) is too small
+
+---
+
+## Advanced: Building Other Backends
+
+### NS-3 Backend
+```bash
+cd /home/ori.cohen/astra-sim-pytorch
+docker run --rm -t --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace/astra-sim" \
+  -w /workspace/astra-sim astra-sim:latest \
+  bash -lc 'cd /workspace/astra-sim/build/astra_ns3 && ./build.sh'
+```
+
+### Garnet Backend
+```bash
+cd /home/ori.cohen/astra-sim-pytorch
+docker run --rm -t --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace/astra-sim" \
+  -w /workspace/astra-sim astra-sim:latest \
+  bash -lc 'cd /workspace/astra-sim/build/astra_garnet && ./build.sh'
+```
+
+---
+
+## Notes
+
+1. **Always build inside Docker** - ensures consistent environment
+2. **Use absolute paths** when mounting volumes
+3. **Incremental builds are fast** - only changed files recompile
+4. **Check logs** - build errors are usually clear about what's wrong
+5. **Test after changes** - run a quick simulation to verify functionality
+

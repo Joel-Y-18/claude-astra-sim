@@ -122,6 +122,43 @@ def parse_bw_lines_dual(log_path: str):
     return agg_series, sys0_series
 
 
+def parse_reconfig_events(log_path: str):
+    """
+    Parse reconfiguration events from log.
+    
+    Format: RECONFIG_EVENT,sys[X],timestamp,from_dim,to_dim,delay_ticks
+    
+    Returns:
+        tuple: (all_reconfigs, sys0_reconfigs) where each is a list of 
+               (start_time_ns, end_time_ns, from_dim, to_dim) tuples
+    """
+    # Pattern: RECONFIG_EVENT,sys[X],timestamp,from_dim,to_dim,delay_ticks
+    pat = re.compile(r"RECONFIG_EVENT,sys\[(\d+)\],(\d+),(\d+),(\d+),(\d+)")
+    
+    all_reconfigs = []
+    sys0_reconfigs = []
+    
+    with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            m = pat.search(line)
+            if not m:
+                continue
+            sys_id, timestamp, from_dim, to_dim, delay = map(int, m.groups())
+            
+            start_time = timestamp
+            end_time = timestamp + delay
+            reconfig = (start_time, end_time, from_dim, to_dim)
+            
+            all_reconfigs.append(reconfig)
+            if sys_id == 0:
+                sys0_reconfigs.append(reconfig)
+    
+    print(f"Found {len(all_reconfigs)} total reconfiguration events")
+    print(f"Found {len(sys0_reconfigs)} reconfiguration events for system 0")
+    
+    return all_reconfigs, sys0_reconfigs
+
+
 def downsample_vectors(ticks, dp, pp, tp, factor):
     """Downsample by preserving all transition points (value changes) for step plots."""
     if factor <= 1:
@@ -242,12 +279,13 @@ def write_csv(output_path, ticks, dp, pp, tp, sparse=False):
             print(f"Wrote CSV: {output_path} ({len(ticks)} rows)")
 
 
-def create_plot(output_path, ticks, dp, pp, tp, title_suffix="", combined=False, auto_xlim=False):
+def create_plot(output_path, ticks, dp, pp, tp, title_suffix="", combined=False, auto_xlim=False, reconfig_events=None):
     """Create a plot with 3 subplots (one per dimension) or combined on same axes."""
     try:
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
+        import matplotlib.patches as mpatches
     except Exception as e:
         print(f"Matplotlib not available: {e}")
         return
@@ -258,23 +296,73 @@ def create_plot(output_path, ticks, dp, pp, tp, title_suffix="", combined=False,
     pp_gbs = pp
     tp_gbs = tp
     
-    # Find first non-zero point for auto xlim
-    x_start = 0
-    if auto_xlim:
+    # Determine x-axis start
+    # If data exists, start from first data point (respects --start-time-s filtering)
+    # If auto_xlim is set, additionally find first non-zero point
+    x_start = x_ms[0] if len(x_ms) > 0 else 0
+    
+    if auto_xlim and len(x_ms) > 0:
         for i in range(len(x_ms)):
             if dp_gbs[i] > 0 or pp_gbs[i] > 0 or tp_gbs[i] > 0:
                 x_start = x_ms[i]
                 print(f"  Auto xlim: Starting x-axis at {x_start:.2f} ms")
                 break
+    elif len(x_ms) > 0 and x_ms[0] > 0:
+        print(f"  X-axis starting at {x_start:.2f} ms (first data point)")
+    
+    # Color mapping for different dimension transitions (distinct colors for each)
+    reconfig_colors = {
+        (1, 2): '#FF5555',  # DP→PP (bright red)
+        (2, 1): '#FF8888',  # PP→DP (lighter red)
+        (1, 3): '#5555FF',  # DP→TP (bright blue)
+        (3, 1): '#8888FF',  # TP→DP (lighter blue)
+        (2, 3): '#55FF55',  # PP→TP (bright green)
+        (3, 2): '#FFAA00',  # TP→PP (orange)
+    }
+    reconfig_alpha = 0.6  # Less transparent, more visible
     
     if combined:
         # Create combined plot (all dimensions on same axes)
         fig, ax = plt.subplots(figsize=(16, 6))
         
+        # Draw reconfiguration spans first (behind the data)
+        # Filter to only show reconfigs in the visible time range
+        visible_reconfigs = []
+        if reconfig_events and len(x_ms) > 0:
+            x_min_ns = min(ticks)
+            x_max_ns = max(ticks)
+            for start_ns, end_ns, from_dim, to_dim in reconfig_events:
+                # Check if reconfig overlaps with visible range
+                if end_ns >= x_min_ns and start_ns <= x_max_ns:
+                    visible_reconfigs.append((start_ns, end_ns, from_dim, to_dim))
+        
+        drawn_transitions = set()
+        for start_ns, end_ns, from_dim, to_dim in visible_reconfigs:
+            start_ms = start_ns / 1e6
+            end_ms = end_ns / 1e6
+            color = reconfig_colors.get((from_dim, to_dim), '#CCCCCC')
+            ax.axvspan(start_ms, end_ms, alpha=reconfig_alpha, color=color, zorder=0)
+            drawn_transitions.add((from_dim, to_dim))
+        
         # Plot all three dimensions as step plots (no fill)
         ax.step(x_ms, dp_gbs, where='post', linewidth=1.0, color='#1f77b4', label='DP (Data Parallel)', alpha=0.9)
         ax.step(x_ms, pp_gbs, where='post', linewidth=1.0, color='#ff7f0e', label='PP (Pipeline Parallel)', alpha=0.9)
         ax.step(x_ms, tp_gbs, where='post', linewidth=1.0, color='#2ca02c', label='TP (Tensor Parallel)', alpha=0.9)
+        
+        # Add reconfiguration legend entries for each transition type
+        legend_handles = []
+        legend_labels = []
+        if drawn_transitions:
+            transition_labels = {
+                (1, 2): 'Reconfig DP→PP', (2, 1): 'Reconfig PP→DP',
+                (1, 3): 'Reconfig DP→TP', (3, 1): 'Reconfig TP→DP',
+                (2, 3): 'Reconfig PP→TP', (3, 2): 'Reconfig TP→PP',
+            }
+            for trans in sorted(drawn_transitions):
+                if trans in transition_labels:
+                    color = reconfig_colors.get(trans, '#CCCCCC')
+                    legend_handles.append(mpatches.Patch(facecolor=color, alpha=reconfig_alpha))
+                    legend_labels.append(transition_labels[trans])
         
         # Styling
         ax.set_xlabel('Time (ms)', fontsize=12, fontweight='bold')
@@ -283,7 +371,16 @@ def create_plot(output_path, ticks, dp, pp, tp, title_suffix="", combined=False,
         ax.grid(True, alpha=0.3, linestyle='--', linewidth=0.5)
         ax.set_xlim(left=x_start)
         ax.set_ylim(bottom=0)
-        ax.legend(loc='upper left', fontsize=11, framealpha=0.9)
+        
+        # Create legend with both bandwidth lines and reconfiguration patches
+        if legend_handles:
+            handles, labels = ax.get_legend_handles_labels()
+            handles.extend(legend_handles)
+            labels.extend(legend_labels)
+            ax.legend(handles, labels, loc='upper left', fontsize=11, framealpha=0.9, ncol=2)
+        else:
+            ax.legend(loc='upper left', fontsize=11, framealpha=0.9, ncol=2)
+        
         ax.tick_params(labelsize=10)
     else:
         # Create figure with 3 subplots (one per dimension)
@@ -291,6 +388,24 @@ def create_plot(output_path, ticks, dp, pp, tp, title_suffix="", combined=False,
         
         # Use very thin lines for better zoom experience
         line_width = 0.2  # Ultra-thin for SVG zoom
+        
+        # Draw reconfiguration spans on all subplots
+        # Filter to only show reconfigs in the visible time range
+        visible_reconfigs = []
+        if reconfig_events and len(x_ms) > 0:
+            x_min_ns = min(ticks)
+            x_max_ns = max(ticks)
+            for start_ns, end_ns, from_dim, to_dim in reconfig_events:
+                # Check if reconfig overlaps with visible range
+                if end_ns >= x_min_ns and start_ns <= x_max_ns:
+                    visible_reconfigs.append((start_ns, end_ns, from_dim, to_dim))
+        
+        for start_ns, end_ns, from_dim, to_dim in visible_reconfigs:
+            start_ms = start_ns / 1e6
+            end_ms = end_ns / 1e6
+            color = reconfig_colors.get((from_dim, to_dim), '#CCCCCC')
+            for ax_subplot in axes:
+                ax_subplot.axvspan(start_ms, end_ms, alpha=reconfig_alpha, color=color, zorder=0)
         
         # DP subplot
         axes[0].fill_between(x_ms, dp_gbs, step='post', alpha=0.4, color='blue', label='DP')
@@ -319,6 +434,8 @@ def create_plot(output_path, ticks, dp, pp, tp, title_suffix="", combined=False,
         
         # Overall title
         title = f"Parallelism Bandwidth over Time{title_suffix}"
+        if visible_reconfigs:
+            title += f" (with {len(visible_reconfigs)} reconfigurations)"
         fig.suptitle(title, fontsize=12, fontweight='bold')
     
     plt.tight_layout()
@@ -357,6 +474,11 @@ def main():
     agg_series, sys0_series = parse_bw_lines_dual(args.log_path)
     
     print("\n" + "=" * 70)
+    print("Parsing reconfiguration events...")
+    print("=" * 70)
+    all_reconfigs, sys0_reconfigs = parse_reconfig_events(args.log_path)
+    
+    print("\n" + "=" * 70)
     print("Processing AGGREGATED data...")
     print("=" * 70)
     agg_ticks, agg_dp, agg_pp, agg_tp = to_vectors(agg_series)
@@ -384,7 +506,7 @@ def main():
     
     write_csv(args.out_agg, agg_ticks, agg_dp, agg_pp, agg_tp, sparse=args.sparse)
     create_plot(args.plot_agg, agg_ticks, agg_dp, agg_pp, agg_tp, " (Aggregated - All Systems)", 
-                combined=args.combined, auto_xlim=args.auto_xlim)
+                combined=args.combined, auto_xlim=args.auto_xlim, reconfig_events=all_reconfigs)
     
     print("\n" + "=" * 70)
     print("Processing SYSTEM 0 data...")
@@ -414,7 +536,7 @@ def main():
     
     write_csv(args.out_sys0, sys0_ticks, sys0_dp, sys0_pp, sys0_tp, sparse=args.sparse)
     create_plot(args.plot_sys0, sys0_ticks, sys0_dp, sys0_pp, sys0_tp, " (System 0 Only)", 
-                combined=args.combined, auto_xlim=args.auto_xlim)
+                combined=args.combined, auto_xlim=args.auto_xlim, reconfig_events=sys0_reconfigs)
     
     print("\n" + "=" * 70)
     print("DONE! Generated 2 CSVs and 2 plots")

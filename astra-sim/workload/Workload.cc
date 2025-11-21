@@ -187,6 +187,33 @@ void Workload::issue_dep_free_nodes() {
     }
     for (const auto node_id : dependancy_free_nodes_set) {
         std::shared_ptr<ETFeederNode> node = et_feeder->lookupNode(node_id);
+        
+        // Check if this is a comm node and log dimension switches (without blocking)
+        if (node->type() == ChakraNodeType::COMM_SEND_NODE || 
+            node->type() == ChakraNodeType::COMM_RECV_NODE || 
+            node->type() == ChakraNodeType::COMM_COLL_NODE) {
+            
+            int needed_dimension = node_dimension(node);
+            
+            // Initialize current_dimension on first comm
+            if (current_dimension == 0 && needed_dimension != 0) {
+                current_dimension = needed_dimension;
+            }
+            
+            // If dimension switch detected, log it (but don't block)
+            if (needed_dimension != 0 && current_dimension != 0 && 
+                needed_dimension != current_dimension) {
+                
+                auto logger = LoggerFactory::get_logger("workload");
+                logger->info("RECONFIG_EVENT,sys[{}],{},{},{},{}", 
+                             sys->id, Sys::boostedTick(), 
+                             current_dimension, needed_dimension, RECONF_TICKS);
+                
+                // Update current dimension immediately (no blocking)
+                current_dimension = needed_dimension;
+            }
+        }
+        
         if (hw_resource->is_available(node)) {
             issue(node);
         } else if (sys->id == 0 && call_count < 10) {

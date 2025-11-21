@@ -68,7 +68,7 @@ class Workload : public Callable {
     std::unordered_map<int, DataSet*> collective_comm_wrapper_map;
     bool is_finished;
 
-    // reconfiguration state tracking (currently disabled)
+    // reconfiguration state tracking (logging only, no blocking)
     int current_dimension = 0;
     int num_using_dimension = 0;
     Tick dimension_last_used_time = 0;
