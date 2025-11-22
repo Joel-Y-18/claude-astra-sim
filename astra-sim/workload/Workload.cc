@@ -674,12 +674,8 @@ void Workload::report() {
     stats->post_processing();
     stats->report();
     
-    // Phase 1: Register this system's SEND operations for RECV mirroring
-    stats->register_sends_for_mirroring();
-    
-    // Phase 2: Emit DP/PP/TP bandwidth timeseries (with mirrored RECV from other systems)
-    // Note: This assumes all systems have already called register_sends_for_mirroring()
-    // The global registry is shared across all systems via static variable
+    // Emit DP/PP/TP bandwidth timeseries
+    // Each sender logs both its own SEND and the peer's RECV bandwidth
     stats->dump_parallelism_bw_timeseries();
     
     if (this->sys->track_local_mem) {

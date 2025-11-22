@@ -98,8 +98,7 @@ class Statistics {
     void report() const;
 
     // Dump per-time-bin bandwidth timeseries split by DP/PP/TP for this sys
-    void register_sends_for_mirroring() const;  // Phase 1: Register this system's sends
-    void dump_parallelism_bw_timeseries() const;  // Phase 2: Query registry and dump BW
+    void dump_parallelism_bw_timeseries() const;
 
   private:
     void extract_type_time();

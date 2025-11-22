@@ -270,73 +270,8 @@ void Statistics::report() const {
     report(LoggerFactory::get_logger("statistics"));
 }
 
-// Global registry for SEND operations across all systems
-// Key: (src, dst, size, parallelism, start_time) -> (start, end)
-struct SendOpKey {
-    uint32_t src;
-    uint32_t dst;
-    uint64_t size;
-    int parallelism;
-    Tick start_time;
-    
-    bool operator<(const SendOpKey& other) const {
-        return std::tie(src, dst, size, parallelism, start_time) <
-               std::tie(other.src, other.dst, other.size, other.parallelism, other.start_time);
-    }
-};
-
-static std::map<SendOpKey, std::pair<Tick, Tick>> global_send_registry;
-static int num_systems_registered = 0;  // Counter for synchronization
-static int total_systems = -1;  // Total number of systems (set on first call)
-
-// Phase 1: Register this system's SEND operations in the global registry
-void Statistics::register_sends_for_mirroring() const {
-    uint32_t my_rank = workload->sys->id;
-    
-    // Set total_systems on first call (from sys0 typically)
-    if (total_systems == -1) {
-        // Get from workload or system configuration - assuming 8 systems for now
-        // TODO: Make this configurable or get from system
-        total_systems = 8;  // FIXME: Should be from configuration
-    }
-    
-    for (const auto& [node_id, st] : operator_statistics) {
-        if (st.type != OperatorStatistics::OperatorType::COMM) continue;
-        if (!st.comm_size.has_value() || !st.comm_parallelism.has_value()) continue;
-        
-        // Only register point-to-point SEND operations
-        bool is_p2p_send = st.is_send_like.has_value() && st.is_send_like.value() &&
-                          st.comm_src.has_value() && st.comm_dst.has_value();
-        
-        if (is_p2p_send) {
-            SendOpKey key{
-                st.comm_src.value(),
-                st.comm_dst.value(),
-                st.comm_size.value(),
-                static_cast<int>(st.comm_parallelism.value()),
-                st.start_time
-            };
-            global_send_registry[key] = {st.start_time, st.end_time};
-        }
-    }
-    
-    num_systems_registered++;
-    auto logger = LoggerFactory::get_logger("statistics");
-    logger->debug("sys[{}] registered sends ({}/{} systems registered)", 
-                 my_rank, num_systems_registered, total_systems);
-}
-
-// Phase 2: Query global registry and dump bandwidth timeseries
 void Statistics::dump_parallelism_bw_timeseries() const {
     auto logger = LoggerFactory::get_logger("statistics");
-    const uint32_t my_rank = workload->sys->id;
-    
-    // Warn if not all systems have registered yet
-    if (num_systems_registered < total_systems) {
-        logger->warn("sys[{}] dumping BW before all systems registered ({}/{} registered). "
-                    "RECV bandwidth may be incomplete!",
-                    my_rank, num_systems_registered, total_systems);
-    }
     
     // Bin size: 10,000 ns (10 us) default
     const Tick bin = 10000;
@@ -379,24 +314,46 @@ void Statistics::dump_parallelism_bw_timeseries() const {
         }
     };
 
-    // First pass: Add this system's SEND bandwidth (both point-to-point and collective)
+    // Maps to hold RECV bandwidth for OTHER systems (that we send to)
+    // Key: (peer_rank, parallelism_type) -> bandwidth map
+    std::map<std::pair<uint32_t, OperatorStatistics::CommParallelism>, std::map<Tick, double>> peer_recv_bw;
+    
+    auto add_peer_recv_interval = [&](uint32_t peer_rank, Tick s, Tick e, uint64_t bytes,
+                                       OperatorStatistics::CommParallelism p) {
+        if (e <= s || bytes == 0) return;
+        double duration = static_cast<double>(e - s);
+        double avg_bw = static_cast<double>(bytes) / duration;
+        Tick cs = (s / bin) * bin;
+        for (Tick t = cs; t < e; t += bin) {
+            Tick seg_s = std::max<Tick>(t, s);
+            Tick seg_e = std::min<Tick>(t + bin, e);
+            if (seg_e <= seg_s) continue;
+            double contrib = avg_bw;
+            peer_recv_bw[{peer_rank, p}][t] += contrib;
+        }
+    };
+    
+    // Process all communication operations
     for (const auto& [node_id, st] : operator_statistics) {
         if (st.type != OperatorStatistics::OperatorType::COMM) continue;
         if (!st.comm_size.has_value() || !st.comm_parallelism.has_value()) continue;
         
-        // Add all communication operations to SEND bandwidth
-        // (SEND operations were already registered in global_send_registry during phase 1)
-        add_interval(st.start_time, st.end_time, st.comm_size.value(),
-                   st.comm_parallelism.value(), true, false);
-    }
-    
-    // Second pass: Use global registry to populate recv_bw for this system
-    // Look for SEND operations where dst == this system
-    for (const auto& [key, timing] : global_send_registry) {
-        if (key.dst == my_rank) {
-            // This SEND is destined for this system - add to recv_bw
-            auto parallelism = static_cast<OperatorStatistics::CommParallelism>(key.parallelism);
-            add_interval(timing.first, timing.second, key.size, parallelism, false, true);
+        // Check if this is a point-to-point SEND
+        bool is_p2p_send = st.is_send_like.has_value() && st.is_send_like.value() &&
+                          st.comm_src.has_value() && st.comm_dst.has_value();
+        
+        if (is_p2p_send) {
+            // Add to our own send bandwidth
+            add_interval(st.start_time, st.end_time, st.comm_size.value(),
+                       st.comm_parallelism.value(), true, false);
+            
+            // ALSO add to the peer's receive bandwidth (logged from sender's perspective)
+            add_peer_recv_interval(st.comm_dst.value(), st.start_time, st.end_time,
+                                  st.comm_size.value(), st.comm_parallelism.value());
+        } else {
+            // Collective operation: Just add to our send bandwidth
+            add_interval(st.start_time, st.end_time, st.comm_size.value(),
+                       st.comm_parallelism.value(), true, false);
         }
     }
 
@@ -413,6 +370,25 @@ void Statistics::dump_parallelism_bw_timeseries() const {
     dump_map("PP_RECV_BW", pp_recv_bw);
     dump_map("TP_SEND_BW", tp_send_bw);
     dump_map("TP_RECV_BW", tp_recv_bw);
+    
+    // Dump RECV bandwidth for peers (where we are the sender)
+    for (const auto& [key, bw_map] : peer_recv_bw) {
+        auto [peer_rank, parallelism] = key;
+        if (bw_map.empty()) continue;
+        
+        const char* prefix = nullptr;
+        switch (parallelism) {
+            case OperatorStatistics::CommParallelism::DP: prefix = "DP_RECV_BW"; break;
+            case OperatorStatistics::CommParallelism::PP: prefix = "PP_RECV_BW"; break;
+            case OperatorStatistics::CommParallelism::TP: prefix = "TP_RECV_BW"; break;
+            default: continue;
+        }
+        
+        std::ostringstream oss;
+        oss << prefix << ",sys[" << peer_rank << "] bins(ns->bytes/ns):";
+        for (const auto& [k,v] : bw_map) { oss << " " << k << ":" << v; }
+        logger->info(oss.str());
+    }
 }
 
 void Statistics::extract_utilizations() {

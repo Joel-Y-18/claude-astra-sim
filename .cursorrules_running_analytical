@@ -71,7 +71,7 @@ cd /home/ori.cohen/astra-sim-pytorch
 
 LOG_DIR="log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/log"
 GRAPH_DIR="log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/graphs"
-LOG_NAME="analytical_8gpu_send_recv_bw.txt"
+LOG_NAME="analytical_8gpu_sender_reports_both.txt"
 
 # Create directories if they don't exist
 mkdir -p "$LOG_DIR" "$GRAPH_DIR"
@@ -144,7 +144,9 @@ TP_RECV_BW,sys[X] bins(ns->bytes/ns): timestamp1:bandwidth1 timestamp2:bandwidth
 
 **Key Points**:
 - `SEND_BW`: Bandwidth when this system is sending data
-- `RECV_BW`: Bandwidth when this system is receiving data (mirrored from peer's SEND)
+- `RECV_BW`: Bandwidth when this system is receiving data (reported by the sender)
+- **Sender Reports Both**: When sys0 sends to sys4, sys0 logs both `PP_SEND_BW,sys[0]` and `PP_RECV_BW,sys[4]`
+- This eliminates timing issues since senders have complete information
 - Values are in **bytes/ns** (equivalent to GB/s)
 - Timestamps are in nanoseconds
 
