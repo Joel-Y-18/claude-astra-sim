@@ -67,6 +67,18 @@ void Statistics::record_start(std::shared_ptr<Chakra::ETFeederNode> node,
         } else if (nt == ChakraNodeType::COMM_SEND_NODE || nt == ChakraNodeType::COMM_RECV_NODE) {
             // SEND/RECV nodes are pipeline parallel communications
             p = OperatorStatistics::CommParallelism::PP;
+            
+            // Extract comm_src and comm_dst for point-to-point operations
+            if (node->has_attr("comm_src")) {
+                try {
+                    st.comm_src = node->get_attr<uint32_t>("comm_src");
+                } catch (...) {}
+            }
+            if (node->has_attr("comm_dst")) {
+                try {
+                    st.comm_dst = node->get_attr<uint32_t>("comm_dst");
+                } catch (...) {}
+            }
         }
         
         st.comm_parallelism = p;
@@ -258,40 +270,134 @@ void Statistics::report() const {
     report(LoggerFactory::get_logger("statistics"));
 }
 
+// Global registry for SEND operations across all systems
+// Key: (src, dst, size, parallelism, start_time) -> (start, end)
+struct SendOpKey {
+    uint32_t src;
+    uint32_t dst;
+    uint64_t size;
+    int parallelism;
+    Tick start_time;
+    
+    bool operator<(const SendOpKey& other) const {
+        return std::tie(src, dst, size, parallelism, start_time) <
+               std::tie(other.src, other.dst, other.size, other.parallelism, other.start_time);
+    }
+};
+
+static std::map<SendOpKey, std::pair<Tick, Tick>> global_send_registry;
+static int num_systems_registered = 0;  // Counter for synchronization
+static int total_systems = -1;  // Total number of systems (set on first call)
+
+// Phase 1: Register this system's SEND operations in the global registry
+void Statistics::register_sends_for_mirroring() const {
+    uint32_t my_rank = workload->sys->id;
+    
+    // Set total_systems on first call (from sys0 typically)
+    if (total_systems == -1) {
+        // Get from workload or system configuration - assuming 8 systems for now
+        // TODO: Make this configurable or get from system
+        total_systems = 8;  // FIXME: Should be from configuration
+    }
+    
+    for (const auto& [node_id, st] : operator_statistics) {
+        if (st.type != OperatorStatistics::OperatorType::COMM) continue;
+        if (!st.comm_size.has_value() || !st.comm_parallelism.has_value()) continue;
+        
+        // Only register point-to-point SEND operations
+        bool is_p2p_send = st.is_send_like.has_value() && st.is_send_like.value() &&
+                          st.comm_src.has_value() && st.comm_dst.has_value();
+        
+        if (is_p2p_send) {
+            SendOpKey key{
+                st.comm_src.value(),
+                st.comm_dst.value(),
+                st.comm_size.value(),
+                static_cast<int>(st.comm_parallelism.value()),
+                st.start_time
+            };
+            global_send_registry[key] = {st.start_time, st.end_time};
+        }
+    }
+    
+    num_systems_registered++;
+    auto logger = LoggerFactory::get_logger("statistics");
+    logger->debug("sys[{}] registered sends ({}/{} systems registered)", 
+                 my_rank, num_systems_registered, total_systems);
+}
+
+// Phase 2: Query global registry and dump bandwidth timeseries
 void Statistics::dump_parallelism_bw_timeseries() const {
     auto logger = LoggerFactory::get_logger("statistics");
+    const uint32_t my_rank = workload->sys->id;
+    
+    // Warn if not all systems have registered yet
+    if (num_systems_registered < total_systems) {
+        logger->warn("sys[{}] dumping BW before all systems registered ({}/{} registered). "
+                    "RECV bandwidth may be incomplete!",
+                    my_rank, num_systems_registered, total_systems);
+    }
     
     // Bin size: 10,000 ns (10 us) default
     const Tick bin = 10000;
-    std::map<Tick, double> dp_bw, pp_bw, tp_bw; // bytes/ns per bin
+    // Separate send and receive bandwidth maps
+    std::map<Tick, double> dp_send_bw, dp_recv_bw;
+    std::map<Tick, double> pp_send_bw, pp_recv_bw;
+    std::map<Tick, double> tp_send_bw, tp_recv_bw;
 
     auto add_interval = [&](Tick s, Tick e, uint64_t bytes,
-                            OperatorStatistics::CommParallelism p) {
+                            OperatorStatistics::CommParallelism p,
+                            bool is_send, bool is_recv) {
         if (e <= s || bytes == 0) return;
         double duration = static_cast<double>(e - s);
         double avg_bw = static_cast<double>(bytes) / duration; // bytes/ns
-        // Spread over bins proportionally (approximation)
+        // Spread over bins proportionally
         Tick cs = (s / bin) * bin;
         for (Tick t = cs; t < e; t += bin) {
             Tick seg_s = std::max<Tick>(t, s);
             Tick seg_e = std::min<Tick>(t + bin, e);
             if (seg_e <= seg_s) continue;
-            double frac = static_cast<double>(seg_e - seg_s) / duration;
-            double contrib = avg_bw * (seg_e - seg_s) / (seg_e - seg_s); // avg over seg = avg_bw
+            double contrib = avg_bw; // constant bandwidth over segment
             Tick key = t;
+            
+            // Add to appropriate send/recv map
             switch (p) {
-                case OperatorStatistics::CommParallelism::DP: dp_bw[key] += contrib; break;
-                case OperatorStatistics::CommParallelism::PP: pp_bw[key] += contrib; break;
-                case OperatorStatistics::CommParallelism::TP: tp_bw[key] += contrib; break;
+                case OperatorStatistics::CommParallelism::DP:
+                    if (is_send) dp_send_bw[key] += contrib;
+                    if (is_recv) dp_recv_bw[key] += contrib;
+                    break;
+                case OperatorStatistics::CommParallelism::PP:
+                    if (is_send) pp_send_bw[key] += contrib;
+                    if (is_recv) pp_recv_bw[key] += contrib;
+                    break;
+                case OperatorStatistics::CommParallelism::TP:
+                    if (is_send) tp_send_bw[key] += contrib;
+                    if (is_recv) tp_recv_bw[key] += contrib;
+                    break;
                 default: break;
             }
         }
     };
 
+    // First pass: Add this system's SEND bandwidth (both point-to-point and collective)
     for (const auto& [node_id, st] : operator_statistics) {
         if (st.type != OperatorStatistics::OperatorType::COMM) continue;
         if (!st.comm_size.has_value() || !st.comm_parallelism.has_value()) continue;
-        add_interval(st.start_time, st.end_time, st.comm_size.value(), st.comm_parallelism.value());
+        
+        // Add all communication operations to SEND bandwidth
+        // (SEND operations were already registered in global_send_registry during phase 1)
+        add_interval(st.start_time, st.end_time, st.comm_size.value(),
+                   st.comm_parallelism.value(), true, false);
+    }
+    
+    // Second pass: Use global registry to populate recv_bw for this system
+    // Look for SEND operations where dst == this system
+    for (const auto& [key, timing] : global_send_registry) {
+        if (key.dst == my_rank) {
+            // This SEND is destined for this system - add to recv_bw
+            auto parallelism = static_cast<OperatorStatistics::CommParallelism>(key.parallelism);
+            add_interval(timing.first, timing.second, key.size, parallelism, false, true);
+        }
     }
 
     auto dump_map = [&](const char* label, const std::map<Tick,double>& m) {
@@ -301,9 +407,12 @@ void Statistics::dump_parallelism_bw_timeseries() const {
         for (const auto& [k,v] : m) { oss << " " << k << ":" << v; }
         logger->info(oss.str());
     };
-    dump_map("DP_BW", dp_bw);
-    dump_map("PP_BW", pp_bw);
-    dump_map("TP_BW", tp_bw);
+    dump_map("DP_SEND_BW", dp_send_bw);
+    dump_map("DP_RECV_BW", dp_recv_bw);
+    dump_map("PP_SEND_BW", pp_send_bw);
+    dump_map("PP_RECV_BW", pp_recv_bw);
+    dump_map("TP_SEND_BW", tp_send_bw);
+    dump_map("TP_RECV_BW", tp_recv_bw);
 }
 
 void Statistics::extract_utilizations() {

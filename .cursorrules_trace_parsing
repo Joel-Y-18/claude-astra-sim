@@ -1,0 +1,327 @@
+# Trace Parsing Guide: Understanding Communication Patterns
+
+This guide explains how to parse and extract communication information from traces at different preprocessing stages.
+
+## Overview
+
+Traces go through multiple stages:
+1. **Original PyTorch traces** (`pytorch_trace_rank*.json`, `pytorch_et_rank*.json`) - Raw traces from PyTorch profiler
+2. **Stage 5.5** (`stage5.5_fixed_involved_dim/linked_rank*.json`) - JSON format with parallelism metadata
+3. **Stage 6** (`stage6_final_analytical/*.et`) - Binary Chakra ET format with complete metadata for simulation
+
+## Key Concept: Communication Groups
+
+### Original Groups (from PyTorch)
+- Location: `comm_groups.json` (root of trace directory)
+- **Minimal** - only the groups PyTorch explicitly created
+- Example for TP=2, PP=2, DP=2 (8 GPUs):
+  ```json
+  {
+    "0": [0, 1],  // TP group
+    "1": [2, 3],  // TP group
+    "4": [0, 2],  // DP group
+    "5": [1, 3],  // DP group
+    ...
+  }
+  ```
+
+### Expanded Groups (from Chakra Converter)
+- Location: `stage6_final_analytical/comm_groups.json`
+- **Extensive** - Chakra creates sub-groups for every unique collective operation
+- Example: 73 groups instead of original 8
+- Each unique AllReduce/AllGather operation gets its own group ID
+
+## Parsing Different Stages
+
+### Stage 1: Original PyTorch Traces (JSON)
+
+**Files**: `pytorch_et_rank*.json`
+
+**Structure**:
+```json
+{
+  "schema": "...",
+  "pid": 12345,
+  "nodes": [
+    {
+      "id": 123,
+      "name": "aten::empty",
+      "type": null,
+      "attrs": [...],
+      ...
+    }
+  ]
+}
+```
+
+**How to Parse**:
+```python
+import json
+data = json.load(open('pytorch_et_rank0.json'))
+nodes = data['nodes']
+
+for node in nodes:
+    node_id = node['id']
+    node_name = node['name']
+    # No comm_src/comm_dst yet - just raw PyTorch operations
+```
+
+**Communication Info**: Not available at this stage
+
+---
+
+### Stage 2: Stage 5.5 JSON (After Linking + Parallelism Metadata)
+
+**Files**: `stage5.5_fixed_involved_dim/linked_rank*.json`
+
+**Structure**: Same JSON format but with communication nodes expanded
+
+**Communication Node Types**:
+1. **`c10d::send`** - Point-to-point send (used for pipeline parallelism)
+2. **`c10d::recv_`** - Point-to-point receive (pipeline parallelism)
+3. **`ncclDevKernel_SendRecv(...)`** - NCCL kernel for send/recv
+4. **`ncclDevKernel_AllReduce_...()`** - NCCL kernel for AllReduce (TP/DP)
+5. **`nccl:all_reduce`** - High-level AllReduce op
+6. **`nccl:coalesced`** - Coalesced NCCL operations
+
+**How to Parse Communication Nodes**:
+
+```python
+import json
+
+# Run inside Docker: docker run --rm -v $(pwd):/workspace -w /workspace astra-sim:latest python3 script.py
+
+data = json.load(open('stage5.5_fixed_involved_dim/linked_rank0.json'))
+nodes = data['nodes']
+
+for node in nodes:
+    name = node.get('name', '')
+    
+    # Check for communication operations
+    if 'c10d::send' in name or 'c10d::recv' in name:
+        # Point-to-point communication (Pipeline Parallelism)
+        attrs_dict = {attr['name']: attr.get('value') for attr in node.get('attrs', [])}
+        
+        # Extract peer from op_schema
+        op_schema = attrs_dict.get('op_schema', '')
+        # e.g., "c10d::send(Tensor[] tensors, ..., int dst, int tag)"
+        # e.g., "c10d::recv_(Tensor[] tensors, ..., int src, int tag)"
+        
+        print(f"Node {node['id']}: {name}")
+        print(f"  op_schema: {op_schema}")
+        # NOTE: Actual peer values NOT stored here - only in binary ET
+        
+    elif 'ncclDevKernel_SendRecv' in name:
+        # NCCL SendRecv kernel
+        attrs_dict = {attr['name']: attr.get('value') for attr in node.get('attrs', [])}
+        
+        # Process group information
+        pg_name = attrs_dict.get('pg_name', 'unknown')
+        pg_desc = attrs_dict.get('pg_desc', 'unknown')  # e.g., 'PIPELINE_MODEL_PARALLEL_GROUP'
+        pg_size = attrs_dict.get('pg_size', 0)
+        global_rank_start = attrs_dict.get('global_rank_start', 0)
+        global_rank_stride = attrs_dict.get('global_rank_stride', 0)
+        
+        # Communication metadata
+        collective_name = attrs_dict.get('collective_name', '')
+        in_msg_nelems = attrs_dict.get('in_msg_nelems', 0)
+        out_msg_nelems = attrs_dict.get('out_msg_nelems', 0)
+        
+        print(f"Node {node['id']}: ncclDevKernel_SendRecv")
+        print(f"  pg_desc: {pg_desc}, pg_size: {pg_size}")
+        print(f"  rank_start: {global_rank_start}, stride: {global_rank_stride}")
+        # NOTE: Actual peer (comm_src/comm_dst) NOT in JSON - only in binary ET
+        
+    elif 'AllReduce' in name or 'nccl:all_reduce' in name:
+        # Tensor/Data parallelism collective
+        attrs_dict = {attr['name']: attr.get('value') for attr in node.get('attrs', [])}
+        pg_desc = attrs_dict.get('pg_desc', 'unknown')
+        print(f"Node {node['id']}: AllReduce, pg_desc: {pg_desc}")
+```
+
+**Important**: At this stage, **peer information (comm_src/comm_dst) is NOT available**. These are added later when converting to binary ET format.
+
+**Attributes Available**:
+- `id`: Node ID
+- `name`: Operation name
+- `attrs`: List of attributes (as dicts with 'name', 'type', 'value')
+  - For NCCL kernels: `pg_name`, `pg_desc`, `pg_size`, `global_rank_start`, `global_rank_stride`
+  - For c10d ops: `op_schema` (function signature)
+- `inclusive_dur`: Inclusive duration (ns)
+- `exclusive_dur`: Exclusive duration (ns)
+- `ts`: Timestamp
+
+---
+
+### Stage 3: Stage 6 Binary ET (Final for Simulation)
+
+**Files**: `stage6_final_analytical/tp2_pp2_dp2_fixed.*.et` (binary protobuf)
+
+**Structure**: Binary Chakra Execution Trace format
+
+**How Peer Information is Added**:
+
+The script `add_comm_src_dst_for_sendrecv.py` processes the binary ET files and adds:
+- `comm_src`: Source rank for send/recv
+- `comm_dst`: Destination rank for send/recv  
+- `comm_tag`: Tag for matching send/recv pairs
+- `comm_size`: Size of communication in bytes
+
+**How to Parse Binary ET** (using Chakra protobuf):
+
+```python
+import sys
+sys.path.insert(0, '/path/to/chakra/schema/protobuf')
+sys.path.insert(0, '/path/to/chakra/third_party/utils')
+
+from et_def_pb2 import GlobalMetadata, Node, NodeType
+from protolib import encodeMessage as encode_msg, decodeMessage as decode_msg
+
+# Run inside Docker: docker run --rm -v $(pwd):/workspace -w /workspace astra-sim:latest python3 script.py
+
+with open('stage6_final_analytical/tp2_pp2_dp2_fixed.0.et', 'rb') as f:
+    # Read global metadata first
+    metadata = GlobalMetadata()
+    decode_msg(f, metadata)
+    
+    # Read nodes
+    while True:
+        node = Node()
+        if not decode_msg(f, node):
+            break
+        
+        # Check node type
+        if node.type == NodeType.COMM_SEND_NODE:
+            # Extract attributes
+            comm_src = None
+            comm_dst = None
+            comm_tag = None
+            comm_size = None
+            involved_dim = None
+            
+            for attr in node.attr:
+                if attr.name == 'comm_src':
+                    comm_src = attr.int64_val or attr.uint32_val or attr.uint64_val
+                elif attr.name == 'comm_dst':
+                    comm_dst = attr.int64_val or attr.uint32_val or attr.uint64_val
+                elif attr.name == 'comm_tag':
+                    comm_tag = attr.int64_val or attr.uint32_val or attr.uint64_val
+                elif attr.name == 'comm_size':
+                    comm_size = attr.uint64_val
+                elif attr.name == 'involved_dim':
+                    # [DP, PP, TP] boolean list
+                    involved_dim = list(attr.bool_list.values)
+            
+            print(f"SEND Node {node.id}: {node.name}")
+            print(f"  src={comm_src}, dst={comm_dst}, tag={comm_tag}, size={comm_size}")
+            print(f"  involved_dim (DP/PP/TP): {involved_dim}")
+            
+        elif node.type == NodeType.COMM_RECV_NODE:
+            # Same parsing for RECV
+            comm_src = None
+            comm_dst = None
+            for attr in node.attr:
+                if attr.name == 'comm_src':
+                    comm_src = attr.int64_val or attr.uint32_val or attr.uint64_val
+                elif attr.name == 'comm_dst':
+                    comm_dst = attr.int64_val or attr.uint32_val or attr.uint64_val
+            
+            print(f"RECV Node {node.id}: {node.name}")
+            print(f"  src={comm_src}, dst={comm_dst}")
+```
+
+**Attributes in Binary ET**:
+- `comm_src`: Source rank (for both send and recv)
+- `comm_dst`: Destination rank (for both send and recv)
+- `comm_tag`: Tag for matching send/recv pairs
+- `comm_size`: Communication size in bytes
+- `involved_dim`: Boolean list [DP, PP, TP] indicating which parallelism dimension
+
+---
+
+## Understanding PP Communication Topology
+
+For **TP=2, PP=2, DP=2** (8 GPUs total):
+
+### Rank Layout
+```
+PP=0, DP=0: rank0 (TP=0), rank1 (TP=1)
+PP=0, DP=1: rank2 (TP=0), rank3 (TP=1)
+PP=1, DP=0: rank4 (TP=0), rank5 (TP=1)
+PP=1, DP=1: rank6 (TP=0), rank7 (TP=1)
+```
+
+### PP Communication Pairs
+Pipeline parallelism connects ranks across PP stages:
+- **rank0 ↔ rank4** (PP=0 ↔ PP=1, DP=0, TP=0)
+- **rank1 ↔ rank5** (PP=0 ↔ PP=1, DP=0, TP=1)
+- **rank2 ↔ rank6** (PP=0 ↔ PP=1, DP=1, TP=0)
+- **rank3 ↔ rank7** (PP=0 ↔ PP=1, DP=1, TP=1)
+
+**In ASTRA-Sim logs**, these map to systems:
+- sys0 ↔ sys4
+- sys1 ↔ sys5
+- sys2 ↔ sys6
+- sys3 ↔ sys7
+
+### How to Verify
+
+1. **Check rank0's send/recv in binary ET**:
+   - SEND nodes should have `comm_dst=4`
+   - RECV nodes should have `comm_src=4`
+
+2. **Check simulation logs** for PP_BW events:
+   - Look for PP communication between sys0 and sys4
+
+---
+
+## Quick Reference: Parsing Commands
+
+### Extract Communication from Stage 5.5 JSON
+```bash
+cd /path/to/traces
+docker run --rm -v $(pwd):/workspace -w /workspace astra-sim:latest python3 << 'EOF'
+import json
+data = json.load(open('stage5.5_fixed_involved_dim/linked_rank0.json'))
+for node in data['nodes']:
+    if 'send' in node.get('name', '').lower() or 'recv' in node.get('name', '').lower():
+        print(f"{node['id']}: {node['name']}")
+EOF
+```
+
+### Extract Send/Recv Peers from Binary ET
+```bash
+docker run --rm -v $(pwd):/workspace -w /workspace astra-sim:latest python3 oric/trace_generation/pytorch_trace_generation/debug_scripts/analyze_sendrecv_tags.py stage6_final_analytical/
+```
+
+This will print all send/recv pairs with comm_src, comm_dst, and comm_tag information.
+
+---
+
+## Common Issues
+
+### "No comm_src/comm_dst in JSON"
+- **Cause**: These fields are only in binary ET files (stage 6)
+- **Solution**: Parse the binary `.et` files using Chakra protobuf library
+
+### "Chakra created too many groups"
+- **Explanation**: Chakra's converter creates a unique group for every unique collective operation
+- **Impact**: This is normal - groups are used internally for collective decomposition
+
+### "Can't find PP communication peer"
+- **Solution**: Look at `comm_src` and `comm_dst` in binary ET files
+- **For PP pairs**: rank i in PP stage 0 communicates with rank (i + num_ranks_per_stage) in PP stage 1
+
+---
+
+## Tools
+
+- **Parse binary ET**: `oric/trace_generation/pytorch_trace_generation/debug_scripts/print_sendrecv.py`
+- **Analyze tags**: `oric/trace_generation/pytorch_trace_generation/debug_scripts/analyze_sendrecv_tags.py`
+- **Add peer info**: `oric/trace_generation/pytorch_trace_generation/add_comm_src_dst_for_sendrecv.py`
+
+All parsing scripts must run inside Docker containers with Python protobuf libraries:
+```bash
+docker run --rm -v $(pwd):/workspace -w /workspace astra-sim:latest python3 <script>
+```
+

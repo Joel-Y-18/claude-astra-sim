@@ -1,0 +1,61 @@
+# Project Context: ASTRA-Sim Communication Analysis
+
+I'm working on analyzing parallelism communication patterns in deep learning training. Here's the setup:
+
+## What We Do
+1. **Record PyTorch traces** from real GPUs on a DGX server (inside Docker)
+2. **Preprocess traces** through a multi-stage pipeline to ensure compatibility between PyTorch, Chakra, and ASTRA-Sim
+3. **Run simulations** on ASTRA-Sim to analyze communication patterns
+4. **Visualize results** using custom bandwidth extraction scripts
+
+## Key Technical Details
+
+### Custom Patches
+- Modified PyTorch/Chakra to pass **communication dimension metadata** (DP/PP/TP) to traces
+- Metadata is preserved through preprocessing pipeline (stage 1 → stage 6)
+
+### Trace Preprocessing
+- Multiple stages solve compatibility issues
+- Stage 5.5 fixes `involved_dim` attribute
+- Stage 6 generates final traces for different simulation backends
+
+### Docker Environment (CRITICAL)
+- **ALL Python commands** must run inside Docker containers
+- **`astra-sim:latest`**: Build, simulation, trace analysis (has Python libs: json, protobuf, etc.)
+- **`astra-sim:viz`**: Visualization with matplotlib
+- **Command format**: `docker run --rm -v $(pwd):/workspace -w /workspace astra-sim:latest python3 <script>`
+- **DO NOT** run Python commands directly on host - dependencies are only in Docker
+
+### Simulation
+- **Tool**: ASTRA-Sim network simulator
+- **Environment**: Docker (`astra-sim:latest`)
+- **Backends**: Analytical (fast), NS-3 (detailed), Garnet (NoC)
+- **Logs**: Bandwidth events (DP_BW, PP_BW, TP_BW) and reconfiguration events (RECONFIG_EVENT)
+
+### Visualization
+- **Script**: `oric/extract_parallelism_bw.py`
+- **Features**: Extract bandwidth per dimension, plot SVG graphs, CSV export, reconfiguration visualization
+- **Usage**: Run inside `astra-sim:viz` Docker container (has matplotlib)
+
+## File Locations
+- Simulation code: `astra-sim/workload/Workload.{cc,hh}`
+- Traces: `dgx/traces/llama8b_traces_*/tp*_pp*_dp*/`
+- Analysis: `oric/extract_parallelism_bw.py`
+- Documentation: `.cursorrules_bandwidth_extraction`, `.cursorrules_build`
+
+## Current Focus
+I am currently **analyzing** a specific run:
+- **Model**: LLaMA 8B
+- **Configuration**: 8 GPUs with **DP=2, TP=2, PP=2**
+- **Trace Location**: `dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/`
+- **Communication dimensions**: DP (dimension=1), PP (dimension=2), TP (dimension=3)
+- **PP communication pairs**: sys0↔sys1, sys2↔sys3, sys4↔sys5, sys6↔sys7
+
+## Important Guidelines
+- **Always check cursor rules** before building, running, or visualizing:
+  - `.cursorrules_build` - How to build ASTRA-Sim (build commands, troubleshooting)
+  - `.cursorrules_running_analytical` - How to run analytical simulations (complete commands)
+  - `.cursorrules_bandwidth_extraction` - How to extract and visualize bandwidth
+- Build, run, and visualization commands are documented in these files - refer to them when needed
+- Use Docker containers as specified in the rules (`astra-sim:latest` for build/sim, `astra-sim:viz` for matplotlib)
+

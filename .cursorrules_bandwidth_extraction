@@ -8,6 +8,46 @@ Extract parallelism-specific bandwidth (DP/PP/TP) from AstraSim simulation logs 
 oric/extract_parallelism_bw.py
 ```
 
+## Directory Organization
+Logs and graphs are organized by experiment type under `log/il1/8gpu_tp2_pp2_dp2/`:
+
+```
+log/il1/8gpu_tp2_pp2_dp2/
+├── grant/               # Original baseline results
+│   ├── log/             # Simulation logs
+│   └── graphs/          # CSV and SVG files
+├── reconfig/            # Reconfiguration experiments
+│   ├── log/
+│   └── graphs/
+└── separate_send_recv/  # NEW: Separate SEND/RECV bandwidth
+    ├── log/             # Contains analytical_8gpu_send_recv_bw.txt
+    └── graphs/          # Contains bw_agg_send.* and bw_sys0_send_recv.*
+```
+
+## Bandwidth Format Updates (Nov 2025)
+
+### New Separate SEND/RECV Format
+ASTRA-Sim now logs bandwidth separately for SEND and RECV operations:
+- **Log labels**: `DP_SEND_BW`, `DP_RECV_BW`, `PP_SEND_BW`, `PP_RECV_BW`, `TP_SEND_BW`, `TP_RECV_BW`
+- **Aggregated data**: Uses only SEND bandwidth to avoid double-counting
+- **Per-system data**: Includes both SEND and RECV bandwidth for complete view
+- **RECV bandwidth**: Mirrored from sender's SEND via global registry (not from receiver's RECV node)
+
+### CSV Output Formats
+1. **Aggregated CSV** (3 columns - SEND only):
+   ```csv
+   time_ns,dp_send_bytes_per_ns,pp_send_bytes_per_ns,tp_send_bytes_per_ns
+   ```
+
+2. **Per-System CSV** (6 columns - SEND + RECV):
+   ```csv
+   time_ns,dp_send_bytes_per_ns,dp_recv_bytes_per_ns,pp_send_bytes_per_ns,pp_recv_bytes_per_ns,tp_send_bytes_per_ns,tp_recv_bytes_per_ns
+   ```
+
+### Visualization
+- **SEND bandwidth**: Standard colors (blue=DP, orange=PP, green=TP)
+- **RECV bandwidth**: Purple variants with dashed lines (only in per-system plots)
+
 ## Reconfiguration Logging Implementation
 Reconfiguration events are logged in `astra-sim/workload/Workload.cc`:
 - In `issue_coll_comm()` - for collective communications
@@ -74,6 +114,30 @@ docker run --rm -v $(pwd):/workspace/astra-sim astra-sim:viz \
   --downsample 10 \
   --auto-xlim
 ```
+
+### NEW: Extract SEND/RECV Bandwidth (Separate Format)
+```bash
+# For logs with separate SEND/RECV bandwidth format
+cd /home/ori.cohen/astra-sim-pytorch
+
+docker run --rm \
+  -v "$(pwd):/workspace" \
+  -w /workspace \
+  astra-sim:viz \
+  python3 oric/extract_parallelism_bw.py \
+    log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/log/analytical_8gpu_send_recv_bw.txt \
+    --out-agg log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/graphs/bw_agg_send.csv \
+    --out-sys0 log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/graphs/bw_sys0_send_recv.csv \
+    --plot-agg log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/graphs/bw_agg_send.svg \
+    --plot-sys0 log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/graphs/bw_sys0_send_recv.svg \
+    --downsample 10 \
+    --auto-xlim
+```
+
+**Output:**
+- Aggregated plot: Only SEND bandwidth (no duplicates)
+- Sys0 plot: Both SEND and RECV bandwidth (RECV in purple, dashed lines)
+- CSV files: 3 columns (agg) or 6 columns (per-system)
 
 ### Combined Plot Starting from 400s
 ```bash

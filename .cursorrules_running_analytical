@@ -1,0 +1,200 @@
+# Running ASTRA-Sim Analytical Backend
+
+## Configuration Files for 8 GPU TP2_PP2_DP2 Setup
+
+### Required Files
+- **Network Config**: `examples/network/analytical/3D_dims_2_2_2.yml`
+- **System Config**: `examples/system/native_collectives/3D_ring_dims_2_2_2.json`
+- **Traces**: `dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage6_final_analytical/`
+- **Comm Groups**: `dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage6_final_analytical/comm_groups.json`
+- **Remote Memory**: `examples/remote_memory/analytical/no_memory_expansion.json`
+
+### Running Analytical Simulation
+
+#### Basic Command Structure
+```bash
+docker run --rm -t \
+  --name astra-sim-analytical \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
+    --workload-configuration=<TRACE_PREFIX> \
+    --system-configuration=<SYSTEM_JSON> \
+    --network-configuration=<NETWORK_YML> \
+    --remote-memory-configuration=<REMOTE_MEM_JSON> \
+    --comm-group-configuration=<COMM_GROUPS_JSON> \
+    --num-passes=1 \
+    --num-queues-per-dim=1 \
+    --comm-scale=1.0"
+```
+
+#### Example: 8 GPU LLaMA 8B (TP2_PP2_DP2)
+```bash
+cd /home/ori.cohen/astra-sim-pytorch
+
+# Create output directory
+mkdir -p test_output
+
+# Run simulation
+docker run --rm -t \
+  --name astra-sim-test \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
+    --workload-configuration=dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage6_final_analytical/tp2_pp2_dp2_fixed \
+    --system-configuration=examples/system/native_collectives/3D_ring_dims_2_2_2.json \
+    --network-configuration=examples/network/analytical/3D_dims_2_2_2.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage6_final_analytical/comm_groups.json \
+    --num-passes=1 \
+    --num-queues-per-dim=1 \
+    --comm-scale=1.0" \
+  > test_output/simulation.log 2>&1
+
+# Check for bandwidth output
+grep "_BW,sys\[0\]" test_output/simulation.log | head -10
+```
+
+#### Production Run: Save to organized log directory
+```bash
+# Standard location for 8 GPU TP2_PP2_DP2 logs
+cd /home/ori.cohen/astra-sim-pytorch
+
+# Log directory structure:
+# - grant/          : Original results (baseline)
+# - reconfig/       : Reconfiguration-related experiments
+# - separate_send_recv/ : New send/recv separated bandwidth format
+
+LOG_DIR="log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/log"
+GRAPH_DIR="log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/graphs"
+LOG_NAME="analytical_8gpu_send_recv_bw.txt"
+
+# Create directories if they don't exist
+mkdir -p "$LOG_DIR" "$GRAPH_DIR"
+
+docker run --rm -t \
+  --name astra-sim-analytical-8gpu \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
+    --workload-configuration=dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage6_final_analytical/tp2_pp2_dp2_fixed \
+    --system-configuration=examples/system/native_collectives/3D_ring_dims_2_2_2.json \
+    --network-configuration=examples/network/analytical/3D_dims_2_2_2.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage6_final_analytical/comm_groups.json \
+    --num-passes=1 \
+    --num-queues-per-dim=1 \
+    --comm-scale=1.0" \
+  2>&1 | tee "$LOG_DIR/$LOG_NAME"
+```
+
+**Note**: 
+- Log name `analytical_8gpu_send_recv_bw.txt` indicates this uses the new send/recv separated bandwidth format.
+- The `separate_send_recv/` subdirectory contains results from the modified ASTRA-Sim with separate SEND/RECV bandwidth columns.
+
+## Configuration Parameters
+
+### System Configuration (3D_ring_dims_2_2_2.json)
+- **Purpose**: Defines hardware topology and compute capabilities
+- **Key Settings**:
+  - Number of NPUs: 8
+  - Topology: 3D ring (2×2×2)
+  - Dimensions: DP=2, PP=2, TP=2
+  - NIC bandwidth, latency settings
+
+### Network Configuration (3D_dims_2_2_2.yml)
+- **Purpose**: Defines network topology and link characteristics
+- **Key Settings**:
+  - Topology type: 3D
+  - Dimensions: [2, 2, 2]
+  - Link bandwidth, latency
+  - Routing algorithm
+
+### Command-Line Parameters
+
+| Parameter | Description | Example Value |
+|-----------|-------------|---------------|
+| `--workload-configuration` | Trace file prefix (without .X.et) | `path/to/trace_prefix` |
+| `--system-configuration` | System topology JSON | `examples/system/.../3D_ring_dims_2_2_2.json` |
+| `--network-configuration` | Network topology YAML | `examples/network/.../3D_dims_2_2_2.yml` |
+| `--remote-memory-configuration` | Memory expansion config | `inputs/remote_memory/.../no_memory_expansion.json` |
+| `--comm-group-configuration` | Communication groups JSON | `path/to/comm_groups.json` |
+| `--num-passes` | Number of simulation passes | `1` |
+| `--num-queues-per-dim` | Queues per dimension | `1` |
+| `--comm-scale` | Communication scaling factor | `1.0` (no scaling) |
+
+## Output Format
+
+### New Bandwidth Format (After Recv Separation Changes)
+The simulation now outputs **6 bandwidth lines per system**:
+```
+DP_SEND_BW,sys[X] bins(ns->bytes/ns): timestamp1:bandwidth1 timestamp2:bandwidth2 ...
+DP_RECV_BW,sys[X] bins(ns->bytes/ns): timestamp1:bandwidth1 timestamp2:bandwidth2 ...
+PP_SEND_BW,sys[X] bins(ns->bytes/ns): timestamp1:bandwidth1 timestamp2:bandwidth2 ...
+PP_RECV_BW,sys[X] bins(ns->bytes/ns): timestamp1:bandwidth1 timestamp2:bandwidth2 ...
+TP_SEND_BW,sys[X] bins(ns->bytes/ns): timestamp1:bandwidth1 timestamp2:bandwidth2 ...
+TP_RECV_BW,sys[X] bins(ns->bytes/ns): timestamp1:bandwidth1 timestamp2:bandwidth2 ...
+```
+
+**Key Points**:
+- `SEND_BW`: Bandwidth when this system is sending data
+- `RECV_BW`: Bandwidth when this system is receiving data (mirrored from peer's SEND)
+- Values are in **bytes/ns** (equivalent to GB/s)
+- Timestamps are in nanoseconds
+
+### Verifying Output
+```bash
+# Check if simulation produced new format
+python3 test_new_bw_format.py <log_file>
+
+# Quick check for any bandwidth output
+grep "_BW,sys" <log_file> | head -20
+
+# Check specific system
+grep "PP_SEND_BW,sys\[0\]" <log_file>
+grep "PP_RECV_BW,sys\[0\]" <log_file>
+```
+
+## Common Issues
+
+### Issue: "bad file" error for network config
+**Solution**: Use `examples/network/analytical/3D_dims_2_2_2.yml` not `inputs/network/...`
+
+### Issue: No bandwidth output in log
+**Causes**:
+1. Simulation crashed before completion
+2. No communication operations in trace
+3. Check stderr for errors
+
+**Debug**:
+```bash
+# Check if simulation completed
+grep "finished" <log_file>
+
+# Check for errors
+grep -i "error\|exception" <log_file>
+```
+
+### Issue: Old bandwidth format (DP_BW instead of DP_SEND_BW)
+**Solution**: Rebuild ASTRA-Sim after code changes
+```bash
+docker run --rm -t \
+  --name astra-sim-build \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace/astra-sim" \
+  -w /workspace/astra-sim \
+  astra-sim:latest \
+  bash -lc 'cd /workspace/astra-sim/build/astra_analytical && ./build.sh -t congestion_unaware'
+```
+
+## See Also
+- `.cursorrules_build` - How to build ASTRA-Sim
+- `.cursorrules_bandwidth_extraction` - How to extract and visualize bandwidth
+- `.cursorrules_trace_parsing` - How to parse trace files
+

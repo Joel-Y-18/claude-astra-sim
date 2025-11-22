@@ -673,7 +673,13 @@ void Workload::report() {
                sys->id, curr_tick, curr_tick - hw_resource->tics_gpu_ops);
     stats->post_processing();
     stats->report();
-    // Emit DP/PP/TP bandwidth timeseries to the log (per system)
+    
+    // Phase 1: Register this system's SEND operations for RECV mirroring
+    stats->register_sends_for_mirroring();
+    
+    // Phase 2: Emit DP/PP/TP bandwidth timeseries (with mirrored RECV from other systems)
+    // Note: This assumes all systems have already called register_sends_for_mirroring()
+    // The global registry is shared across all systems via static variable
     stats->dump_parallelism_bw_timeseries();
     
     if (this->sys->track_local_mem) {

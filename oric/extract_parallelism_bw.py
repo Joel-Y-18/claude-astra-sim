@@ -44,19 +44,20 @@ def parse_bw_lines_dual(log_path: str, target_sys_id: int = 0):
         target_sys_id: System ID to extract (default: 0)
     
     Returns:
-        tuple: (aggregated_series, sys_series) where each is a dict with DP_BW, PP_BW, TP_BW
+        tuple: (aggregated_series, sys_series) where each is a dict with separate send/recv BW
     """
-    # Pattern: (DP_BW|PP_BW|TP_BW)(_PARTIAL)?,sys[X] bins(ns->bytes/ns): ...
-    pat = re.compile(r"(DP_BW|PP_BW|TP_BW)(_PARTIAL)?,sys\[(\d+)\] bins\(ns->bytes/ns\):\s*(.*)$")
+    # Pattern: (DP|PP|TP)_(SEND|RECV)_BW(_PARTIAL)?,sys[X] bins(ns->bytes/ns): ...
+    pat = re.compile(r"(DP|PP|TP)_(SEND|RECV)_BW(_PARTIAL)?,sys\[(\d+)\] bins\(ns->bytes/ns\):\s*(.*)$")
     
     # Store final and partial data separately for both aggregated and target system
-    agg_final = {"DP_BW": defaultdict(float), "PP_BW": defaultdict(float), "TP_BW": defaultdict(float)}
-    agg_partial = {"DP_BW": defaultdict(float), "PP_BW": defaultdict(float), "TP_BW": defaultdict(float)}
-    sys_final = {"DP_BW": defaultdict(float), "PP_BW": defaultdict(float), "TP_BW": defaultdict(float)}
-    sys_partial = {"DP_BW": defaultdict(float), "PP_BW": defaultdict(float), "TP_BW": defaultdict(float)}
+    labels = ["DP_SEND_BW", "DP_RECV_BW", "PP_SEND_BW", "PP_RECV_BW", "TP_SEND_BW", "TP_RECV_BW"]
+    agg_final = {label: defaultdict(float) for label in labels}
+    agg_partial = {label: defaultdict(float) for label in labels}
+    sys_final = {label: defaultdict(float) for label in labels}
+    sys_partial = {label: defaultdict(float) for label in labels}
     
-    has_agg_final = {label: False for label in ["DP_BW", "PP_BW", "TP_BW"]}
-    has_sys_final = {label: False for label in ["DP_BW", "PP_BW", "TP_BW"]}
+    has_agg_final = {label: False for label in labels}
+    has_sys_final = {label: False for label in labels}
     
     with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
         for raw in f:
@@ -64,7 +65,8 @@ def parse_bw_lines_dual(log_path: str, target_sys_id: int = 0):
             m = pat.search(line)
             if not m:
                 continue
-            label, is_partial, sys_id_str, rest = m.groups()
+            parallelism, direction, is_partial, sys_id_str, rest = m.groups()
+            label = f"{parallelism}_{direction}_BW"
             sys_id = int(sys_id_str)
             
             # Parse data points
@@ -100,8 +102,11 @@ def parse_bw_lines_dual(log_path: str, target_sys_id: int = 0):
                     has_sys_final[label] = True
     
     # Choose final vs partial for aggregated
+    # NOTE: For aggregated, only use SEND bandwidth to avoid duplicates
+    # (sys0 SEND to sys4 == sys4 RECV from sys0, so summing both would double-count)
     agg_series = {}
-    for label in ["DP_BW", "PP_BW", "TP_BW"]:
+    agg_labels = ["DP_SEND_BW", "PP_SEND_BW", "TP_SEND_BW"]
+    for label in agg_labels:
         if has_agg_final[label]:
             agg_series[label] = agg_final[label]
             print(f"[Aggregated] Using FINAL data for {label} ({len(agg_final[label])} bins)")
@@ -112,8 +117,9 @@ def parse_bw_lines_dual(log_path: str, target_sys_id: int = 0):
             agg_series[label] = defaultdict(float)
     
     # Choose final vs partial for target system
+    # For per-system view, include both SEND and RECV to see complete picture
     sys_series = {}
-    for label in ["DP_BW", "PP_BW", "TP_BW"]:
+    for label in labels:  # All 6: DP_SEND_BW, DP_RECV_BW, PP_SEND_BW, PP_RECV_BW, TP_SEND_BW, TP_RECV_BW
         if has_sys_final[label]:
             sys_series[label] = sys_final[label]
             print(f"[System {target_sys_id}] Using FINAL data for {label} ({len(sys_final[label])} bins)")
@@ -167,22 +173,27 @@ def parse_reconfig_events(log_path: str, target_sys_id: int = 0):
     return all_reconfigs, sys_reconfigs
 
 
-def downsample_vectors(ticks, dp, pp, tp, factor):
-    """Downsample by preserving all transition points (value changes) for step plots."""
+def downsample_vectors(ticks, *arrays, factor=1):
+    """Downsample by preserving all transition points (value changes) for step plots.
+    
+    Args:
+        ticks: Time array
+        *arrays: Variable number of bandwidth arrays (3 or 6)
+        factor: Downsample factor
+    
+    Returns:
+        Tuple of (down_ticks, *down_arrays)
+    """
     if factor <= 1:
-        return ticks, dp, pp, tp
+        return (ticks, *arrays)
     
     down_ticks = []
-    down_dp = []
-    down_pp = []
-    down_tp = []
+    down_arrays = [[] for _ in arrays]
     
     for i in range(0, len(ticks), factor):
         end_idx = min(i + factor, len(ticks))
         window_ticks = ticks[i:end_idx]
-        window_dp = dp[i:end_idx]
-        window_pp = pp[i:end_idx]
-        window_tp = tp[i:end_idx]
+        window_arrays = [arr[i:end_idx] for arr in arrays]
         
         if len(window_ticks) == 0:
             continue
@@ -192,31 +203,40 @@ def downsample_vectors(ticks, dp, pp, tp, factor):
             if j == 0:
                 # Always keep first point of window
                 down_ticks.append(window_ticks[j])
-                down_dp.append(window_dp[j])
-                down_pp.append(window_pp[j])
-                down_tp.append(window_tp[j])
+                for k, arr in enumerate(down_arrays):
+                    arr.append(window_arrays[k][j])
             else:
                 # Keep point if any dimension changed from previous
-                if (window_dp[j] != window_dp[j-1] or 
-                    window_pp[j] != window_pp[j-1] or 
-                    window_tp[j] != window_tp[j-1]):
+                changed = any(window_arrays[k][j] != window_arrays[k][j-1] for k in range(len(arrays)))
+                if changed:
                     down_ticks.append(window_ticks[j])
-                    down_dp.append(window_dp[j])
-                    down_pp.append(window_pp[j])
-                    down_tp.append(window_tp[j])
+                    for k, arr in enumerate(down_arrays):
+                        arr.append(window_arrays[k][j])
     
-    return down_ticks, down_dp, down_pp, down_tp
+    return (down_ticks, *down_arrays)
 
 
-def to_vectors(series):
-    """Convert series dict to time-series vectors with sparse gap handling."""
+def to_vectors(series, include_recv=False):
+    """Convert series dict to time-series vectors with sparse gap handling.
+    
+    Args:
+        series: Dict with bandwidth data (e.g., DP_SEND_BW, DP_RECV_BW, etc.)
+        include_recv: If True, return 6 values (send+recv), otherwise 3 (send only)
+    
+    Returns:
+        If include_recv: (ticks, dp_send, dp_recv, pp_send, pp_recv, tp_send, tp_recv)
+        Otherwise: (ticks, dp, pp, tp) where each is SEND bandwidth
+    """
     # Get all unique timestamps where ANY dimension has non-zero bandwidth
     all_ticks = set()
     for s in series.values():
         all_ticks.update(s.keys())
     
     if not all_ticks:
-        return [], [], [], []
+        if include_recv:
+            return [], [], [], [], [], [], []
+        else:
+            return [], [], [], []
     
     # Sort all ticks
     sorted_ticks = sorted(all_ticks)
@@ -251,44 +271,86 @@ def to_vectors(series):
     sparse_ticks = sorted(set(sparse_ticks))
     
     # Fill in values, forcing zero for boundary points
-    dp = []
-    pp = []
-    tp = []
-    for t in sparse_ticks:
-        if t in force_zero:
-            dp.append(0.0)
-            pp.append(0.0)
-            tp.append(0.0)
-        else:
-            dp.append(series["DP_BW"].get(t, 0.0))
-            pp.append(series["PP_BW"].get(t, 0.0))
-            tp.append(series["TP_BW"].get(t, 0.0))
+    if include_recv:
+        dp_send, dp_recv = [], []
+        pp_send, pp_recv = [], []
+        tp_send, tp_recv = [], []
+        for t in sparse_ticks:
+            if t in force_zero:
+                dp_send.append(0.0); dp_recv.append(0.0)
+                pp_send.append(0.0); pp_recv.append(0.0)
+                tp_send.append(0.0); tp_recv.append(0.0)
+            else:
+                dp_send.append(series.get("DP_SEND_BW", {}).get(t, 0.0))
+                dp_recv.append(series.get("DP_RECV_BW", {}).get(t, 0.0))
+                pp_send.append(series.get("PP_SEND_BW", {}).get(t, 0.0))
+                pp_recv.append(series.get("PP_RECV_BW", {}).get(t, 0.0))
+                tp_send.append(series.get("TP_SEND_BW", {}).get(t, 0.0))
+                tp_recv.append(series.get("TP_RECV_BW", {}).get(t, 0.0))
+        return sparse_ticks, dp_send, dp_recv, pp_send, pp_recv, tp_send, tp_recv
+    else:
+        dp, pp, tp = [], [], []
+        for t in sparse_ticks:
+            if t in force_zero:
+                dp.append(0.0)
+                pp.append(0.0)
+                tp.append(0.0)
+            else:
+                # For aggregated, only use SEND to avoid duplicates
+                dp.append(series.get("DP_SEND_BW", {}).get(t, 0.0))
+                pp.append(series.get("PP_SEND_BW", {}).get(t, 0.0))
+                tp.append(series.get("TP_SEND_BW", {}).get(t, 0.0))
+        return sparse_ticks, dp, pp, tp
+
+
+def write_csv(output_path, ticks, *bw_arrays, sparse=False):
+    """Write bandwidth data to CSV.
     
-    return sparse_ticks, dp, pp, tp
-
-
-def write_csv(output_path, ticks, dp, pp, tp, sparse=False):
-    """Write bandwidth data to CSV."""
+    Args:
+        output_path: Output CSV file path
+        ticks: Time array
+        *bw_arrays: Variable number of bandwidth arrays (3 for aggregated, 6 for per-system)
+        sparse: Only write non-zero rows
+    """
     with open(output_path, "w") as f:
-        f.write("time_ns,dp_bytes_per_ns,pp_bytes_per_ns,tp_bytes_per_ns\n")
+        if len(bw_arrays) == 3:
+            # Aggregated: only SEND bandwidth
+            f.write("time_ns,dp_send_bytes_per_ns,pp_send_bytes_per_ns,tp_send_bytes_per_ns\n")
+        elif len(bw_arrays) == 6:
+            # Per-system: SEND and RECV bandwidth
+            f.write("time_ns,dp_send_bytes_per_ns,dp_recv_bytes_per_ns,pp_send_bytes_per_ns,pp_recv_bytes_per_ns,tp_send_bytes_per_ns,tp_recv_bytes_per_ns\n")
+        else:
+            raise ValueError(f"Expected 3 or 6 bandwidth arrays, got {len(bw_arrays)}")
         
         if sparse:
             # Only write non-zero rows
             written = 0
             for i, t in enumerate(ticks):
-                if dp[i] > 0 or pp[i] > 0 or tp[i] > 0:
-                    f.write(f"{t},{dp[i]},{pp[i]},{tp[i]}\n")
+                values = [arr[i] for arr in bw_arrays]
+                if any(v > 0 for v in values):
+                    f.write(f"{t},{','.join(map(str, values))}\n")
                     written += 1
             print(f"Wrote CSV: {output_path} (sparse: {written}/{len(ticks)} rows)")
         else:
             # Write all rows
             for i, t in enumerate(ticks):
-                f.write(f"{t},{dp[i]},{pp[i]},{tp[i]}\n")
+                values = [arr[i] for arr in bw_arrays]
+                f.write(f"{t},{','.join(map(str, values))}\n")
             print(f"Wrote CSV: {output_path} ({len(ticks)} rows)")
 
 
-def create_plot(output_path, ticks, dp, pp, tp, title_suffix="", combined=False, auto_xlim=False, reconfig_events=None):
-    """Create a plot with 3 subplots (one per dimension) or combined on same axes."""
+def create_plot(output_path, ticks, *bw_arrays, title_suffix="", combined=False, auto_xlim=False, reconfig_events=None):
+    """Create a plot with 3 subplots (one per dimension) or combined on same axes.
+    
+    Args:
+        output_path: Output plot file path
+        ticks: Time array
+        *bw_arrays: Variable number of bandwidth arrays (3 for aggregated, 6 for per-system)
+        title_suffix: Title suffix string
+        combined: Plot all on same axes
+        auto_xlim: Auto-detect x-axis start
+        reconfig_events: List of reconfiguration events
+    """
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -300,9 +362,14 @@ def create_plot(output_path, ticks, dp, pp, tp, title_suffix="", combined=False,
     
     # Convert x to ms, y to GB/s (1 byte/ns == 1 GB/s)
     x_ms = [t / 1e6 for t in ticks]
-    dp_gbs = dp
-    pp_gbs = pp
-    tp_gbs = tp
+    
+    # Parse bandwidth arrays
+    has_recv = len(bw_arrays) == 6
+    if has_recv:
+        dp_send, dp_recv, pp_send, pp_recv, tp_send, tp_recv = bw_arrays
+    else:
+        dp_send, pp_send, tp_send = bw_arrays
+        dp_recv, pp_recv, tp_recv = None, None, None
     
     # Determine x-axis start
     # If data exists, start from first data point (respects --start-time-s filtering)
@@ -311,7 +378,10 @@ def create_plot(output_path, ticks, dp, pp, tp, title_suffix="", combined=False,
     
     if auto_xlim and len(x_ms) > 0:
         for i in range(len(x_ms)):
-            if dp_gbs[i] > 0 or pp_gbs[i] > 0 or tp_gbs[i] > 0:
+            has_data = dp_send[i] > 0 or pp_send[i] > 0 or tp_send[i] > 0
+            if has_recv:
+                has_data = has_data or dp_recv[i] > 0 or pp_recv[i] > 0 or tp_recv[i] > 0
+            if has_data:
                 x_start = x_ms[i]
                 print(f"  Auto xlim: Starting x-axis at {x_start:.2f} ms")
                 break
@@ -353,9 +423,23 @@ def create_plot(output_path, ticks, dp, pp, tp, title_suffix="", combined=False,
             drawn_transitions.add((from_dim, to_dim))
         
         # Plot all three dimensions as step plots (no fill)
-        ax.step(x_ms, dp_gbs, where='post', linewidth=1.0, color='#1f77b4', label='DP (Data Parallel)', alpha=0.9)
-        ax.step(x_ms, pp_gbs, where='post', linewidth=1.0, color='#ff7f0e', label='PP (Pipeline Parallel)', alpha=0.9)
-        ax.step(x_ms, tp_gbs, where='post', linewidth=1.0, color='#2ca02c', label='TP (Tensor Parallel)', alpha=0.9)
+        # DP and TP are collective (just show as "DP" and "TP")
+        # PP is point-to-point (show "PP Send" and "PP Recv")
+        ax.step(x_ms, dp_send, where='post', linewidth=1.0, color='#1f77b4', label='DP', alpha=0.9)
+        ax.step(x_ms, pp_send, where='post', linewidth=1.0, color='#ff7f0e', label='PP Send', alpha=0.9)
+        ax.step(x_ms, tp_send, where='post', linewidth=1.0, color='#2ca02c', label='TP', alpha=0.9)
+        
+        # Only PP has recv (point-to-point communication) - add markers to distinguish when overlapping
+        if has_recv:
+            ax.step(x_ms, pp_recv, where='post', linewidth=1.0, color='#c994c7', label='PP Recv', alpha=0.7, linestyle='--')
+            # Add markers only where recv is non-zero to highlight sparse bursts
+            nonzero_indices = [i for i, v in enumerate(pp_recv) if v > 0]
+            if nonzero_indices:
+                marker_stride = max(1, len(nonzero_indices) // 100)  # max 100 markers
+                marker_indices = nonzero_indices[::marker_stride]
+                ax.plot([x_ms[i] for i in marker_indices], [pp_recv[i] for i in marker_indices], 
+                       'o', color='#c994c7', markersize=4, markerfacecolor='white', 
+                       markeredgewidth=1.5, zorder=5)
         
         # Add reconfiguration legend entries for each transition type
         legend_handles = []
@@ -415,25 +499,37 @@ def create_plot(output_path, ticks, dp, pp, tp, title_suffix="", combined=False,
             for ax_subplot in axes:
                 ax_subplot.axvspan(start_ms, end_ms, alpha=reconfig_alpha, color=color, zorder=0)
         
-        # DP subplot
-        axes[0].fill_between(x_ms, dp_gbs, step='post', alpha=0.4, color='blue', label='DP')
-        axes[0].step(x_ms, dp_gbs, where='post', linewidth=line_width, color='darkblue')
+        # DP subplot (collective - no recv legend, just "DP")
+        axes[0].fill_between(x_ms, dp_send, step='post', alpha=0.4, color='blue', label='DP')
+        axes[0].step(x_ms, dp_send, where='post', linewidth=line_width, color='darkblue')
         axes[0].set_ylabel("DP BW (GB/s)", fontsize=10, fontweight='bold')
         axes[0].grid(True, alpha=0.3, linestyle='--', linewidth=0.3)
         axes[0].set_xlim(left=x_start)
         axes[0].legend(loc='upper right', fontsize=9)
         
-        # PP subplot
-        axes[1].fill_between(x_ms, pp_gbs, step='post', alpha=0.4, color='orange', label='PP')
-        axes[1].step(x_ms, pp_gbs, where='post', linewidth=line_width, color='darkorange')
+        # PP subplot (point-to-point - show both send and recv in legend)
+        axes[1].fill_between(x_ms, pp_send, step='post', alpha=0.4, color='orange', label='PP Send')
+        axes[1].step(x_ms, pp_send, where='post', linewidth=line_width, color='darkorange')
+        if has_recv:
+            # Plot recv with markers to distinguish from send when they overlap
+            axes[1].step(x_ms, pp_recv, where='post', linewidth=line_width*0.8, color='#7a3d7a', linestyle='--', label='PP Recv')
+            # Add markers only where recv is non-zero to highlight sparse bursts
+            nonzero_indices = [i for i, v in enumerate(pp_recv) if v > 0]
+            if nonzero_indices:
+                # Downsample markers if there are too many (keep every Nth)
+                marker_stride = max(1, len(nonzero_indices) // 100)  # max 100 markers
+                marker_indices = nonzero_indices[::marker_stride]
+                axes[1].plot([x_ms[i] for i in marker_indices], [pp_recv[i] for i in marker_indices], 
+                            'o', color='#7a3d7a', markersize=4, markerfacecolor='white', 
+                            markeredgewidth=1.5, zorder=5)
         axes[1].set_ylabel("PP BW (GB/s)", fontsize=10, fontweight='bold')
         axes[1].grid(True, alpha=0.3, linestyle='--', linewidth=0.3)
         axes[1].set_xlim(left=x_start)
         axes[1].legend(loc='upper right', fontsize=9)
         
-        # TP subplot
-        axes[2].fill_between(x_ms, tp_gbs, step='post', alpha=0.4, color='green', label='TP')
-        axes[2].step(x_ms, tp_gbs, where='post', linewidth=line_width, color='darkgreen')
+        # TP subplot (collective - no recv legend, just "TP")
+        axes[2].fill_between(x_ms, tp_send, step='post', alpha=0.4, color='green', label='TP')
+        axes[2].step(x_ms, tp_send, where='post', linewidth=line_width, color='darkgreen')
         axes[2].set_ylabel("TP BW (GB/s)", fontsize=10, fontweight='bold')
         axes[2].set_xlabel("Time (ms)", fontsize=10, fontweight='bold')
         axes[2].grid(True, alpha=0.3, linestyle='--', linewidth=0.3)
@@ -465,10 +561,10 @@ def create_plot(output_path, ticks, dp, pp, tp, title_suffix="", combined=False,
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("log_path", help="Path to simulation log file")
-    ap.add_argument("--out-agg", required=True, help="CSV output path for aggregated data")
-    ap.add_argument("--out-sys0", required=True, help="CSV output path for specific system data")
-    ap.add_argument("--plot-agg", required=True, help="Plot output path for aggregated data (PNG or SVG)")
-    ap.add_argument("--plot-sys0", required=True, help="Plot output path for specific system data (PNG or SVG)")
+    ap.add_argument("--out-agg", required=False, help="CSV output path for aggregated data")
+    ap.add_argument("--out-sys0", required=False, help="CSV output path for specific system data")
+    ap.add_argument("--plot-agg", required=False, help="Plot output path for aggregated data (PNG or SVG)")
+    ap.add_argument("--plot-sys0", required=False, help="Plot output path for specific system data (PNG or SVG)")
     ap.add_argument("--downsample", type=int, default=1, help="Downsample factor (default=1)")
     ap.add_argument("--sparse", action="store_true", help="Only output non-zero data points (sparse CSV)")
     ap.add_argument("--start-time-s", type=float, default=0, help="Start time in seconds (filter data before this time)")
@@ -492,9 +588,9 @@ def main():
         all_reconfigs, sys_reconfigs = parse_reconfig_events(args.log_path, args.sys_id)
     
     print("\n" + "=" * 70)
-    print("Processing AGGREGATED data...")
+    print("Processing AGGREGATED data (SEND bandwidth only)...")
     print("=" * 70)
-    agg_ticks, agg_dp, agg_pp, agg_tp = to_vectors(agg_series)
+    agg_ticks, agg_dp, agg_pp, agg_tp = to_vectors(agg_series, include_recv=False)
     
     # Filter by start time if specified
     if args.start_time_s > 0:
@@ -514,17 +610,19 @@ def main():
         print(f"Downsampling by factor {args.downsample}...")
         orig_count = len(agg_ticks)
         agg_ticks, agg_dp, agg_pp, agg_tp = downsample_vectors(
-            agg_ticks, agg_dp, agg_pp, agg_tp, args.downsample)
+            agg_ticks, agg_dp, agg_pp, agg_tp, factor=args.downsample)
         print(f"  Reduced from {orig_count} to {len(agg_ticks)} data points")
     
-    write_csv(args.out_agg, agg_ticks, agg_dp, agg_pp, agg_tp, sparse=args.sparse)
-    create_plot(args.plot_agg, agg_ticks, agg_dp, agg_pp, agg_tp, " (Aggregated - All Systems)", 
-                combined=args.combined, auto_xlim=args.auto_xlim, reconfig_events=all_reconfigs)
+    if args.out_agg:
+        write_csv(args.out_agg, agg_ticks, agg_dp, agg_pp, agg_tp, sparse=args.sparse)
+    if args.plot_agg:
+        create_plot(args.plot_agg, agg_ticks, agg_dp, agg_pp, agg_tp, title_suffix=" (Aggregated - SEND BW Only)", 
+                    combined=args.combined, auto_xlim=args.auto_xlim, reconfig_events=all_reconfigs)
     
     print("\n" + "=" * 70)
-    print(f"Processing SYSTEM {args.sys_id} data...")
+    print(f"Processing SYSTEM {args.sys_id} data (SEND + RECV bandwidth)...")
     print("=" * 70)
-    sys_ticks, sys_dp, sys_pp, sys_tp = to_vectors(sys_series)
+    sys_ticks, sys_dp_send, sys_dp_recv, sys_pp_send, sys_pp_recv, sys_tp_send, sys_tp_recv = to_vectors(sys_series, include_recv=True)
     
     # Filter by start time if specified
     if args.start_time_s > 0:
@@ -533,9 +631,12 @@ def main():
         filtered_indices = [i for i, t in enumerate(sys_ticks) if t >= start_time_ns]
         if filtered_indices:
             sys_ticks = [sys_ticks[i] for i in filtered_indices]
-            sys_dp = [sys_dp[i] for i in filtered_indices]
-            sys_pp = [sys_pp[i] for i in filtered_indices]
-            sys_tp = [sys_tp[i] for i in filtered_indices]
+            sys_dp_send = [sys_dp_send[i] for i in filtered_indices]
+            sys_dp_recv = [sys_dp_recv[i] for i in filtered_indices]
+            sys_pp_send = [sys_pp_send[i] for i in filtered_indices]
+            sys_pp_recv = [sys_pp_recv[i] for i in filtered_indices]
+            sys_tp_send = [sys_tp_send[i] for i in filtered_indices]
+            sys_tp_recv = [sys_tp_recv[i] for i in filtered_indices]
             print(f"  Kept {len(sys_ticks)} data points after filtering")
         else:
             print(f"  WARNING: No data found after {args.start_time_s}s")
@@ -543,16 +644,33 @@ def main():
     if args.downsample > 1:
         print(f"Downsampling by factor {args.downsample}...")
         orig_count = len(sys_ticks)
-        sys_ticks, sys_dp, sys_pp, sys_tp = downsample_vectors(
-            sys_ticks, sys_dp, sys_pp, sys_tp, args.downsample)
+        sys_ticks, sys_dp_send, sys_dp_recv, sys_pp_send, sys_pp_recv, sys_tp_send, sys_tp_recv = downsample_vectors(
+            sys_ticks, sys_dp_send, sys_dp_recv, sys_pp_send, sys_pp_recv, sys_tp_send, sys_tp_recv, factor=args.downsample)
         print(f"  Reduced from {orig_count} to {len(sys_ticks)} data points")
     
-    write_csv(args.out_sys0, sys_ticks, sys_dp, sys_pp, sys_tp, sparse=args.sparse)
-    create_plot(args.plot_sys0, sys_ticks, sys_dp, sys_pp, sys_tp, f" (System {args.sys_id} Only)", 
-                combined=args.combined, auto_xlim=args.auto_xlim, reconfig_events=sys_reconfigs)
+    if args.out_sys0:
+        write_csv(args.out_sys0, sys_ticks, sys_dp_send, sys_dp_recv, sys_pp_send, sys_pp_recv, sys_tp_send, sys_tp_recv, sparse=args.sparse)
+    if args.plot_sys0:
+        create_plot(args.plot_sys0, sys_ticks, sys_dp_send, sys_dp_recv, sys_pp_send, sys_pp_recv, sys_tp_send, sys_tp_recv, 
+                    title_suffix=f" (System {args.sys_id} - SEND + RECV)", 
+                    combined=args.combined, auto_xlim=args.auto_xlim, reconfig_events=sys_reconfigs)
+    
+    # Summary of what was generated
+    outputs = []
+    if args.out_agg:
+        outputs.append("aggregated CSV")
+    if args.out_sys0:
+        outputs.append(f"system {args.sys_id} CSV")
+    if args.plot_agg:
+        outputs.append("aggregated plot")
+    if args.plot_sys0:
+        outputs.append(f"system {args.sys_id} plot")
     
     print("\n" + "=" * 70)
-    print("DONE! Generated 2 CSVs and 2 plots")
+    if outputs:
+        print(f"DONE! Generated: {', '.join(outputs)}")
+    else:
+        print("DONE! (No outputs requested)")
     print("=" * 70)
 
 

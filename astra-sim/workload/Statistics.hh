@@ -64,6 +64,8 @@ class Statistics {
         enum class CommParallelism { DP, PP, TP, UNKNOWN };
         std::optional<CommParallelism> comm_parallelism;  // if COMM
         std::optional<bool> is_send_like;  // true for SEND and collectives, false for RECV
+        std::optional<uint32_t> comm_src;  // source rank for point-to-point
+        std::optional<uint32_t> comm_dst;  // destination rank for point-to-point
 
         // remote memory node
 
@@ -96,7 +98,8 @@ class Statistics {
     void report() const;
 
     // Dump per-time-bin bandwidth timeseries split by DP/PP/TP for this sys
-    void dump_parallelism_bw_timeseries() const;
+    void register_sends_for_mirroring() const;  // Phase 1: Register this system's sends
+    void dump_parallelism_bw_timeseries() const;  // Phase 2: Query registry and dump BW
 
   private:
     void extract_type_time();
