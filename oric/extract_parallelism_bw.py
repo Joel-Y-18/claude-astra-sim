@@ -136,7 +136,11 @@ def parse_reconfig_events(log_path: str, target_sys_id: int = 0):
     """
     Parse reconfiguration events from log.
     
-    Format: RECONFIG_EVENT,sys[X],timestamp,from_dim,to_dim,delay_ticks
+    Supports two formats:
+    1. Old format (single event): RECONFIG_EVENT,sys[X],timestamp,from_dim,to_dim,delay_ticks
+    2. New format (start/complete): 
+       - RECONFIG_START,sys[X],timestamp,from_dim,to_dim,delay_ns
+       - RECONFIG_COMPLETE,sys[X],timestamp,from_dim,to_dim
     
     Args:
         log_path: Path to the log file
@@ -146,26 +150,52 @@ def parse_reconfig_events(log_path: str, target_sys_id: int = 0):
         tuple: (all_reconfigs, sys_reconfigs) where each is a list of 
                (start_time_ns, end_time_ns, from_dim, to_dim) tuples
     """
-    # Pattern: RECONFIG_EVENT,sys[X],timestamp,from_dim,to_dim,delay_ticks
-    pat = re.compile(r"RECONFIG_EVENT,sys\[(\d+)\],(\d+),(\d+),(\d+),(\d+)")
+    # Old format: RECONFIG_EVENT,sys[X],timestamp,from_dim,to_dim,delay_ticks
+    pat_old = re.compile(r"RECONFIG_EVENT,sys\[(\d+)\],(\d+),(\d+),(\d+),(\d+)")
+    # New format: RECONFIG_START/COMPLETE
+    pat_start = re.compile(r"RECONFIG_START,sys\[(\d+)\],(\d+),(\d+),(\d+),(\d+)")
+    pat_complete = re.compile(r"RECONFIG_COMPLETE,sys\[(\d+)\],(\d+),(\d+),(\d+)")
     
     all_reconfigs = []
     sys_reconfigs = []
     
+    # For new format: track pending reconfigurations (sys_id -> (start_time, from_dim, to_dim))
+    pending_reconfigs = {}
+    
     with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
         for line in f:
-            m = pat.search(line)
-            if not m:
+            # Try old format first
+            m = pat_old.search(line)
+            if m:
+                sys_id, timestamp, from_dim, to_dim, delay = map(int, m.groups())
+                start_time = timestamp
+                end_time = timestamp + delay
+                reconfig = (start_time, end_time, from_dim, to_dim)
+                all_reconfigs.append(reconfig)
+                if sys_id == target_sys_id:
+                    sys_reconfigs.append(reconfig)
                 continue
-            sys_id, timestamp, from_dim, to_dim, delay = map(int, m.groups())
             
-            start_time = timestamp
-            end_time = timestamp + delay
-            reconfig = (start_time, end_time, from_dim, to_dim)
+            # Try RECONFIG_START
+            m = pat_start.search(line)
+            if m:
+                sys_id, timestamp, from_dim, to_dim, delay = map(int, m.groups())
+                pending_reconfigs[sys_id] = (timestamp, from_dim, to_dim)
+                continue
             
-            all_reconfigs.append(reconfig)
-            if sys_id == target_sys_id:
-                sys_reconfigs.append(reconfig)
+            # Try RECONFIG_COMPLETE
+            m = pat_complete.search(line)
+            if m:
+                sys_id, timestamp, from_dim, to_dim = map(int, m.groups())
+                if sys_id in pending_reconfigs:
+                    start_time, start_from_dim, start_to_dim = pending_reconfigs[sys_id]
+                    end_time = timestamp
+                    reconfig = (start_time, end_time, from_dim, to_dim)
+                    all_reconfigs.append(reconfig)
+                    if sys_id == target_sys_id:
+                        sys_reconfigs.append(reconfig)
+                    del pending_reconfigs[sys_id]
+                continue
     
     print(f"Found {len(all_reconfigs)} total reconfiguration events")
     print(f"Found {len(sys_reconfigs)} reconfiguration events for system {target_sys_id}")
@@ -492,24 +522,46 @@ def create_plot(output_path, ticks, *bw_arrays, title_suffix="", combined=False,
                 if end_ns >= x_min_ns and start_ns <= x_max_ns:
                     visible_reconfigs.append((start_ns, end_ns, from_dim, to_dim))
         
+        drawn_transitions = set()
         for start_ns, end_ns, from_dim, to_dim in visible_reconfigs:
             start_ms = start_ns / 1e6
             end_ms = end_ns / 1e6
             color = reconfig_colors.get((from_dim, to_dim), '#CCCCCC')
             for ax_subplot in axes:
                 ax_subplot.axvspan(start_ms, end_ms, alpha=reconfig_alpha, color=color, zorder=0)
+            drawn_transitions.add((from_dim, to_dim))
+        
+        # Build reconfiguration legend entries
+        reconfig_legend_handles = []
+        reconfig_legend_labels = []
+        if drawn_transitions:
+            transition_labels = {
+                (1, 2): 'Reconfig DP→PP', (2, 1): 'Reconfig PP→DP',
+                (1, 3): 'Reconfig DP→TP', (3, 1): 'Reconfig TP→DP',
+                (2, 3): 'Reconfig PP→TP', (3, 2): 'Reconfig TP→PP',
+            }
+            for trans in sorted(drawn_transitions):
+                if trans in transition_labels:
+                    color = reconfig_colors.get(trans, '#CCCCCC')
+                    reconfig_legend_handles.append(mpatches.Patch(facecolor=color, alpha=reconfig_alpha))
+                    reconfig_legend_labels.append(transition_labels[trans])
         
         # DP subplot (collective - no recv legend, just "DP")
-        axes[0].fill_between(x_ms, dp_send, step='post', alpha=0.4, color='blue', label='DP')
-        axes[0].step(x_ms, dp_send, where='post', linewidth=line_width, color='darkblue')
+        axes[0].step(x_ms, dp_send, where='post', linewidth=line_width, color='darkblue', label='DP')
         axes[0].set_ylabel("DP BW (GB/s)", fontsize=10, fontweight='bold')
         axes[0].grid(True, alpha=0.3, linestyle='--', linewidth=0.3)
         axes[0].set_xlim(left=x_start)
-        axes[0].legend(loc='upper right', fontsize=9)
+        # Add reconfiguration legend to DP subplot
+        if reconfig_legend_handles:
+            handles, labels = axes[0].get_legend_handles_labels()
+            handles.extend(reconfig_legend_handles)
+            labels.extend(reconfig_legend_labels)
+            axes[0].legend(handles, labels, loc='upper right', fontsize=8, ncol=2)
+        else:
+            axes[0].legend(loc='upper right', fontsize=9)
         
         # PP subplot (point-to-point - show both send and recv in legend)
-        axes[1].fill_between(x_ms, pp_send, step='post', alpha=0.4, color='orange', label='PP Send')
-        axes[1].step(x_ms, pp_send, where='post', linewidth=line_width, color='darkorange')
+        axes[1].step(x_ms, pp_send, where='post', linewidth=line_width, color='darkorange', label='PP Send')
         if has_recv:
             # Plot recv with markers to distinguish from send when they overlap
             axes[1].step(x_ms, pp_recv, where='post', linewidth=line_width*0.8, color='#7a3d7a', linestyle='--', label='PP Recv')
@@ -528,8 +580,7 @@ def create_plot(output_path, ticks, *bw_arrays, title_suffix="", combined=False,
         axes[1].legend(loc='upper right', fontsize=9)
         
         # TP subplot (collective - no recv legend, just "TP")
-        axes[2].fill_between(x_ms, tp_send, step='post', alpha=0.4, color='green', label='TP')
-        axes[2].step(x_ms, tp_send, where='post', linewidth=line_width, color='darkgreen')
+        axes[2].step(x_ms, tp_send, where='post', linewidth=line_width, color='darkgreen', label='TP')
         axes[2].set_ylabel("TP BW (GB/s)", fontsize=10, fontweight='bold')
         axes[2].set_xlabel("Time (ms)", fontsize=10, fontweight='bold')
         axes[2].grid(True, alpha=0.3, linestyle='--', linewidth=0.3)

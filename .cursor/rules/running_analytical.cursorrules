@@ -163,6 +163,42 @@ grep "PP_SEND_BW,sys\[0\]" <log_file>
 grep "PP_RECV_BW,sys\[0\]" <log_file>
 ```
 
+## Reconfiguration Behavior
+
+### Network Dimension Switching (RECONFIG_EVENT)
+
+**Current Implementation (Analytical Backend)**:
+- Reconfiguration events are **triggered only by SEND and COLLECTIVE nodes**
+- RECV nodes **do NOT trigger reconfiguration**
+
+**Rationale**:
+In the analytical backend:
+1. **SEND nodes** consume network bandwidth immediately when issued
+2. **RECV nodes** complete with zero duration (the actual data transfer happens on the sender's side)
+3. Therefore, reconfigurations should occur when the actual bandwidth is consumed (at SEND time)
+
+**Example**:
+```
+418.143s: sys4 issues SEND to sys0  → Network bandwidth consumed → RECONFIG to PP
+418.444s: sys0 issues RECV from sys4 → Zero duration, no reconfig
+```
+
+**⚠️ IMPORTANT NOTE FOR NS-3/GARNET TESTING**:
+
+When migrating to NS-3 or Garnet backends, **verify this reconfiguration behavior**:
+- NS-3 may model send/recv synchronization differently
+- The actual network transfer timing might differ from analytical backend
+- Check if reconfiguration should still be SEND-only or if RECV nodes need to trigger it
+- Verify that point-to-point communication timing matches expected behavior
+
+**Testing checklist for NS-3**:
+- [ ] Verify when network bandwidth is actually consumed (send vs recv timing)
+- [ ] Check if RECV nodes have non-zero duration in NS-3
+- [ ] Confirm reconfiguration events align with actual network usage
+- [ ] Compare analytical vs NS-3 reconfiguration patterns
+
+**Code Location**: `astra-sim/workload/Workload.cc` (around line 192-217)
+
 ## Common Issues
 
 ### Issue: "bad file" error for network config

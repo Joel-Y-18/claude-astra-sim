@@ -73,6 +73,15 @@ class Workload : public Callable {
     int num_using_dimension = 0;
     Tick dimension_last_used_time = 0;
 
+    // Phase 1: Per-rank blocking state
+    bool is_reconfiguring = false;          // Currently in reconfiguration delay
+    int target_dimension = 0;                // Dimension we're reconfiguring to
+    Tick reconfig_complete_time = 0;        // When reconfiguration will complete
+    static constexpr Tick RECONFIG_DELAY_NS = 10000000;  // 10ms = 10,000,000ns
+
+    // Reconfiguration callback
+    void reconfiguration_complete_callback(EventType event, CallData* data);
+
   private:
     // From the ET node, find out the corresponding communicator group, and
     // return the pointer. If no communicator group is specified for this ET

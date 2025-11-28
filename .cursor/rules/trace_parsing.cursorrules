@@ -325,3 +325,4 @@ All parsing scripts must run inside Docker containers with Python protobuf libra
 docker run --rm -v $(pwd):/workspace -w /workspace astra-sim:latest python3 <script>
 ```
 
+

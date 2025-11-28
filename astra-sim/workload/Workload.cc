@@ -188,10 +188,34 @@ void Workload::issue_dep_free_nodes() {
     for (const auto node_id : dependancy_free_nodes_set) {
         std::shared_ptr<ETFeederNode> node = et_feeder->lookupNode(node_id);
         
-        // Check if this is a comm node and log dimension switches (without blocking)
-        if (node->type() == ChakraNodeType::COMM_SEND_NODE || 
-            node->type() == ChakraNodeType::COMM_RECV_NODE || 
-            node->type() == ChakraNodeType::COMM_COLL_NODE) {
+        // Phase 1: Check if we're reconfiguring and should block this node
+        if (is_reconfiguring) {
+            // Block communication nodes of the target dimension
+            if (node->type() == ChakraNodeType::COMM_SEND_NODE || 
+                node->type() == ChakraNodeType::COMM_COLL_NODE) {
+                
+                int node_dim = node_dimension(node);
+                
+                if (node_dim == target_dimension) {
+                    // Skip this node - it will be issued after reconfiguration completes
+                    if (sys->id == 0 && call_count < 10) {
+                        std::cout << "[RECONFIG] Blocking node #" << node_id 
+                                  << " of dimension " << node_dim << std::endl;
+                    }
+                    continue;
+                }
+            }
+        }
+        
+        // Check if this is a comm node and detect dimension switches
+        // IMPORTANT: Only SEND and COLL nodes trigger reconfiguration.
+        // In the analytical backend, RECV nodes have zero duration and the actual
+        // bandwidth is consumed when the SEND is issued, so we reconfigure based on sends.
+        // NOTE: When testing with NS-3, verify this behavior is still correct, as NS-3
+        // may have different send/recv synchronization semantics.
+        if (!is_reconfiguring && 
+            (node->type() == ChakraNodeType::COMM_SEND_NODE || 
+             node->type() == ChakraNodeType::COMM_COLL_NODE)) {
             
             int needed_dimension = node_dimension(node);
             
@@ -200,19 +224,30 @@ void Workload::issue_dep_free_nodes() {
                 current_dimension = needed_dimension;
             }
             
-            // Only log reconfiguration if:
+            // Start reconfiguration if:
             // 1. Dimension actually changed
             // 2. At least one operation completed in the previous dimension (num_using_dimension == 0)
+            // 3. Not already reconfiguring
             if (needed_dimension != 0 && current_dimension != 0 && 
                 needed_dimension != current_dimension && num_using_dimension == 0) {
                 
                 auto logger = LoggerFactory::get_logger("workload");
-                logger->info("RECONFIG_EVENT,sys[{}],{},{},{},{}", 
-                             sys->id, Sys::boostedTick(), 
-                             current_dimension, needed_dimension, RECONF_TICKS);
                 
-                // Update current dimension immediately (no blocking)
-                current_dimension = needed_dimension;
+                // Start reconfiguration
+                is_reconfiguring = true;
+                target_dimension = needed_dimension;
+                reconfig_complete_time = Sys::boostedTick() + RECONFIG_DELAY_NS;
+                
+                // Log reconfiguration start
+                logger->info("RECONFIG_START,sys[{}],{},{},{},{}", 
+                             sys->id, Sys::boostedTick(), 
+                             current_dimension, needed_dimension, RECONFIG_DELAY_NS);
+                
+                // Schedule reconfiguration completion callback
+                sys->register_event(this, EventType::ReconfigurationComplete, nullptr, RECONFIG_DELAY_NS);
+                
+                // Skip issuing this node - it will be issued after reconfiguration completes
+                continue;
             }
         }
         
@@ -551,6 +586,12 @@ void Workload::call(EventType event, CallData* data) {
         return;
     }
 
+    // Handle reconfiguration completion callback
+    if (event == EventType::ReconfigurationComplete) {
+        reconfiguration_complete_callback(event, data);
+        return;
+    }
+
     if (event == EventType::CollectiveCommunicationFinished) {
         IntData* int_data = (IntData*)data;
         uint64_t coll_comm_id = int_data->data;
@@ -660,6 +701,19 @@ void Workload::call(EventType event, CallData* data) {
         sys->comm_NI->sim_notify_finished();
         is_finished = true;
     }
+}
+
+void Workload::reconfiguration_complete_callback(EventType event, CallData* data) {
+    auto logger = LoggerFactory::get_logger("workload");
+    logger->info("RECONFIG_COMPLETE,sys[{}],{},{},{}", 
+                 sys->id, Sys::boostedTick(), current_dimension, target_dimension);
+    
+    // Update current dimension
+    current_dimension = target_dimension;
+    is_reconfiguring = false;
+    
+    // Resume issuing nodes (including the ones that were blocked)
+    issue_dep_free_nodes();
 }
 
 void Workload::fire() {
