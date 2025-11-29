@@ -79,6 +79,10 @@ class Workload : public Callable {
     Tick reconfig_complete_time = 0;        // When reconfiguration will complete
     static constexpr Tick RECONFIG_DELAY_NS = 10000000;  // 10ms = 10,000,000ns
 
+    // Phase 2 Stage 8a: Track reconfig_after completed counts per transition
+    // Key: transition ID (from_dim * 10 + to_dim), Value: completed count
+    std::unordered_map<int, int> reconfig_after_completed_counts;
+
     // Reconfiguration callback
     void reconfiguration_complete_callback(EventType event, CallData* data);
 

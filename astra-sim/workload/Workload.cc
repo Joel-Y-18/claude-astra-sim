@@ -188,65 +188,69 @@ void Workload::issue_dep_free_nodes() {
     for (const auto node_id : dependancy_free_nodes_set) {
         std::shared_ptr<ETFeederNode> node = et_feeder->lookupNode(node_id);
         
-        // Phase 1: Check if we're reconfiguring and should block this node
-        if (is_reconfiguring) {
-            // Block communication nodes of the target dimension
-            if (node->type() == ChakraNodeType::COMM_SEND_NODE || 
-                node->type() == ChakraNodeType::COMM_COLL_NODE) {
+        // Phase 2: Check for reconfig_before attribute (stage8b traces)
+        // ALL nodes of a new dimension are marked with reconfig_before.
+        // Handle: 1) already correct dimension, 2) reconfig ongoing, 3) start reconfig, 4) wait
+        if (node->has_attr("reconfig_before")) {
+            const auto& attr = node->get_attr_msg("reconfig_before");
+            if (attr.has_int64_val()) {
+                int encoded = attr.int64_val();
+                int from_dim = encoded / 10;
+                int to_dim = encoded % 10;
                 
-                int node_dim = node_dimension(node);
-                
-                if (node_dim == target_dimension) {
-                    // Skip this node - it will be issued after reconfiguration completes
-                    if (sys->id == 0 && call_count < 10) {
-                        std::cout << "[RECONFIG] Blocking node #" << node_id 
-                                  << " of dimension " << node_dim << std::endl;
-                    }
-                    continue;
+                // 1. Already in target dimension - proceed with node
+                if (current_dimension == to_dim) {
+                    // Good to go - fall through to issue the node
+                }
+                // 2. Reconfiguration already in progress - wait for it
+                else if (is_reconfiguring) {
+                    continue;  // Block until reconfig completes
+                }
+                // 3. No comms in flight - safe to start reconfiguration now
+                else if (num_using_dimension == 0) {
+                    auto logger = LoggerFactory::get_logger("workload");
+                    current_dimension = from_dim;
+                    is_reconfiguring = true;
+                    target_dimension = to_dim;
+                    
+                    logger->info("RECONFIG_START,sys[{}],{},{},{},{} [BEFORE node {}]", 
+                                 sys->id, Sys::boostedTick(), from_dim, to_dim, RECONFIG_DELAY_NS, node_id);
+                    
+                    sys->register_event(this, EventType::ReconfigurationComplete, nullptr, RECONFIG_DELAY_NS);
+                    continue;  // Block node until reconfig completes
+                }
+                // 4. Comms still in flight - wait for them to finish
+                else {
+                    continue;  // Block until we can reconfigure
                 }
             }
         }
         
-        // Check if this is a comm node and detect dimension switches
-        // IMPORTANT: Only SEND and COLL nodes trigger reconfiguration.
-        // In the analytical backend, RECV nodes have zero duration and the actual
-        // bandwidth is consumed when the SEND is issued, so we reconfigure based on sends.
-        // NOTE: When testing with NS-3, verify this behavior is still correct, as NS-3
-        // may have different send/recv synchronization semantics.
-        if (!is_reconfiguring && 
-            (node->type() == ChakraNodeType::COMM_SEND_NODE || 
-             node->type() == ChakraNodeType::COMM_COLL_NODE)) {
+        // Two-level blocking for Phase 2 reconfiguration:
+        // 1. During reconfiguration: block ALL comm nodes
+        // 2. After reconfiguration: only allow comm nodes matching current_dimension
+        if (node->type() == ChakraNodeType::COMM_SEND_NODE || 
+            node->type() == ChakraNodeType::COMM_COLL_NODE ||
+            node->type() == ChakraNodeType::COMM_RECV_NODE) {
             
-            int needed_dimension = node_dimension(node);
+            int node_dim = node_dimension(node);
             
-            // Initialize current_dimension on first comm
-            if (current_dimension == 0 && needed_dimension != 0) {
-                current_dimension = needed_dimension;
+            // Block 1: During reconfiguration, block ALL comm nodes
+            if (is_reconfiguring) {
+                continue;  // Will be issued after reconfig completes
             }
             
-            // Start reconfiguration if:
-            // 1. Dimension actually changed
-            // 2. At least one operation completed in the previous dimension (num_using_dimension == 0)
-            // 3. Not already reconfiguring
-            if (needed_dimension != 0 && current_dimension != 0 && 
-                needed_dimension != current_dimension && num_using_dimension == 0) {
-                
-                auto logger = LoggerFactory::get_logger("workload");
-                
-                // Start reconfiguration
-                is_reconfiguring = true;
-                target_dimension = needed_dimension;
-                reconfig_complete_time = Sys::boostedTick() + RECONFIG_DELAY_NS;
-                
-                // Log reconfiguration start
-                logger->info("RECONFIG_START,sys[{}],{},{},{},{}", 
-                             sys->id, Sys::boostedTick(), 
-                             current_dimension, needed_dimension, RECONFIG_DELAY_NS);
-                
-                // Schedule reconfiguration completion callback
-                sys->register_event(this, EventType::ReconfigurationComplete, nullptr, RECONFIG_DELAY_NS);
-                
-                // Skip issuing this node - it will be issued after reconfiguration completes
+            // Initialize current_dimension on first comm if not set
+            if (current_dimension == 0 && node_dim != 0) {
+                current_dimension = node_dim;  // First comm sets the config
+            }
+            
+            // Block 2: Only allow comm nodes matching current_dimension
+            if (node_dim != 0 && current_dimension != 0 && node_dim != current_dimension) {
+                // Block this node - a reconfig will happen:
+                // - Stage 8a: reconfig_after on a completed node will trigger soon
+                // - Stage 8b: reconfig_before on a sibling dep-free node will trigger soon
+                // - If preprocessing is wrong, simulation will deadlock (detectable)
                 continue;
             }
         }
@@ -631,6 +635,48 @@ void Workload::call(EventType event, CallData* data) {
 
         this->et_feeder->getDependancyResolver().finish_node(node_id);
 
+        // Phase 2: Check for reconfig_after attribute (stage8a traces)
+        // All nodes in a dimension sequence are marked with reconfig_after + count.
+        // Only trigger reconfiguration when ALL nodes of the sequence have completed.
+        if (!is_reconfiguring && node->has_attr("reconfig_after")) {
+            const auto& attr = node->get_attr_msg("reconfig_after");
+            if (attr.has_int64_val()) {
+                int encoded = attr.int64_val();
+                int from_dim = encoded / 10;
+                int to_dim = encoded % 10;
+                
+                // Get expected count from attribute
+                int expected_count = 1;  // Default if not specified
+                if (node->has_attr("reconfig_after_count")) {
+                    const auto& count_attr = node->get_attr_msg("reconfig_after_count");
+                    if (count_attr.has_int64_val()) {
+                        expected_count = count_attr.int64_val();
+                    }
+                }
+                
+                // Increment completed count for this transition
+                reconfig_after_completed_counts[encoded]++;
+                int completed = reconfig_after_completed_counts[encoded];
+                
+                // Only trigger reconfig when all nodes of the sequence have completed
+                if (completed >= expected_count && num_using_dimension == 0) {
+                    auto logger = LoggerFactory::get_logger("workload");
+                    current_dimension = from_dim;
+                    is_reconfiguring = true;
+                    target_dimension = to_dim;
+                    
+                    logger->info("RECONFIG_START,sys[{}],{},{},{},{} [AFTER node {}, {}/{}]", 
+                                 sys->id, Sys::boostedTick(), from_dim, to_dim, RECONFIG_DELAY_NS, 
+                                 node_id, completed, expected_count);
+                    
+                    // Reset count for next occurrence of this transition
+                    reconfig_after_completed_counts[encoded] = 0;
+                    
+                    sys->register_event(this, EventType::ReconfigurationComplete, nullptr, RECONFIG_DELAY_NS);
+                }
+            }
+        }
+
         issue_dep_free_nodes();
 
         // The Dataset class provides statistics that should be used later to
@@ -684,6 +730,48 @@ void Workload::call(EventType event, CallData* data) {
             }
 
             this->et_feeder->getDependancyResolver().finish_node(wlhd->node_id);
+
+            // Phase 2: Check for reconfig_after attribute (stage8a traces) for point-to-point
+            // All nodes in a dimension sequence are marked with reconfig_after + count.
+            // Only trigger reconfiguration when ALL nodes of the sequence have completed.
+            if (!is_reconfiguring && node->has_attr("reconfig_after")) {
+                const auto& attr = node->get_attr_msg("reconfig_after");
+                if (attr.has_int64_val()) {
+                    int encoded = attr.int64_val();
+                    int from_dim = encoded / 10;
+                    int to_dim = encoded % 10;
+                    
+                    // Get expected count from attribute
+                    int expected_count = 1;  // Default if not specified
+                    if (node->has_attr("reconfig_after_count")) {
+                        const auto& count_attr = node->get_attr_msg("reconfig_after_count");
+                        if (count_attr.has_int64_val()) {
+                            expected_count = count_attr.int64_val();
+                        }
+                    }
+                    
+                    // Increment completed count for this transition
+                    reconfig_after_completed_counts[encoded]++;
+                    int completed = reconfig_after_completed_counts[encoded];
+                    
+                    // Only trigger reconfig when all nodes of the sequence have completed
+                    if (completed >= expected_count && num_using_dimension == 0) {
+                        auto logger = LoggerFactory::get_logger("workload");
+                        current_dimension = from_dim;
+                        is_reconfiguring = true;
+                        target_dimension = to_dim;
+                        
+                        logger->info("RECONFIG_START,sys[{}],{},{},{},{} [AFTER node {}, {}/{}]", 
+                                     sys->id, Sys::boostedTick(), from_dim, to_dim, RECONFIG_DELAY_NS, 
+                                     wlhd->node_id, completed, expected_count);
+                        
+                        // Reset count for next occurrence of this transition
+                        reconfig_after_completed_counts[encoded] = 0;
+                        
+                        sys->register_event(this, EventType::ReconfigurationComplete, nullptr, RECONFIG_DELAY_NS);
+                    }
+                }
+            }
 
             issue_dep_free_nodes();
 

@@ -1,0 +1,129 @@
+# Chakra Trace Analysis - Printing Nodes with Dependency Graph
+
+## Overview
+
+When analyzing Chakra traces, nodes must be printed in **execution order** using topological sort based on the dependency graph, NOT by node ID order. Node IDs do not reflect execution order.
+
+## Why Topological Sort?
+
+Node IDs in Chakra traces are assigned during trace generation and don't represent execution order. For example:
+- Node 2029 (RECV PP) may execute BEFORE node 1020 (SEND PP)
+- The actual order is determined by the `data_deps` field in each node
+
+## Required Environment
+
+```bash
+# Activate the megatron venv (has chakra installed)
+source /home/ori.cohen/astra-sim-pytorch/.venv_megatron/bin/activate
+```
+
+## Print All Comm Nodes with Reconfig Tags
+
+```bash
+source /home/ori.cohen/astra-sim-pytorch/.venv_megatron/bin/activate && cd /home/ori.cohen/astra-sim-pytorch && python3 -c "
+from oric.trace_generation.pytorch_trace_generation.chakra_utils import read_chakra_trace, get_node_dimension, topological_sort_comm_nodes
+from chakra.schema.protobuf.et_def_pb2 import NodeType
+
+dim_names = {1: 'DP', 2: 'PP', 3: 'TP'}
+
+# Choose stage and trace path
+stage_dir = 'stage7a_reconfig_after_last'  # or 'stage7b_reconfig_before_next'
+attr_name = 'reconfig_after'  # or 'reconfig_before'
+sys_id = 4  # 0-7
+
+trace_path = f'dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/{stage_dir}/tp2_pp2_dp2_fixed.{sys_id}.et'
+nodes = read_chakra_trace(trace_path)
+comm_nodes = topological_sort_comm_nodes(nodes)
+
+print(f'Sys{sys_id} communication nodes in EXECUTION ORDER:')
+print('=' * 80)
+for node_id, dim, node in comm_nodes:
+    node_type = 'COLL' if node.type == NodeType.COMM_COLL_NODE else ('SEND' if node.type == NodeType.COMM_SEND_NODE else 'RECV')
+    dim_name = dim_names.get(dim, f'?{dim}')
+    
+    reconfig_tag = ''
+    for attr in node.attr:
+        if attr.name == attr_name:
+            from_d = attr.int64_val // 10
+            to_d = attr.int64_val % 10
+            reconfig_tag = f' [{dim_names.get(from_d, str(from_d))}->{dim_names.get(to_d, str(to_d))}]'
+            break
+    
+    print(f'{node_id:4d} {node_type:4s} {dim_name:2s}{reconfig_tag}')
+"
+```
+
+## Print All Systems for Both Stages
+
+```bash
+source /home/ori.cohen/astra-sim-pytorch/.venv_megatron/bin/activate && cd /home/ori.cohen/astra-sim-pytorch && python3 -c "
+from oric.trace_generation.pytorch_trace_generation.chakra_utils import read_chakra_trace, topological_sort_comm_nodes
+from chakra.schema.protobuf.et_def_pb2 import NodeType
+
+dim_names = {1: 'DP', 2: 'PP', 3: 'TP'}
+
+for stage in ['7a', '7b']:
+    stage_dir = 'stage7a_reconfig_after_last' if stage == '7a' else 'stage7b_reconfig_before_next'
+    attr_name = 'reconfig_after' if stage == '7a' else 'reconfig_before'
+    
+    print(f'\n' + '=' * 80)
+    print(f'STAGE {stage.upper()} - {attr_name.upper()}')
+    print('=' * 80)
+    
+    for sys_id in range(8):
+        trace_path = f'dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/{stage_dir}/tp2_pp2_dp2_fixed.{sys_id}.et'
+        nodes = read_chakra_trace(trace_path)
+        comm_nodes = topological_sort_comm_nodes(nodes)
+        
+        print(f'\nSys{sys_id}:')
+        for node_id, dim, node in comm_nodes:
+            node_type = 'COLL' if node.type == NodeType.COMM_COLL_NODE else ('SEND' if node.type == NodeType.COMM_SEND_NODE else 'RECV')
+            dim_name = dim_names.get(dim, f'?{dim}')
+            
+            reconfig_tag = ''
+            for attr in node.attr:
+                if attr.name == attr_name:
+                    from_d = attr.int64_val // 10
+                    to_d = attr.int64_val % 10
+                    reconfig_tag = f' [{dim_names.get(from_d, str(from_d))}->{dim_names.get(to_d, str(to_d))}]'
+                    break
+            
+            print(f'  {node_id:4d} {node_type:4s} {dim_name:2s}{reconfig_tag}')
+"
+```
+
+## Key Utilities in chakra_utils.py
+
+Located at: `oric/trace_generation/pytorch_trace_generation/chakra_utils.py`
+
+### Functions:
+
+- `read_chakra_trace(filepath)` - Reads a .et file, returns list of nodes
+- `topological_sort_comm_nodes(nodes)` - Returns comm nodes in execution order: `[(node_id, dimension, node), ...]`
+- `build_dependency_graph(nodes)` - Builds forward/backward deps from node.data_deps
+- `get_node_dimension(node)` - Returns 1=DP, 2=PP, 3=TP, 0=unknown
+
+## Example Output
+
+```
+Sys4:
+   19 RECV PP [PP->TP]     <- First in execution (receives from Sys0)
+  102 COLL TP              <- TP collectives
+  ...
+  985 COLL TP [TP->PP]     <- Last TP before PP
+ 2029 RECV PP              <- Note: node 2029 executes BEFORE 1020!
+ 1020 SEND PP [PP->TP]     <- PP send after recv
+```
+
+## Common Mistakes
+
+1. DON'T sort by node ID - doesn't reflect execution order
+2. DON'T use raw nodes list order - use topological_sort_comm_nodes()
+3. DO use dependency graph via topological sort
+4. DO activate .venv_megatron before running
+
+## Trace File Locations
+
+- Stage 6 (base): `dgx/traces/.../stage6_final_analytical/`
+- Stage 7a (reconfig_after): `dgx/traces/.../stage7a_reconfig_after_last/`
+- Stage 7b (reconfig_before): `dgx/traces/.../stage7b_reconfig_before_next/`

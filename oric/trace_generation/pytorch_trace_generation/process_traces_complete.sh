@@ -13,7 +13,11 @@ if [ $# -eq 0 ]; then
     echo "  - stage3_comm_attrs"
     echo "  - stage4_parallelism"
     echo "  - stage5_et"
-    echo "  - stage6_final"
+    echo "  - stage6_final_ns3"
+    echo "  - stage6_final_analytical"
+    echo "  - stage7_fixed_deps (fix COMM node dependencies)"
+    echo "  - stage8a_reconfig_after_last (latency hiding)"
+    echo "  - stage8b_reconfig_before_next (no hiding)"
     exit 1
 fi
 
@@ -44,8 +48,11 @@ STAGE4="${TRACES_DIR}/stage4_parallelism"
 STAGE5="${TRACES_DIR}/stage5_et"
 STAGE6_NS3="${TRACES_DIR}/stage6_final_ns3"
 STAGE6_ANALYTICAL="${TRACES_DIR}/stage6_final_analytical"
+STAGE7="${TRACES_DIR}/stage7_fixed_deps"
+STAGE8A="${TRACES_DIR}/stage8a_reconfig_after_last"
+STAGE8B="${TRACES_DIR}/stage8b_reconfig_before_next"
 
-mkdir -p "${STAGE1}" "${STAGE2}" "${STAGE3}" "${STAGE4}" "${STAGE5}" "${STAGE6_NS3}" "${STAGE6_ANALYTICAL}"
+mkdir -p "${STAGE1}" "${STAGE2}" "${STAGE3}" "${STAGE4}" "${STAGE5}" "${STAGE6_NS3}" "${STAGE6_ANALYTICAL}" "${STAGE7}" "${STAGE8A}" "${STAGE8B}"
 
 # Activate venv
 if [ -f "${SCRIPT_DIR}/../../../.venv_megatron/bin/activate" ]; then
@@ -217,23 +224,56 @@ echo "✓ Stage 6b complete: ${STAGE6_ANALYTICAL}"
 
 echo ""
 echo "================================================================================"
+echo "STAGE 7: Fixing COMM node dependencies (fire-and-forget fix)"
+echo "================================================================================"
+python3 stage7_fix_comm_deps.py "${STAGE6_ANALYTICAL}" "${STAGE7}"
+echo "✓ Stage 7 complete: ${STAGE7}"
+
+echo ""
+echo "================================================================================"
+echo "STAGE 8a: Marking reconfiguration points AFTER last comm (latency hiding)"
+echo "================================================================================"
+python3 stage8a_mark_reconfig_after_last.py "${STAGE7}" "${STAGE8A}"
+echo "✓ Stage 8a complete: ${STAGE8A}"
+
+echo ""
+echo "================================================================================"
+echo "STAGE 8b: Marking reconfiguration points BEFORE next comm (no hiding)"
+echo "================================================================================"
+python3 stage8b_mark_reconfig_before_next.py "${STAGE7}" "${STAGE8B}"
+echo "✓ Stage 8b complete: ${STAGE8B}"
+
+echo ""
+echo "================================================================================"
 echo "✓ All stages complete!"
 echo "================================================================================"
 echo ""
 echo "Stage outputs:"
-echo "  Stage 1 (linked JSON):       ${STAGE1}"
-echo "  Stage 2 (split SendRecv):    ${STAGE2}"
-echo "  Stage 3 (comm attrs):        ${STAGE3}"
-echo "  Stage 4 (parallelism):       ${STAGE4}"
-echo "  Stage 5 (Chakra ET):         ${STAGE5}"
-echo "  Stage 6a (NS-3 final):       ${STAGE6_NS3}"
-echo "  Stage 6b (Analytical final): ${STAGE6_ANALYTICAL}"
+echo "  Stage 1 (linked JSON):         ${STAGE1}"
+echo "  Stage 2 (split SendRecv):      ${STAGE2}"
+echo "  Stage 3 (comm attrs):          ${STAGE3}"
+echo "  Stage 4 (parallelism):         ${STAGE4}"
+echo "  Stage 5 (Chakra ET):           ${STAGE5}"
+echo "  Stage 6a (NS-3 final):         ${STAGE6_NS3}"
+echo "  Stage 6b (Analytical final):   ${STAGE6_ANALYTICAL}"
+echo "  Stage 7 (Fixed COMM deps):     ${STAGE7}"
+echo "  Stage 8a (Reconfig after):     ${STAGE8A}"
+echo "  Stage 8b (Reconfig before):    ${STAGE8B}"
 echo ""
 echo "Final traces for NS-3 backend:"
 ls -lh "${STAGE6_NS3}"/*.et
 echo ""
 echo "Final traces for Analytical backend:"
 ls -lh "${STAGE6_ANALYTICAL}"/*.et
+echo ""
+echo "Stage 7 traces (fixed COMM dependencies):"
+ls -lh "${STAGE7}"/*.et
+echo ""
+echo "Stage 8a traces (reconfig after last comm - latency hiding):"
+ls -lh "${STAGE8A}"/*.et
+echo ""
+echo "Stage 8b traces (reconfig before next comm - no hiding):"
+ls -lh "${STAGE8B}"/*.et
 echo ""
 echo "Comm groups (NS-3):"
 if [ -f "${STAGE6_NS3}/comm_groups.json" ]; then
@@ -248,4 +288,3 @@ if [ -f "${STAGE6_ANALYTICAL}/comm_groups.json" ]; then
 else
     echo "  (no comm_groups.json found)"
 fi
-
