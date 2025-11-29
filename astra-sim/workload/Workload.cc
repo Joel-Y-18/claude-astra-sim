@@ -18,11 +18,29 @@ LICENSE file in the root directory of this source tree.
 #include <unistd.h>
 #include <limits>
 #include <string>
+#include <fstream>
+#include <algorithm>
 
 using namespace std;
 using namespace AstraSim;
 using namespace Chakra::FeederV3;
 using json = nlohmann::json;
+
+// Phase 3: Static variable definitions for global sync across pipeline stages
+std::vector<std::set<int>> Workload::pipeline_stages;
+std::unordered_map<int, int> Workload::sys_to_stage;
+std::unordered_map<int, Workload*> Workload::workload_instances;
+bool Workload::stages_initialized = false;
+std::mutex Workload::stage_mutex;
+
+// Per-stage dimension tracking
+std::map<int, int> Workload::stage_current_dimension;
+std::map<int, bool> Workload::stage_is_reconfiguring;
+std::map<int, int> Workload::stage_target_dimension;
+
+// Barrier state
+std::map<int, std::set<int>> Workload::stage_reconfig_ready_8b;
+std::map<int, std::set<int>> Workload::stage_reconfig_ready_8a;
 
 typedef ChakraProtoMsg::NodeType ChakraNodeType;
 typedef ChakraProtoMsg::CollectiveCommType ChakraCollectiveCommType;
@@ -57,6 +75,181 @@ int node_dimension(std::shared_ptr<Chakra::FeederV3::ETFeederNode> node) {
 }
 }  // anonymous namespace
 
+// Phase 3: Initialize pipeline stages from comm_groups topology
+// Algorithm: Find PP pairs (SEND/RECV communication groups), then group ranks
+// that are NOT connected by PP into the same stage.
+// LIMITATION: This assumes PP=2 (two pipeline stages). See CAUTION.md for details.
+void Workload::initialize_pipeline_stages(const std::string& comm_group_filename, int total_ranks) {
+    std::lock_guard<std::mutex> lock(stage_mutex);
+    
+    if (stages_initialized) {
+        return;  // Already initialized by another Workload instance
+    }
+    
+    // Parse comm_groups.json
+    std::ifstream inFile(comm_group_filename);
+    if (!inFile.is_open()) {
+        std::cerr << "[PHASE3] Warning: Could not open comm_groups.json for stage detection" << std::endl;
+        // Fallback: assume single stage with all ranks
+        pipeline_stages.push_back(std::set<int>());
+        for (int i = 0; i < total_ranks; i++) {
+            pipeline_stages[0].insert(i);
+            sys_to_stage[i] = 0;
+        }
+        stages_initialized = true;
+        return;
+    }
+    
+    json j;
+    inFile >> j;
+    inFile.close();
+    
+    // Find PP pairs: size-2 groups where ranks are "far apart" (cross pipeline stages)
+    // In TP2_PP2_DP2 with 8 GPUs: PP pairs are [0,4], [1,5], [2,6], [3,7]
+    std::set<std::pair<int, int>> pp_pairs;
+    
+    for (auto& [group_id, members] : j.items()) {
+        if (members.size() == 2) {
+            std::vector<int> ranks = members.get<std::vector<int>>();
+            std::sort(ranks.begin(), ranks.end());
+            int r1 = ranks[0], r2 = ranks[1];
+            
+            // Heuristic for PP=2: PP pairs connect ranks that differ by total_ranks/2
+            // e.g., 0↔4, 1↔5, 2↔6, 3↔7 for 8 GPUs
+            if (r2 - r1 == total_ranks / 2) {
+                pp_pairs.insert({r1, r2});
+            }
+        }
+    }
+    
+    if (pp_pairs.empty()) {
+        // No PP pairs found - single stage
+        std::cout << "[PHASE3] No PP pairs detected, using single stage for all " 
+                  << total_ranks << " ranks" << std::endl;
+        pipeline_stages.push_back(std::set<int>());
+        for (int i = 0; i < total_ranks; i++) {
+            pipeline_stages[0].insert(i);
+            sys_to_stage[i] = 0;
+        }
+    } else {
+        // Split into two stages based on PP pairs
+        // Stage 0: first rank of each PP pair
+        // Stage 1: second rank of each PP pair
+        std::set<int> stage0, stage1;
+        for (const auto& [r1, r2] : pp_pairs) {
+            stage0.insert(r1);
+            stage1.insert(r2);
+        }
+        
+        // Add any ranks not in PP pairs to stage 0 (edge case)
+        for (int i = 0; i < total_ranks; i++) {
+            if (stage0.find(i) == stage0.end() && stage1.find(i) == stage1.end()) {
+                stage0.insert(i);
+            }
+        }
+        
+        pipeline_stages.push_back(stage0);
+        pipeline_stages.push_back(stage1);
+        
+        for (int r : stage0) sys_to_stage[r] = 0;
+        for (int r : stage1) sys_to_stage[r] = 1;
+        
+        std::cout << "[PHASE3] Detected " << pipeline_stages.size() << " pipeline stages:" << std::endl;
+        for (size_t i = 0; i < pipeline_stages.size(); i++) {
+            std::cout << "  Stage " << i << ": {";
+            bool first = true;
+            for (int r : pipeline_stages[i]) {
+                if (!first) std::cout << ", ";
+                std::cout << r;
+                first = false;
+            }
+            std::cout << "}" << std::endl;
+        }
+    }
+    
+    stages_initialized = true;
+}
+
+// Phase 3: Helper to get this sys's stage index
+int Workload::get_my_stage() const {
+    auto it = sys_to_stage.find(sys->id);
+    return (it != sys_to_stage.end()) ? it->second : 0;
+}
+
+// Phase 3: Try to start reconfiguration for a stage (barrier logic)
+// Returns true if reconfig was started (or already in progress), false if still waiting for barrier
+bool Workload::try_start_stage_reconfig(int stage_idx, int transition, bool is_8b, uint64_t trigger_node_id) {
+    std::lock_guard<std::mutex> lock(stage_mutex);
+    
+    int from_dim = transition / 10;
+    int to_dim = transition % 10;
+    
+    // If stage is already reconfiguring to the right dimension, we're good
+    if (stage_is_reconfiguring[stage_idx]) {
+        std::cout << "[BARRIER] sys[" << sys->id << "] stage " << stage_idx
+                  << " already reconfiguring " << from_dim << "->" << to_dim
+                  << " (8" << (is_8b ? "b" : "a") << ")" << std::endl;
+        return true;  // Reconfig already in progress
+    }
+    
+    auto& ready_set = is_8b ? stage_reconfig_ready_8b[stage_idx] : stage_reconfig_ready_8a[stage_idx];
+    const auto& stage_ranks = pipeline_stages[stage_idx];
+    
+    // Mark this sys as ready
+    ready_set.insert(sys->id);
+    
+    std::cout << "[BARRIER] sys[" << sys->id << "] joined stage " << stage_idx
+              << " barrier for " << from_dim << "->" << to_dim
+              << " (" << ready_set.size() << "/" << stage_ranks.size() << " ready)"
+              << " (8" << (is_8b ? "b" : "a") << ") node #" << trigger_node_id << std::endl;
+    
+    // Check if all ranks in this stage are ready
+    if (ready_set.size() < stage_ranks.size()) {
+        // Not all ready yet - keep waiting
+        return false;
+    }
+    
+    // All ready! Start reconfiguration for the entire stage
+    std::cout << "[BARRIER_COMPLETE] stage " << stage_idx << " all " << stage_ranks.size() 
+              << " ranks ready, starting reconfig " << from_dim << "->" << to_dim << std::endl;
+    
+    // Set per-stage reconfiguration state
+    stage_current_dimension[stage_idx] = from_dim;
+    stage_is_reconfiguring[stage_idx] = true;
+    stage_target_dimension[stage_idx] = to_dim;
+    
+    // Log once (from lowest rank in stage)
+    int lowest_rank = *stage_ranks.begin();
+    if (sys->id == lowest_rank) {
+        auto logger = LoggerFactory::get_logger("workload");
+        logger->info("RECONFIG_START,stage[{}],{},{},{},{} [{}node {}, all {} ranks ready]",
+                     stage_idx, Sys::boostedTick(), from_dim, to_dim, RECONFIG_DELAY_NS,
+                     is_8b ? "BEFORE " : "AFTER ", trigger_node_id, stage_ranks.size());
+    }
+    
+    // Register completion event for ALL sys in this stage
+    for (int rank_id : stage_ranks) {
+        if (workload_instances.count(rank_id)) {
+            workload_instances[rank_id]->sys->register_event(
+                workload_instances[rank_id], EventType::ReconfigurationComplete, nullptr, RECONFIG_DELAY_NS);
+            
+            // Reset reconfig_after counts for ALL sys in the stage (not just the triggering one)
+            // This fixes the bug where only the last sys to join the barrier would reset its count
+            if (!is_8b) {  // Only for 8a (reconfig_after)
+                workload_instances[rank_id]->reconfig_after_completed_counts[transition] = 0;
+            }
+        }
+    }
+    
+    std::cout << "[BARRIER_RESET] stage " << stage_idx << " reset reconfig_after counts for transition "
+              << from_dim << "->" << to_dim << " for all " << stage_ranks.size() << " ranks" << std::endl;
+    
+    // Clear ready set for next reconfiguration
+    ready_set.clear();
+    
+    return true;
+}
+
 Workload::Workload(Sys* sys, string et_filename, string comm_group_filename) {
     string workload_filename = et_filename + "." + to_string(sys->id) + ".et";
     // Check if workload filename exists
@@ -89,6 +282,20 @@ Workload::Workload(Sys* sys, string et_filename, string comm_group_filename) {
     initialize_comm_groups(comm_group_filename);
     this->stats = new Statistics(this);
     this->is_finished = false;
+    
+    // Phase 3: Initialize pipeline stages (only once, by first Workload instance)
+    // We need total_ranks - get it from sys->total_nodes or use comm_groups size
+    int total_ranks = sys->total_nodes;  // This should be set by the system
+    if (total_ranks <= 0) {
+        throw std::runtime_error("Total ranks not set");
+    }
+    initialize_pipeline_stages(comm_group_filename, total_ranks);
+    
+    // Phase 3: Register this Workload instance for cross-sys wake-up
+    {
+        std::lock_guard<std::mutex> lock(stage_mutex);
+        workload_instances[sys->id] = this;
+    }
 }
 
 Workload::~Workload() {
@@ -188,9 +395,12 @@ void Workload::issue_dep_free_nodes() {
     for (const auto node_id : dependancy_free_nodes_set) {
         std::shared_ptr<ETFeederNode> node = et_feeder->lookupNode(node_id);
         
-        // Phase 2: Check for reconfig_before attribute (stage8b traces)
+        // Phase 3: Get this sys's stage for per-stage state lookups
+        int my_stage = get_my_stage();
+        
+        // Phase 2/3: Check for reconfig_before attribute (stage8b traces)
         // ALL nodes of a new dimension are marked with reconfig_before.
-        // Handle: 1) already correct dimension, 2) reconfig ongoing, 3) start reconfig, 4) wait
+        // Phase 3 adds global sync: wait for all ranks in pipeline stage to be ready
         if (node->has_attr("reconfig_before")) {
             const auto& attr = node->get_attr_msg("reconfig_before");
             if (attr.has_int64_val()) {
@@ -199,25 +409,24 @@ void Workload::issue_dep_free_nodes() {
                 int to_dim = encoded % 10;
                 
                 // 1. Already in target dimension - proceed with node
-                if (current_dimension == to_dim) {
+                if (stage_current_dimension[my_stage] == to_dim) {
                     // Good to go - fall through to issue the node
                 }
                 // 2. Reconfiguration already in progress - wait for it
-                else if (is_reconfiguring) {
-                    continue;  // Block until reconfig completes
+                else if (stage_is_reconfiguring[my_stage]) {
+                    continue;  // Block until reconfig completes (event already registered)
                 }
-                // 3. No comms in flight - safe to start reconfiguration now
+                // 3. No comms in flight - try to start stage-wide reconfiguration
                 else if (num_using_dimension == 0) {
-                    auto logger = LoggerFactory::get_logger("workload");
-                    current_dimension = from_dim;
-                    is_reconfiguring = true;
-                    target_dimension = to_dim;
+                    // Phase 3: Use barrier - wait for all ranks in stage to be ready
+                    bool started = try_start_stage_reconfig(my_stage, encoded, true, node_id);
                     
-                    logger->info("RECONFIG_START,sys[{}],{},{},{},{} [BEFORE node {}]", 
-                                 sys->id, Sys::boostedTick(), from_dim, to_dim, RECONFIG_DELAY_NS, node_id);
-                    
-                    sys->register_event(this, EventType::ReconfigurationComplete, nullptr, RECONFIG_DELAY_NS);
-                    continue;  // Block node until reconfig completes
+                    if (!started) {
+                        // Not all ranks ready yet - keep waiting
+                        continue;
+                    }
+                    // Reconfig started - block this node until it completes
+                    continue;
                 }
                 // 4. Comms still in flight - wait for them to finish
                 else {
@@ -226,9 +435,9 @@ void Workload::issue_dep_free_nodes() {
             }
         }
         
-        // Two-level blocking for Phase 2 reconfiguration:
+        // Two-level blocking for Phase 3 reconfiguration (per-stage):
         // 1. During reconfiguration: block ALL comm nodes
-        // 2. After reconfiguration: only allow comm nodes matching current_dimension
+        // 2. After reconfiguration: only allow comm nodes matching stage_current_dimension
         if (node->type() == ChakraNodeType::COMM_SEND_NODE || 
             node->type() == ChakraNodeType::COMM_COLL_NODE ||
             node->type() == ChakraNodeType::COMM_RECV_NODE) {
@@ -236,17 +445,21 @@ void Workload::issue_dep_free_nodes() {
             int node_dim = node_dimension(node);
             
             // Block 1: During reconfiguration, block ALL comm nodes
-            if (is_reconfiguring) {
+            if (stage_is_reconfiguring[my_stage]) {
                 continue;  // Will be issued after reconfig completes
             }
             
-            // Initialize current_dimension on first comm if not set
-            if (current_dimension == 0 && node_dim != 0) {
-                current_dimension = node_dim;  // First comm sets the config
+            // Initialize stage_current_dimension on first comm if not set
+            if (stage_current_dimension[my_stage] == 0 && node_dim != 0) {
+                std::lock_guard<std::mutex> lock(stage_mutex);
+                if (stage_current_dimension[my_stage] == 0) {
+                    stage_current_dimension[my_stage] = node_dim;  // First comm sets the config
+                }
             }
             
-            // Block 2: Only allow comm nodes matching current_dimension
-            if (node_dim != 0 && current_dimension != 0 && node_dim != current_dimension) {
+            // Block 2: Only allow comm nodes matching stage_current_dimension
+            if (node_dim != 0 && stage_current_dimension[my_stage] != 0 && 
+                node_dim != stage_current_dimension[my_stage]) {
                 // Block this node - a reconfig will happen:
                 // - Stage 8a: reconfig_after on a completed node will trigger soon
                 // - Stage 8b: reconfig_before on a sibling dep-free node will trigger soon
@@ -265,13 +478,12 @@ void Workload::issue_dep_free_nodes() {
 
 void Workload::issue(shared_ptr<Chakra::FeederV3::ETFeederNode> node) {
     auto logger = LoggerFactory::get_logger("workload");
-    // Always log node processing for debugging
-    if (sys->id == 0) {  // Only log from rank 0
-        std::cout << "[NODE] Issue node #" << node->id() 
-                  << " '" << node->name() << "'"
-                  << " type=" << static_cast<uint64_t>(node->type())
-                  << " at tick " << Sys::boostedTick() << std::endl;
-    }
+    // Always log node processing for debugging (all systems)
+    std::cout << "[NODE] sys[" << sys->id << "] Issue node #" << node->id() 
+              << " '" << node->name() << "'"
+              << " type=" << static_cast<uint64_t>(node->type())
+              << " dim=" << node_dimension(node)
+              << " at tick " << Sys::boostedTick() << std::endl;
     if (sys->trace_enabled) {
         logger->debug("issue,sys->id={}, tick={}, node->id={}, "
                       "node->name={}, node->type={}",
@@ -528,6 +740,11 @@ void Workload::issue_send_comm(
 
     // Track dimension usage
     num_using_dimension++;
+    
+    std::cout << "[PP_SEND] sys[" << sys->id << "] node #" << node->id()
+              << " src=" << src << " dst=" << dst << " tag=" << tag
+              << " size=" << size << " num_using_dim=" << num_using_dimension
+              << " at tick " << Sys::boostedTick() << std::endl;
 
     sim_request snd_req;
     snd_req.srcRank = src;
@@ -557,6 +774,11 @@ void Workload::issue_recv_comm(
 
     // Track dimension usage
     num_using_dimension++;
+    
+    std::cout << "[PP_RECV] sys[" << sys->id << "] node #" << node->id()
+              << " src=" << src << " dst=" << dst << " tag=" << tag
+              << " size=" << size << " num_using_dim=" << num_using_dimension
+              << " at tick " << Sys::boostedTick() << std::endl;
 
     sim_request rcv_req;
     RecvPacketEventHandlerData* rcehd = new RecvPacketEventHandlerData;
@@ -635,10 +857,11 @@ void Workload::call(EventType event, CallData* data) {
 
         this->et_feeder->getDependancyResolver().finish_node(node_id);
 
-        // Phase 2: Check for reconfig_after attribute (stage8a traces)
+        // Phase 2/3: Check for reconfig_after attribute (stage8a traces)
         // All nodes in a dimension sequence are marked with reconfig_after + count.
-        // Only trigger reconfiguration when ALL nodes of the sequence have completed.
-        if (!is_reconfiguring && node->has_attr("reconfig_after")) {
+        // Phase 3 adds global sync: wait for all ranks in pipeline stage to be ready
+        int my_stage = get_my_stage();
+        if (!stage_is_reconfiguring[my_stage] && node->has_attr("reconfig_after")) {
             const auto& attr = node->get_attr_msg("reconfig_after");
             if (attr.has_int64_val()) {
                 int encoded = attr.int64_val();
@@ -658,21 +881,23 @@ void Workload::call(EventType event, CallData* data) {
                 reconfig_after_completed_counts[encoded]++;
                 int completed = reconfig_after_completed_counts[encoded];
                 
+                std::cout << "[RECONFIG_AFTER_CHECK] sys[" << sys->id << "] node #" << node_id
+                          << " COLL " << from_dim << "->" << to_dim
+                          << " count=" << completed << "/" << expected_count
+                          << " num_using_dim=" << num_using_dimension
+                          << " stage_is_reconfig=" << stage_is_reconfiguring[my_stage]
+                          << std::endl;
+                
                 // Only trigger reconfig when all nodes of the sequence have completed
                 if (completed >= expected_count && num_using_dimension == 0) {
-                    auto logger = LoggerFactory::get_logger("workload");
-                    current_dimension = from_dim;
-                    is_reconfiguring = true;
-                    target_dimension = to_dim;
+                    // Phase 3: Use barrier - wait for all ranks in stage to be ready
+                    bool started = try_start_stage_reconfig(my_stage, encoded, false, node_id);
                     
-                    logger->info("RECONFIG_START,sys[{}],{},{},{},{} [AFTER node {}, {}/{}]", 
-                                 sys->id, Sys::boostedTick(), from_dim, to_dim, RECONFIG_DELAY_NS, 
-                                 node_id, completed, expected_count);
-                    
-                    // Reset count for next occurrence of this transition
-                    reconfig_after_completed_counts[encoded] = 0;
-                    
-                    sys->register_event(this, EventType::ReconfigurationComplete, nullptr, RECONFIG_DELAY_NS);
+                    if (started) {
+                        // Reset count for next occurrence of this transition
+                        reconfig_after_completed_counts[encoded] = 0;
+                    }
+                    // If not started, we're waiting for other ranks - count stays for retry
                 }
             }
         }
@@ -699,6 +924,11 @@ void Workload::call(EventType event, CallData* data) {
                             sys->id, Sys::boostedTick(), node->id(),
                             node->name(), static_cast<uint64_t>(node->type()));
             }
+            
+            std::cout << "[PP_COMPLETE] sys[" << sys->id << "] node #" << node->id()
+                      << " event=" << (event == EventType::PacketSent ? "SENT" : "RECV")
+                      << " num_using_dim=" << num_using_dimension
+                      << " at tick " << Sys::boostedTick() << std::endl;
 
             hw_resource->release(node);
             stats->record_end(node, Sys::boostedTick());
@@ -731,10 +961,11 @@ void Workload::call(EventType event, CallData* data) {
 
             this->et_feeder->getDependancyResolver().finish_node(wlhd->node_id);
 
-            // Phase 2: Check for reconfig_after attribute (stage8a traces) for point-to-point
+            // Phase 2/3: Check for reconfig_after attribute (stage8a traces) for point-to-point
             // All nodes in a dimension sequence are marked with reconfig_after + count.
-            // Only trigger reconfiguration when ALL nodes of the sequence have completed.
-            if (!is_reconfiguring && node->has_attr("reconfig_after")) {
+            // Phase 3 adds global sync: wait for all ranks in pipeline stage to be ready
+            int my_stage_pp = get_my_stage();
+            if (!stage_is_reconfiguring[my_stage_pp] && node->has_attr("reconfig_after")) {
                 const auto& attr = node->get_attr_msg("reconfig_after");
                 if (attr.has_int64_val()) {
                     int encoded = attr.int64_val();
@@ -754,21 +985,23 @@ void Workload::call(EventType event, CallData* data) {
                     reconfig_after_completed_counts[encoded]++;
                     int completed = reconfig_after_completed_counts[encoded];
                     
+                    std::cout << "[RECONFIG_AFTER_CHECK] sys[" << sys->id << "] node #" << wlhd->node_id
+                              << " PP " << from_dim << "->" << to_dim
+                              << " count=" << completed << "/" << expected_count
+                              << " num_using_dim=" << num_using_dimension
+                              << " stage_is_reconfig=" << stage_is_reconfiguring[my_stage_pp]
+                              << std::endl;
+                    
                     // Only trigger reconfig when all nodes of the sequence have completed
                     if (completed >= expected_count && num_using_dimension == 0) {
-                        auto logger = LoggerFactory::get_logger("workload");
-                        current_dimension = from_dim;
-                        is_reconfiguring = true;
-                        target_dimension = to_dim;
+                        // Phase 3: Use barrier - wait for all ranks in stage to be ready
+                        bool started = try_start_stage_reconfig(my_stage_pp, encoded, false, wlhd->node_id);
                         
-                        logger->info("RECONFIG_START,sys[{}],{},{},{},{} [AFTER node {}, {}/{}]", 
-                                     sys->id, Sys::boostedTick(), from_dim, to_dim, RECONFIG_DELAY_NS, 
-                                     wlhd->node_id, completed, expected_count);
-                        
-                        // Reset count for next occurrence of this transition
-                        reconfig_after_completed_counts[encoded] = 0;
-                        
-                        sys->register_event(this, EventType::ReconfigurationComplete, nullptr, RECONFIG_DELAY_NS);
+                        if (started) {
+                            // Reset count for next occurrence of this transition
+                            reconfig_after_completed_counts[encoded] = 0;
+                        }
+                        // If not started, we're waiting for other ranks - count stays for retry
                     }
                 }
             }
@@ -792,15 +1025,24 @@ void Workload::call(EventType event, CallData* data) {
 }
 
 void Workload::reconfiguration_complete_callback(EventType event, CallData* data) {
+    int my_stage = get_my_stage();
     auto logger = LoggerFactory::get_logger("workload");
-    logger->info("RECONFIG_COMPLETE,sys[{}],{},{},{}", 
-                 sys->id, Sys::boostedTick(), current_dimension, target_dimension);
     
-    // Update current dimension
-    current_dimension = target_dimension;
-    is_reconfiguring = false;
+    {
+        std::lock_guard<std::mutex> lock(stage_mutex);
+        
+        // Log completion for this sys
+        logger->info("RECONFIG_COMPLETE,sys[{}],{},{},{}", 
+                     sys->id, Sys::boostedTick(), 
+                     stage_current_dimension[my_stage], 
+                     stage_target_dimension[my_stage]);
+        
+        // Update per-stage dimension state (idempotent - all sys will set the same values)
+        stage_current_dimension[my_stage] = stage_target_dimension[my_stage];
+        stage_is_reconfiguring[my_stage] = false;
+    }
     
-    // Resume issuing nodes (including the ones that were blocked)
+    // Resume issuing nodes for this sys
     issue_dep_free_nodes();
 }
 

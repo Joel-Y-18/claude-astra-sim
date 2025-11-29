@@ -136,11 +136,16 @@ def parse_reconfig_events(log_path: str, target_sys_id: int = 0):
     """
     Parse reconfiguration events from log.
     
-    Supports two formats:
+    Supports three formats:
     1. Old format (single event): RECONFIG_EVENT,sys[X],timestamp,from_dim,to_dim,delay_ticks
-    2. New format (start/complete): 
+    2. Phase 2 format (per-sys start/complete): 
        - RECONFIG_START,sys[X],timestamp,from_dim,to_dim,delay_ns
        - RECONFIG_COMPLETE,sys[X],timestamp,from_dim,to_dim
+    3. Phase 3 format (per-stage start, per-sys complete):
+       - RECONFIG_START,stage[X],timestamp,from_dim,to_dim,delay_ns
+       - RECONFIG_COMPLETE,sys[X],timestamp,from_dim,to_dim
+    
+    For Phase 3, each sys shows the reconfigurations of its stage group.
     
     Args:
         log_path: Path to the log file
@@ -152,15 +157,42 @@ def parse_reconfig_events(log_path: str, target_sys_id: int = 0):
     """
     # Old format: RECONFIG_EVENT,sys[X],timestamp,from_dim,to_dim,delay_ticks
     pat_old = re.compile(r"RECONFIG_EVENT,sys\[(\d+)\],(\d+),(\d+),(\d+),(\d+)")
-    # New format: RECONFIG_START/COMPLETE
-    pat_start = re.compile(r"RECONFIG_START,sys\[(\d+)\],(\d+),(\d+),(\d+),(\d+)")
+    # Phase 2: RECONFIG_START/COMPLETE with sys[X]
+    pat_start_sys = re.compile(r"RECONFIG_START,sys\[(\d+)\],(\d+),(\d+),(\d+),(\d+)")
+    # Phase 3: RECONFIG_START with stage[X]
+    pat_start_stage = re.compile(r"RECONFIG_START,stage\[(\d+)\],(\d+),(\d+),(\d+),(\d+)")
+    # RECONFIG_COMPLETE (same for Phase 2 and 3)
     pat_complete = re.compile(r"RECONFIG_COMPLETE,sys\[(\d+)\],(\d+),(\d+),(\d+)")
+    # Parse pipeline stage info: Stage X: {sys_ids} (with or without [PHASE3] prefix)
+    pat_stage_info = re.compile(r"Stage (\d+): \{([^}]+)\}")
     
     all_reconfigs = []
     sys_reconfigs = []
     
-    # For new format: track pending reconfigurations (sys_id -> (start_time, from_dim, to_dim))
-    pending_reconfigs = {}
+    # For Phase 2: track pending reconfigurations per sys
+    pending_reconfigs_sys = {}
+    
+    # For Phase 3: track pending reconfigurations per stage, and sys->stage mapping
+    pending_reconfigs_stage = {}  # stage_id -> (start_time, from_dim, to_dim)
+    sys_to_stage = {}  # sys_id -> stage_id
+    
+    # Default delay for reconfiguration (10ms in ns)
+    RECONFIG_DELAY_NS = 10000000
+    
+    # First pass: parse stage info
+    with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            m = pat_stage_info.search(line)
+            if m:
+                stage_id = int(m.group(1))
+                sys_ids_str = m.group(2)
+                for sys_id_str in sys_ids_str.split(','):
+                    sys_id_str = sys_id_str.strip()
+                    if sys_id_str.isdigit():
+                        sys_to_stage[int(sys_id_str)] = stage_id
+    
+    # Track which stage reconfigs we've seen at which end_time to avoid duplicates
+    seen_stage_reconfigs = {}  # (stage_id, end_time) -> True
     
     with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
         for line in f:
@@ -176,29 +208,62 @@ def parse_reconfig_events(log_path: str, target_sys_id: int = 0):
                     sys_reconfigs.append(reconfig)
                 continue
             
-            # Try RECONFIG_START
-            m = pat_start.search(line)
+            # Try Phase 3: RECONFIG_START,stage[X]
+            m = pat_start_stage.search(line)
+            if m:
+                stage_id, timestamp, from_dim, to_dim, delay = map(int, m.groups())
+                pending_reconfigs_stage[stage_id] = (timestamp, from_dim, to_dim)
+                continue
+            
+            # Try Phase 2: RECONFIG_START,sys[X]
+            m = pat_start_sys.search(line)
             if m:
                 sys_id, timestamp, from_dim, to_dim, delay = map(int, m.groups())
-                pending_reconfigs[sys_id] = (timestamp, from_dim, to_dim)
+                pending_reconfigs_sys[sys_id] = (timestamp, from_dim, to_dim)
                 continue
             
             # Try RECONFIG_COMPLETE
             m = pat_complete.search(line)
             if m:
                 sys_id, timestamp, from_dim, to_dim = map(int, m.groups())
-                if sys_id in pending_reconfigs:
-                    start_time, start_from_dim, start_to_dim = pending_reconfigs[sys_id]
-                    end_time = timestamp
+                end_time = timestamp
+                
+                # Check Phase 2 pending first
+                if sys_id in pending_reconfigs_sys:
+                    start_time, _, _ = pending_reconfigs_sys[sys_id]
                     reconfig = (start_time, end_time, from_dim, to_dim)
                     all_reconfigs.append(reconfig)
                     if sys_id == target_sys_id:
                         sys_reconfigs.append(reconfig)
-                    del pending_reconfigs[sys_id]
+                    del pending_reconfigs_sys[sys_id]
+                    continue
+                
+                # Check Phase 3: use stage's pending reconfig if available
+                stage_id = sys_to_stage.get(sys_id)
+                if stage_id is not None:
+                    # Check if we have a pending start for this stage
+                    if stage_id in pending_reconfigs_stage:
+                        start_time, _, _ = pending_reconfigs_stage[stage_id]
+                        del pending_reconfigs_stage[stage_id]
+                    else:
+                        # Infer start time from complete time minus delay
+                        start_time = end_time - RECONFIG_DELAY_NS
+                    
+                    # Only add once per (stage, end_time) to avoid duplicates
+                    key = (stage_id, end_time)
+                    if key not in seen_stage_reconfigs:
+                        seen_stage_reconfigs[key] = True
+                        reconfig = (start_time, end_time, from_dim, to_dim)
+                        all_reconfigs.append(reconfig)
+                        
+                        # For target sys, add if it's in this stage
+                        target_stage = sys_to_stage.get(target_sys_id)
+                        if target_stage == stage_id:
+                            sys_reconfigs.append(reconfig)
                 continue
     
     print(f"Found {len(all_reconfigs)} total reconfiguration events")
-    print(f"Found {len(sys_reconfigs)} reconfiguration events for system {target_sys_id}")
+    print(f"Found {len(sys_reconfigs)} reconfiguration events for system {target_sys_id} (stage {sys_to_stage.get(target_sys_id, 'unknown')})")
     
     return all_reconfigs, sys_reconfigs
 

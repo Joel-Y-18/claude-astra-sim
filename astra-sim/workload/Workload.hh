@@ -9,8 +9,11 @@ LICENSE file in the root directory of this source tree.
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <map>
 #include <set>
 #include <queue>
+#include <vector>
+#include <mutex>
 
 #include "astra-sim/system/Callable.hh"
 #include "astra-sim/system/CommunicatorGroup.hh"
@@ -68,20 +71,40 @@ class Workload : public Callable {
     std::unordered_map<int, DataSet*> collective_comm_wrapper_map;
     bool is_finished;
 
-    // reconfiguration state tracking (logging only, no blocking)
-    int current_dimension = 0;
-    int num_using_dimension = 0;
+    // Per-sys state tracking
+    int num_using_dimension = 0;            // Number of in-flight comms for this sys
     Tick dimension_last_used_time = 0;
-
-    // Phase 1: Per-rank blocking state
-    bool is_reconfiguring = false;          // Currently in reconfiguration delay
-    int target_dimension = 0;                // Dimension we're reconfiguring to
-    Tick reconfig_complete_time = 0;        // When reconfiguration will complete
     static constexpr Tick RECONFIG_DELAY_NS = 10000000;  // 10ms = 10,000,000ns
 
-    // Phase 2 Stage 8a: Track reconfig_after completed counts per transition
+    // Phase 2 Stage 8a: Track reconfig_after completed counts per transition (per-sys)
     // Key: transition ID (from_dim * 10 + to_dim), Value: completed count
     std::unordered_map<int, int> reconfig_after_completed_counts;
+
+    // Phase 3: Global synchronization across pipeline stages
+    // Static variables shared across all Workload instances
+    static std::vector<std::set<int>> pipeline_stages;      // [stage_idx] = {sys_ids}
+    static std::unordered_map<int, int> sys_to_stage;       // sys_id -> stage_idx
+    static std::unordered_map<int, Workload*> workload_instances;  // sys_id -> Workload*
+    static bool stages_initialized;
+    static std::mutex stage_mutex;                          // Protect static state
+    
+    // Per-stage dimension tracking (replaces per-sys current_dimension, is_reconfiguring, target_dimension)
+    static std::map<int, int> stage_current_dimension;      // stage -> current dimension
+    static std::map<int, bool> stage_is_reconfiguring;      // stage -> is reconfig in progress
+    static std::map<int, int> stage_target_dimension;       // stage -> target dimension
+    
+    // Barrier state for stage-wide synchronization
+    static std::map<int, std::set<int>> stage_reconfig_ready_8b;  // stage -> sys ready (reconfig_before)
+    static std::map<int, std::set<int>> stage_reconfig_ready_8a;  // stage -> sys ready (reconfig_after)
+    
+    // Initialize pipeline stages from comm_groups topology
+    static void initialize_pipeline_stages(const std::string& comm_group_filename, int total_ranks);
+    
+    // Check if all sys in stage are ready for reconfig, and if so, start it
+    bool try_start_stage_reconfig(int stage_idx, int transition, bool is_8b, uint64_t trigger_node_id);
+    
+    // Helper to get this sys's stage index
+    int get_my_stage() const;
 
     // Reconfiguration callback
     void reconfiguration_complete_callback(EventType event, CallData* data);
