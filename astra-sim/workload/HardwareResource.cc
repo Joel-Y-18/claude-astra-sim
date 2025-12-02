@@ -103,6 +103,7 @@ void HardwareResource::release(
             if (node->type() == ChakraNodeType::COMM_SEND_NODE) {
                 --num_in_flight_gpu_send_ops;
                 --num_in_flight_gpu_comm_ops;
+                this->gpu_comms_node.erase(node->id());
                 return;
             }
             if (node->type() == ChakraNodeType::COMM_COLL_NODE) {

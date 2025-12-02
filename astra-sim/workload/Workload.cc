@@ -377,10 +377,6 @@ void Workload::issue_pytorch_pg_metadata(
 }
 
 void Workload::issue_dep_free_nodes() {
-    static int call_count = 0;
-    if (sys->id == 0 && call_count++ < 10) {
-        std::cout << "[DEBUG] issue_dep_free_nodes called, count=" << call_count << std::endl;
-    }
     auto& dependancy_resolver = this->et_feeder->getDependancyResolver();
     auto dependancy_free_nodes =
         dependancy_resolver.get_dependancy_free_nodes();
@@ -388,9 +384,13 @@ void Workload::issue_dep_free_nodes() {
     for (const auto node_id : dependancy_free_nodes) {
         dependancy_free_nodes_set.insert(node_id);
     }
-    if (sys->id == 0 && !dependancy_free_nodes_set.empty()) {
-        std::cout << "[DEBUG] Found " << dependancy_free_nodes_set.size() 
-                  << " dependency-free nodes" << std::endl;
+    
+    // Log for ALL sys (no static counter - was causing issues)
+    if (!dependancy_free_nodes_set.empty()) {
+        std::cout << "[ISSUE_NODES] sys[" << sys->id << "] "
+                  << "dep_free=" << dependancy_free_nodes_set.size()
+                  << " ongoing=" << dependancy_resolver.get_ongoing_nodes().size()
+                  << " at tick " << Sys::boostedTick() << std::endl;
     }
     for (const auto node_id : dependancy_free_nodes_set) {
         std::shared_ptr<ETFeederNode> node = et_feeder->lookupNode(node_id);
@@ -410,26 +410,39 @@ void Workload::issue_dep_free_nodes() {
                 
                 // 1. Already in target dimension - proceed with node
                 if (stage_current_dimension[my_stage] == to_dim) {
+                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                              << " already in target dim=" << to_dim << ", issuing" << std::endl;
                     // Good to go - fall through to issue the node
                 }
                 // 2. Reconfiguration already in progress - wait for it
                 else if (stage_is_reconfiguring[my_stage]) {
+                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                              << " BLOCKED: reconfig in progress for stage " << my_stage << std::endl;
                     continue;  // Block until reconfig completes (event already registered)
                 }
                 // 3. No comms in flight - try to start stage-wide reconfiguration
                 else if (num_using_dimension == 0) {
+                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                              << " trying barrier " << from_dim << "->" << to_dim
+                              << " stage=" << my_stage << std::endl;
                     // Phase 3: Use barrier - wait for all ranks in stage to be ready
                     bool started = try_start_stage_reconfig(my_stage, encoded, true, node_id);
                     
                     if (!started) {
+                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                                  << " BLOCKED: waiting for other ranks in barrier" << std::endl;
                         // Not all ranks ready yet - keep waiting
                         continue;
                     }
+                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                              << " BLOCKED: reconfig started, waiting for completion" << std::endl;
                     // Reconfig started - block this node until it completes
                     continue;
                 }
                 // 4. Comms still in flight - wait for them to finish
                 else {
+                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                              << " BLOCKED: num_using_dim=" << num_using_dimension << std::endl;
                     continue;  // Block until we can reconfigure
                 }
             }
@@ -446,6 +459,8 @@ void Workload::issue_dep_free_nodes() {
             
             // Block 1: During reconfiguration, block ALL comm nodes
             if (stage_is_reconfiguring[my_stage]) {
+                std::cout << "[COMM_BLOCK] sys[" << sys->id << "] node #" << node_id
+                          << " dim=" << node_dim << " BLOCKED: stage " << my_stage << " is reconfiguring" << std::endl;
                 continue;  // Will be issued after reconfig completes
             }
             
@@ -454,12 +469,16 @@ void Workload::issue_dep_free_nodes() {
                 std::lock_guard<std::mutex> lock(stage_mutex);
                 if (stage_current_dimension[my_stage] == 0) {
                     stage_current_dimension[my_stage] = node_dim;  // First comm sets the config
+                    std::cout << "[DIM_INIT] sys[" << sys->id << "] stage " << my_stage
+                              << " initialized to dim=" << node_dim << std::endl;
                 }
             }
             
             // Block 2: Only allow comm nodes matching stage_current_dimension
             if (node_dim != 0 && stage_current_dimension[my_stage] != 0 && 
                 node_dim != stage_current_dimension[my_stage]) {
+                std::cout << "[COMM_BLOCK] sys[" << sys->id << "] node #" << node_id
+                          << " dim=" << node_dim << " BLOCKED: stage_dim=" << stage_current_dimension[my_stage] << std::endl;
                 // Block this node - a reconfig will happen:
                 // - Stage 8a: reconfig_after on a completed node will trigger soon
                 // - Stage 8b: reconfig_before on a sibling dep-free node will trigger soon
@@ -470,8 +489,9 @@ void Workload::issue_dep_free_nodes() {
         
         if (hw_resource->is_available(node)) {
             issue(node);
-        } else if (sys->id == 0 && call_count < 10) {
-            std::cout << "[DEBUG] Node #" << node_id << " not available in HW" << std::endl;
+        } else {
+            std::cout << "[HW_BLOCK] sys[" << sys->id << "] node #" << node_id
+                      << " not available in HW" << std::endl;
         }
     }
 }
@@ -841,6 +861,12 @@ void Workload::call(EventType event, CallData* data) {
         // Track dimension usage end for collective communications
         num_using_dimension--;
         dimension_last_used_time = sys->boostedTick();
+        
+        // Log collective completion for ALL sys
+        std::cout << "[COLL_DONE] sys[" << sys->id << "] node #" << node_id
+                  << " dim=" << node_dimension(node)
+                  << " num_using_dim=" << num_using_dimension
+                  << " at tick " << Sys::boostedTick() << std::endl;
 
         // Calculate network bandwidth
         auto& op_stat = stats->get_operator_statistics(node_id);
