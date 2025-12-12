@@ -88,6 +88,9 @@ class Workload : public Callable {
     static bool stages_initialized;
     static std::mutex stage_mutex;                          // Protect static state
     
+    // Flag to enable/disable reconfiguration (set to false to skip all reconfig blocking)
+    static bool reconfiguration_enabled;
+    
     // Per-stage dimension tracking (replaces per-sys current_dimension, is_reconfiguring, target_dimension)
     static std::map<int, int> stage_current_dimension;      // stage -> current dimension
     static std::map<int, bool> stage_is_reconfiguring;      // stage -> is reconfig in progress

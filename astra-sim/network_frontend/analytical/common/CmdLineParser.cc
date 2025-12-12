@@ -40,7 +40,9 @@ void CmdLineParser::define_options() noexcept {
         "injection-scale", "Injection scale",
         cxxopts::value<double>()->default_value("1"))(
         "rendezvous-protocol", "Whether to enable rendezvous protocol",
-        cxxopts::value<bool>()->default_value("false"));
+        cxxopts::value<bool>()->default_value("false"))(
+        "enable-reconfiguration", "Whether to enable dimension reconfiguration (default: true)",
+        cxxopts::value<bool>()->default_value("true"));
 }
 
 void CmdLineParser::parse(int argc, char* argv[]) noexcept {

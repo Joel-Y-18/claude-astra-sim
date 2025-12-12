@@ -4,6 +4,7 @@ LICENSE file in the root directory of this source tree.
 *******************************************************************************/
 
 #include "astra-sim/common/Logging.hh"
+#include "astra-sim/workload/Workload.hh"
 #include "common/CmdLineParser.hh"
 #include "congestion_unaware/CongestionUnawareNetworkApi.hh"
 #include <astra-network-analytical/common/EventQueue.h>
@@ -44,6 +45,14 @@ int main(int argc, char* argv[]) {
     const auto injection_scale = cmd_line_parser.get<double>("injection-scale");
     const auto rendezvous_protocol =
         cmd_line_parser.get<bool>("rendezvous-protocol");
+    const auto enable_reconfiguration =
+        cmd_line_parser.get<bool>("enable-reconfiguration");
+
+    // Set reconfiguration flag before creating workloads
+    AstraSim::Workload::reconfiguration_enabled = enable_reconfiguration;
+    if (!enable_reconfiguration) {
+        std::cout << "[CONFIG] Reconfiguration DISABLED - no dimension blocking will occur" << std::endl;
+    }
 
     AstraSim::LoggerFactory::init(logging_configuration, logging_folder);
 

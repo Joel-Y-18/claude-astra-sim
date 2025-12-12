@@ -38,6 +38,9 @@ std::map<int, int> Workload::stage_current_dimension;
 std::map<int, bool> Workload::stage_is_reconfiguring;
 std::map<int, int> Workload::stage_target_dimension;
 
+// Reconfiguration enable flag (default: true)
+bool Workload::reconfiguration_enabled = true;
+
 // Barrier state
 std::map<int, std::set<int>> Workload::stage_reconfig_ready_8b;
 std::map<int, std::set<int>> Workload::stage_reconfig_ready_8a;
@@ -401,7 +404,8 @@ void Workload::issue_dep_free_nodes() {
         // Phase 2/3: Check for reconfig_before attribute (stage8b traces)
         // ALL nodes of a new dimension are marked with reconfig_before.
         // Phase 3 adds global sync: wait for all ranks in pipeline stage to be ready
-        if (node->has_attr("reconfig_before")) {
+        // Skip if reconfiguration is disabled
+        if (reconfiguration_enabled && node->has_attr("reconfig_before")) {
             const auto& attr = node->get_attr_msg("reconfig_before");
             if (attr.has_int64_val()) {
                 int encoded = attr.int64_val();
@@ -451,9 +455,11 @@ void Workload::issue_dep_free_nodes() {
         // Two-level blocking for Phase 3 reconfiguration (per-stage):
         // 1. During reconfiguration: block ALL comm nodes
         // 2. After reconfiguration: only allow comm nodes matching stage_current_dimension
-        if (node->type() == ChakraNodeType::COMM_SEND_NODE || 
-            node->type() == ChakraNodeType::COMM_COLL_NODE ||
-            node->type() == ChakraNodeType::COMM_RECV_NODE) {
+        // Skip blocking if reconfiguration is disabled
+        if (reconfiguration_enabled && 
+            (node->type() == ChakraNodeType::COMM_SEND_NODE || 
+             node->type() == ChakraNodeType::COMM_COLL_NODE ||
+             node->type() == ChakraNodeType::COMM_RECV_NODE)) {
             
             int node_dim = node_dimension(node);
             
@@ -886,8 +892,9 @@ void Workload::call(EventType event, CallData* data) {
         // Phase 2/3: Check for reconfig_after attribute (stage8a traces)
         // All nodes in a dimension sequence are marked with reconfig_after + count.
         // Phase 3 adds global sync: wait for all ranks in pipeline stage to be ready
+        // Skip if reconfiguration is disabled
         int my_stage = get_my_stage();
-        if (!stage_is_reconfiguring[my_stage] && node->has_attr("reconfig_after")) {
+        if (reconfiguration_enabled && !stage_is_reconfiguring[my_stage] && node->has_attr("reconfig_after")) {
             const auto& attr = node->get_attr_msg("reconfig_after");
             if (attr.has_int64_val()) {
                 int encoded = attr.int64_val();
@@ -990,8 +997,9 @@ void Workload::call(EventType event, CallData* data) {
             // Phase 2/3: Check for reconfig_after attribute (stage8a traces) for point-to-point
             // All nodes in a dimension sequence are marked with reconfig_after + count.
             // Phase 3 adds global sync: wait for all ranks in pipeline stage to be ready
+            // Skip if reconfiguration is disabled
             int my_stage_pp = get_my_stage();
-            if (!stage_is_reconfiguring[my_stage_pp] && node->has_attr("reconfig_after")) {
+            if (reconfiguration_enabled && !stage_is_reconfiguring[my_stage_pp] && node->has_attr("reconfig_after")) {
                 const auto& attr = node->get_attr_msg("reconfig_after");
                 if (attr.has_int64_val()) {
                     int encoded = attr.int64_val();
