@@ -31,10 +31,6 @@ HardwareResource::HardwareResource(uint32_t num_npus, int sys_id)
     tics_cpu_ops = 0;
     tics_gpu_ops = 0;
     tics_gpu_comms = 0;
-
-    // cpu_ops_node = NULL;
-    // gpu_ops_node = NULL;
-    // gpu_comms_node = NULL;
 }
 
 void HardwareResource::occupy(
@@ -49,32 +45,13 @@ void HardwareResource::occupy(
             assert(num_in_flight_gpu_comp_ops == 0);
             ++num_in_flight_gpu_comp_ops;
             ++num_gpu_ops;
-            // gpu_ops_node = node;
             gpu_ops_node.emplace(node->id());
         } else if (node->type() == ChakraNodeType::INVALID_NODE) {
             // Skip invalid nodes
             return;
         } else {
-            if (node->type() == ChakraNodeType::COMM_RECV_NODE) {
-                ++num_in_flight_gpu_recv_ops;
-                ++num_in_flight_gpu_comm_ops;
-                return;
-            }
-            if (node->type() == ChakraNodeType::COMM_SEND_NODE) {
-                ++num_in_flight_gpu_send_ops;
-                ++num_in_flight_gpu_comm_ops;
-                ++num_gpu_comms;
-                gpu_comms_node.emplace(node->id());
-                return;
-            }
-            if (node->type() == ChakraNodeType::COMM_COLL_NODE) {
-                num_in_flight_gpu_recv_ops += 2;
-                num_in_flight_gpu_send_ops += 2;
-            }
-            assert(num_in_flight_gpu_comm_ops == 0);
-            ++num_in_flight_gpu_comm_ops;
+            // Comm ops: just track for statistics, no blocking
             ++num_gpu_comms;
-            // gpu_comms_node = node;
             gpu_comms_node.emplace(node->id());
         }
     }
@@ -95,22 +72,7 @@ void HardwareResource::release(
             // Skip invalid nodes
             return;
         } else {
-            if (node->type() == ChakraNodeType::COMM_RECV_NODE) {
-                --num_in_flight_gpu_recv_ops;
-                --num_in_flight_gpu_comm_ops;
-                return;
-            }
-            if (node->type() == ChakraNodeType::COMM_SEND_NODE) {
-                --num_in_flight_gpu_send_ops;
-                --num_in_flight_gpu_comm_ops;
-                this->gpu_comms_node.erase(node->id());
-                return;
-            }
-            if (node->type() == ChakraNodeType::COMM_COLL_NODE) {
-                num_in_flight_gpu_recv_ops -= 2;
-                num_in_flight_gpu_send_ops -= 2;
-            }
-            --num_in_flight_gpu_comm_ops;
+            // Comm ops: just remove from tracking
             this->gpu_comms_node.erase(node->id());
         }
     }
@@ -119,39 +81,13 @@ void HardwareResource::release(
 bool HardwareResource::is_available(
     const shared_ptr<Chakra::FeederV3::ETFeederNode> node) const {
     if (node->is_cpu_op()) {
-        if (num_in_flight_cpu_ops == 0) {
-            return true;
-        } else {
-            return false;
-        }
+        return num_in_flight_cpu_ops == 0;
     } else {
         if (node->type() == ChakraNodeType::COMP_NODE) {
-            if (num_in_flight_gpu_comp_ops == 0) {
-                return true;
-            } else {
-                return false;
-            }
+            return num_in_flight_gpu_comp_ops == 0;
         } else {
-            if (num_in_flight_gpu_comm_ops == 0) {
-                return true;
-            } else {
-                if (node->type() == ChakraNodeType::COMM_RECV_NODE) {
-                    if (num_in_flight_gpu_recv_ops <= 1) {
-                        return true;
-                    }
-                    return false;
-                }
-                if (node->type() == ChakraNodeType::COMM_SEND_NODE) {
-                    if (num_in_flight_gpu_send_ops <= 1) {
-                        return true;
-                    }
-                    return false;
-                }
-                if (num_in_flight_gpu_comm_ops == 0) {
-                    return true;
-                }
-                return false;
-            }
+            // All comm ops (SEND, RECV, COLL) can run concurrently
+            return true;
         }
     }
 }
