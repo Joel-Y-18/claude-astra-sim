@@ -22,3 +22,6 @@
 	url = https://github.com/Broadcom/csg-htsim.git
 [submodule "extern/graph_frontend/chakra/"]
 	branch = oric
+[submodule "extern/MLSynth"]
+	path = extern/MLSynth
+	url = git@gitlab.com:ori9000/mlsynth.git
