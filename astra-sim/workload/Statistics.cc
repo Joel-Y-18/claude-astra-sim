@@ -3,13 +3,72 @@
 #include "astra-sim/workload/Workload.hh"
 #include <algorithm>
 #include <cassert>
+#include <cmath>
+#include <iomanip>
 #include <map>
+#include <set>
 #include <unordered_map>
 #include <vector>
 
 using namespace AstraSim;
 
-Statistics::Statistics(Workload* workload) : workload(workload) {}
+// Static member definitions
+std::string Statistics::bw_output_file;
+std::ofstream Statistics::bw_csv;
+std::mutex Statistics::bw_csv_mutex;
+bool Statistics::bw_csv_initialized = false;
+
+void Statistics::init_bw_csv() {
+    std::lock_guard<std::mutex> lock(bw_csv_mutex);
+    if (bw_csv_initialized) return;
+    if (bw_output_file.empty()) return;
+    
+    bw_csv.open(bw_output_file);
+    if (!bw_csv.is_open()) {
+        std::cerr << "[ERROR] Failed to open bandwidth output file: " << bw_output_file << std::endl;
+        return;
+    }
+    // Compact CSV header - one row per time bin with all 6 BW values
+    // t=time_us, s=sys_id, ds/dr/ps/pr/ts/tr = dp_send/dp_recv/pp_send/pp_recv/tp_send/tp_recv
+    // For RECONFIG rows: t,s,R,event,from_to,delay_us (last 3 cols = 0)
+    bw_csv << "t,s,ds,dr,ps,pr,ts,tr\n";
+    bw_csv_initialized = true;
+    std::cout << "[BW_CSV] Initialized bandwidth output file: " << bw_output_file << std::endl;
+}
+
+void Statistics::write_bw_entry(uint64_t time_ns, int sys_id, 
+                                const char* parallelism, const char* direction,
+                                double bytes_per_ns) {
+    // DEPRECATED: Now using write_aggregated_bw_row instead
+    (void)time_ns; (void)sys_id; (void)parallelism; (void)direction; (void)bytes_per_ns;
+}
+
+void Statistics::write_reconfig_event(uint64_t time_ns, int sys_id,
+                                      const char* event_type,
+                                      int from_dim, int to_dim, uint64_t delay_ns) {
+    std::lock_guard<std::mutex> lock(bw_csv_mutex);
+    if (!bw_csv_initialized || !bw_csv.is_open()) return;
+    // Write RECONFIG as special row: t,s,R,event,from_to,delay_us,0,0
+    // Using "R" marker, remaining cols filled with reconfig data
+    uint64_t time_us = time_ns / 1000;
+    uint64_t delay_us = delay_ns / 1000;
+    char event_char = (event_type[0] == 'S') ? 'S' : 'C';  // S=START, C=COMPLETE
+    bw_csv << time_us << "," << sys_id << ",R," << event_char << ","
+           << from_dim << "_" << to_dim << "," << delay_us << ",0,0\n";
+}
+
+void Statistics::close_bw_csv() {
+    std::lock_guard<std::mutex> lock(bw_csv_mutex);
+    if (bw_csv.is_open()) {
+        bw_csv.close();
+        std::cout << "[BW_CSV] Closed bandwidth output file" << std::endl;
+    }
+}
+
+Statistics::Statistics(Workload* workload) : workload(workload) {
+    // Initialize the CSV file on first Statistics instance
+    init_bw_csv();
+}
 
 Statistics::OperatorStatistics& Statistics::get_operator_statistics(
     NodeId node_id) {
@@ -357,37 +416,91 @@ void Statistics::dump_parallelism_bw_timeseries() const {
         }
     }
 
-    auto dump_map = [&](const char* label, const std::map<Tick,double>& m) {
-        if (m.empty()) return;
-        std::ostringstream oss;
-        oss << label << ",sys[" << workload->sys->id << "] bins(ns->bytes/ns):";
-        for (const auto& [k,v] : m) { oss << " " << k << ":" << v; }
-        logger->info(oss.str());
-    };
-    dump_map("DP_SEND_BW", dp_send_bw);
-    dump_map("DP_RECV_BW", dp_recv_bw);
-    dump_map("PP_SEND_BW", pp_send_bw);
-    dump_map("PP_RECV_BW", pp_recv_bw);
-    dump_map("TP_SEND_BW", tp_send_bw);
-    dump_map("TP_RECV_BW", tp_recv_bw);
+    // Collect all unique time bins for this system
+    int sys_id = workload->sys->id;
+    std::set<Tick> all_bins;
+    for (const auto& [t, _] : dp_send_bw) all_bins.insert(t);
+    for (const auto& [t, _] : dp_recv_bw) all_bins.insert(t);
+    for (const auto& [t, _] : pp_send_bw) all_bins.insert(t);
+    for (const auto& [t, _] : pp_recv_bw) all_bins.insert(t);
+    for (const auto& [t, _] : tp_send_bw) all_bins.insert(t);
+    for (const auto& [t, _] : tp_recv_bw) all_bins.insert(t);
     
-    // Dump RECV bandwidth for peers (where we are the sender)
-    for (const auto& [key, bw_map] : peer_recv_bw) {
-        auto [peer_rank, parallelism] = key;
-        if (bw_map.empty()) continue;
-        
-        const char* prefix = nullptr;
-        switch (parallelism) {
-            case OperatorStatistics::CommParallelism::DP: prefix = "DP_RECV_BW"; break;
-            case OperatorStatistics::CommParallelism::PP: prefix = "PP_RECV_BW"; break;
-            case OperatorStatistics::CommParallelism::TP: prefix = "TP_RECV_BW"; break;
-            default: continue;
+    // Write TRANSITION-BASED rows - only when values change
+    // Format: t,s,ds,dr,ps,pr,ts,tr (time_us, sys_id, 6 bw values with 2 decimal precision)
+    {
+        std::lock_guard<std::mutex> lock(bw_csv_mutex);
+        if (bw_csv_initialized && bw_csv.is_open()) {
+            bw_csv << std::fixed << std::setprecision(2);
+            
+            // Track previous values to detect changes
+            double prev_ds = -1, prev_dr = -1, prev_ps = -1, prev_pr = -1, prev_ts = -1, prev_tr = -1;
+            size_t rows_written = 0;
+            
+            for (Tick t : all_bins) {
+                uint64_t time_us = t / 1000;  // ns -> us
+                double ds = dp_send_bw.count(t) ? dp_send_bw[t] : 0.0;
+                double dr = dp_recv_bw.count(t) ? dp_recv_bw[t] : 0.0;
+                double ps = pp_send_bw.count(t) ? pp_send_bw[t] : 0.0;
+                double pr = pp_recv_bw.count(t) ? pp_recv_bw[t] : 0.0;
+                double ts = tp_send_bw.count(t) ? tp_send_bw[t] : 0.0;
+                double tr = tp_recv_bw.count(t) ? tp_recv_bw[t] : 0.0;
+                
+                // Only write if any value changed (with small epsilon for floating point)
+                const double eps = 0.01;
+                bool changed = (std::abs(ds - prev_ds) > eps || std::abs(dr - prev_dr) > eps ||
+                               std::abs(ps - prev_ps) > eps || std::abs(pr - prev_pr) > eps ||
+                               std::abs(ts - prev_ts) > eps || std::abs(tr - prev_tr) > eps);
+                
+                if (changed) {
+                    bw_csv << time_us << "," << sys_id << ","
+                           << ds << "," << dr << "," << ps << "," << pr << "," << ts << "," << tr << "\n";
+                    prev_ds = ds; prev_dr = dr; prev_ps = ps; prev_pr = pr; prev_ts = ts; prev_tr = tr;
+                    rows_written++;
+                }
+            }
+            logger->info("BW_CSV: sys[{}] wrote {} transition rows (from {} bins)", 
+                        sys_id, rows_written, all_bins.size());
         }
-        
-        std::ostringstream oss;
-        oss << prefix << ",sys[" << peer_rank << "] bins(ns->bytes/ns):";
-        for (const auto& [k,v] : bw_map) { oss << " " << k << ":" << v; }
-        logger->info(oss.str());
+    }
+    
+    // Also write peer RECV bandwidth (where this sys is the sender)
+    // Group by peer, collect their time bins, write aggregated rows
+    std::map<uint32_t, std::set<Tick>> peer_bins;
+    for (const auto& [key, bw_map] : peer_recv_bw) {
+        auto [peer_rank, _] = key;
+        for (const auto& [t, __] : bw_map) {
+            peer_bins[peer_rank].insert(t);
+        }
+    }
+    
+    // Peer RECV bandwidth - also transition-based
+    {
+        std::lock_guard<std::mutex> lock(bw_csv_mutex);
+        if (bw_csv_initialized && bw_csv.is_open()) {
+            for (const auto& [peer_rank, bins] : peer_bins) {
+                double prev_dr = -1, prev_pr = -1, prev_tr = -1;
+                for (Tick t : bins) {
+                    uint64_t time_us = t / 1000;
+                    double dr = peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::DP}].count(t) ?
+                                peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::DP}][t] : 0.0;
+                    double pr = peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::PP}].count(t) ?
+                                peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::PP}][t] : 0.0;
+                    double tr = peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::TP}].count(t) ?
+                                peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::TP}][t] : 0.0;
+                    
+                    // Only write if values changed
+                    const double eps = 0.01;
+                    bool changed = (std::abs(dr - prev_dr) > eps || std::abs(pr - prev_pr) > eps || 
+                                   std::abs(tr - prev_tr) > eps);
+                    if (changed && (dr > 0 || pr > 0 || tr > 0)) {
+                        bw_csv << time_us << "," << peer_rank << ","
+                               << "0," << dr << ",0," << pr << ",0," << tr << "\n";
+                        prev_dr = dr; prev_pr = pr; prev_tr = tr;
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -42,7 +42,9 @@ void CmdLineParser::define_options() noexcept {
         "rendezvous-protocol", "Whether to enable rendezvous protocol",
         cxxopts::value<bool>()->default_value("false"))(
         "enable-reconfiguration", "Whether to enable dimension reconfiguration (default: true)",
-        cxxopts::value<bool>()->default_value("true"));
+        cxxopts::value<bool>()->default_value("true"))(
+        "bw-output-file", "Output CSV file for bandwidth timeseries (required)",
+        cxxopts::value<std::string>());
 }
 
 void CmdLineParser::parse(int argc, char* argv[]) noexcept {

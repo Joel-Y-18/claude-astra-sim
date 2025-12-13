@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 """
-Extract parallelism bandwidth from AstraSim logs with dual output:
+Extract parallelism bandwidth from AstraSim CSV output with dual output:
   • Aggregated data (sum across all systems)
-  • System 0 specific data
+  • System-specific data
 
-Outputs 2 CSVs and 2 plots (SVG or PNG).
+Reads bandwidth CSV directly (no log parsing required).
 
 USAGE:
-    ./oric/extract_parallelism_bw2.py LOG_FILE \\
+    ./oric/extract_parallelism_bw.py BW_CSV_FILE \\
         --out-agg AGG.csv --out-sys0 SYS0.csv \\
         --plot-agg AGG.svg --plot-sys0 SYS0.svg \\
         [--downsample N] [--sparse] [--start-time-s T]
 
 EXAMPLE:
-    ./oric/extract_parallelism_bw2.py log/analytical_32gpu.txt \\
+    ./oric/extract_parallelism_bw.py log/bw_timeseries.csv \\
         --out-agg log/bw_agg.csv --out-sys0 log/bw_sys0.csv \\
         --plot-agg log/bw_agg.svg --plot-sys0 log/bw_sys0.svg \\
         --downsample 10 --start-time-s 400
+
+INPUT CSV FORMAT (from ASTRA-sim --bw-output-file):
+    time_ns,sys_id,parallelism,direction,bytes_per_ns
+    428200000,0,TP,SEND,55.82
+    428300000,0,PP,RECV,12.34
 
 OPTIONS:
     --downsample N      Reduce data points by factor N (preserves transitions)
@@ -31,241 +36,118 @@ OUTPUT:
     Note: bytes/ns = GB/s
 """
 import argparse
-import re
+import csv
 from collections import defaultdict
 
 
-def parse_bw_lines_dual(log_path: str, target_sys_id: int = 0):
+def parse_bw_csv(csv_path: str, target_sys_id: int = 0):
     """
-    Parse bandwidth lines and return both aggregated and specific system data.
+    Parse compact bandwidth CSV file and return both aggregated and specific system data,
+    plus reconfiguration events.
+    
+    NEW compact CSV format: t,s,ds,dr,ps,pr,ts,tr
+    - t = time in microseconds
+    - s = sys_id
+    - ds,dr,ps,pr,ts,tr = dp_send,dp_recv,pp_send,pp_recv,tp_send,tp_recv (2 decimal precision)
+    
+    For RECONFIG rows: t,s,R,event,from_to,delay_us,0,0
+    - ds column = "R" marker
+    - dr = event (S=START, C=COMPLETE)
+    - ps = from_to dims (e.g., "2_3")
+    - pr = delay in microseconds
     
     Args:
-        log_path: Path to the log file
+        csv_path: Path to the bandwidth CSV file (from ASTRA-sim --bw-output-file)
         target_sys_id: System ID to extract (default: 0)
     
     Returns:
-        tuple: (aggregated_series, sys_series) where each is a dict with separate send/recv BW
+        tuple: (aggregated_series, sys_series, all_reconfigs, sys_reconfigs)
     """
-    # Pattern: (DP|PP|TP)_(SEND|RECV)_BW(_PARTIAL)?,sys[X] bins(ns->bytes/ns): ...
-    pat = re.compile(r"(DP|PP|TP)_(SEND|RECV)_BW(_PARTIAL)?,sys\[(\d+)\] bins\(ns->bytes/ns\):\s*(.*)$")
-    
-    # Store final and partial data separately for both aggregated and target system
     labels = ["DP_SEND_BW", "DP_RECV_BW", "PP_SEND_BW", "PP_RECV_BW", "TP_SEND_BW", "TP_RECV_BW"]
-    agg_final = {label: defaultdict(float) for label in labels}
-    agg_partial = {label: defaultdict(float) for label in labels}
-    sys_final = {label: defaultdict(float) for label in labels}
-    sys_partial = {label: defaultdict(float) for label in labels}
+    agg_data = {label: defaultdict(float) for label in labels}
+    sys_data = {label: defaultdict(float) for label in labels}
     
-    has_agg_final = {label: False for label in labels}
-    has_sys_final = {label: False for label in labels}
-    
-    with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
-        for raw in f:
-            line = raw.rstrip("\n")
-            m = pat.search(line)
-            if not m:
-                continue
-            parallelism, direction, is_partial, sys_id_str, rest = m.groups()
-            label = f"{parallelism}_{direction}_BW"
-            sys_id = int(sys_id_str)
-            
-            # Parse data points
-            data_points = {}
-            for token in rest.split():
-                if ":" not in token:
-                    continue
-                t_str, v_str = token.split(":", 1)
-                try:
-                    t = int(t_str)
-                    v = float(v_str)
-                    data_points[t] = v
-                except ValueError:
-                    continue
-            
-            # Update aggregated series (sum all systems)
-            if is_partial == "_PARTIAL":
-                for t, v in data_points.items():
-                    agg_partial[label][t] += v
-            else:
-                for t, v in data_points.items():
-                    agg_final[label][t] += v
-                has_agg_final[label] = True
-            
-            # Update target system series
-            if sys_id == target_sys_id:
-                if is_partial == "_PARTIAL":
-                    for t, v in data_points.items():
-                        sys_partial[label][t] += v
-                else:
-                    for t, v in data_points.items():
-                        sys_final[label][t] += v
-                    has_sys_final[label] = True
-    
-    # Choose final vs partial for aggregated
-    # NOTE: For aggregated, only use SEND bandwidth to avoid duplicates
-    # (sys0 SEND to sys4 == sys4 RECV from sys0, so summing both would double-count)
-    agg_series = {}
-    agg_labels = ["DP_SEND_BW", "PP_SEND_BW", "TP_SEND_BW"]
-    for label in agg_labels:
-        if has_agg_final[label]:
-            agg_series[label] = agg_final[label]
-            print(f"[Aggregated] Using FINAL data for {label} ({len(agg_final[label])} bins)")
-        elif agg_partial[label]:
-            agg_series[label] = agg_partial[label]
-            print(f"[Aggregated] WARNING: Using PARTIAL data for {label} ({len(agg_partial[label])} bins)")
-        else:
-            agg_series[label] = defaultdict(float)
-    
-    # Choose final vs partial for target system
-    # For per-system view, include both SEND and RECV to see complete picture
-    sys_series = {}
-    for label in labels:  # All 6: DP_SEND_BW, DP_RECV_BW, PP_SEND_BW, PP_RECV_BW, TP_SEND_BW, TP_RECV_BW
-        if has_sys_final[label]:
-            sys_series[label] = sys_final[label]
-            print(f"[System {target_sys_id}] Using FINAL data for {label} ({len(sys_final[label])} bins)")
-        elif sys_partial[label]:
-            sys_series[label] = sys_partial[label]
-            print(f"[System {target_sys_id}] WARNING: Using PARTIAL data for {label} ({len(sys_partial[label])} bins)")
-        else:
-            sys_series[label] = defaultdict(float)
-    
-    return agg_series, sys_series
-
-
-def parse_reconfig_events(log_path: str, target_sys_id: int = 0):
-    """
-    Parse reconfiguration events from log.
-    
-    Supports three formats:
-    1. Old format (single event): RECONFIG_EVENT,sys[X],timestamp,from_dim,to_dim,delay_ticks
-    2. Phase 2 format (per-sys start/complete): 
-       - RECONFIG_START,sys[X],timestamp,from_dim,to_dim,delay_ns
-       - RECONFIG_COMPLETE,sys[X],timestamp,from_dim,to_dim
-    3. Phase 3 format (per-stage start, per-sys complete):
-       - RECONFIG_START,stage[X],timestamp,from_dim,to_dim,delay_ns
-       - RECONFIG_COMPLETE,sys[X],timestamp,from_dim,to_dim
-    
-    For Phase 3, each sys shows the reconfigurations of its stage group.
-    
-    Args:
-        log_path: Path to the log file
-        target_sys_id: System ID to extract (default: 0)
-    
-    Returns:
-        tuple: (all_reconfigs, sys_reconfigs) where each is a list of 
-               (start_time_ns, end_time_ns, from_dim, to_dim) tuples
-    """
-    # Old format: RECONFIG_EVENT,sys[X],timestamp,from_dim,to_dim,delay_ticks
-    pat_old = re.compile(r"RECONFIG_EVENT,sys\[(\d+)\],(\d+),(\d+),(\d+),(\d+)")
-    # Phase 2: RECONFIG_START/COMPLETE with sys[X]
-    pat_start_sys = re.compile(r"RECONFIG_START,sys\[(\d+)\],(\d+),(\d+),(\d+),(\d+)")
-    # Phase 3: RECONFIG_START with stage[X]
-    pat_start_stage = re.compile(r"RECONFIG_START,stage\[(\d+)\],(\d+),(\d+),(\d+),(\d+)")
-    # RECONFIG_COMPLETE (same for Phase 2 and 3)
-    pat_complete = re.compile(r"RECONFIG_COMPLETE,sys\[(\d+)\],(\d+),(\d+),(\d+)")
-    # Parse pipeline stage info: Stage X: {sys_ids} (with or without [PHASE3] prefix)
-    pat_stage_info = re.compile(r"Stage (\d+): \{([^}]+)\}")
-    
+    # Track reconfig events: (start_time_ns, end_time_ns, from_dim, to_dim)
     all_reconfigs = []
     sys_reconfigs = []
+    pending_reconfigs = {}  # sys_id -> (start_time_ns, from_dim, to_dim)
     
-    # For Phase 2: track pending reconfigurations per sys
-    pending_reconfigs_sys = {}
+    bw_count = 0
+    reconfig_count = 0
     
-    # For Phase 3: track pending reconfigurations per stage, and sys->stage mapping
-    pending_reconfigs_stage = {}  # stage_id -> (start_time, from_dim, to_dim)
-    sys_to_stage = {}  # sys_id -> stage_id
-    
-    # Default delay for reconfiguration (10ms in ns)
-    RECONFIG_DELAY_NS = 10000000
-    
-    # First pass: parse stage info
-    with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
-        for line in f:
-            m = pat_stage_info.search(line)
-            if m:
-                stage_id = int(m.group(1))
-                sys_ids_str = m.group(2)
-                for sys_id_str in sys_ids_str.split(','):
-                    sys_id_str = sys_id_str.strip()
-                    if sys_id_str.isdigit():
-                        sys_to_stage[int(sys_id_str)] = stage_id
-    
-    # Track which stage reconfigs we've seen at which end_time to avoid duplicates
-    seen_stage_reconfigs = {}  # (stage_id, end_time) -> True
-    
-    with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
-        for line in f:
-            # Try old format first
-            m = pat_old.search(line)
-            if m:
-                sys_id, timestamp, from_dim, to_dim, delay = map(int, m.groups())
-                start_time = timestamp
-                end_time = timestamp + delay
-                reconfig = (start_time, end_time, from_dim, to_dim)
-                all_reconfigs.append(reconfig)
-                if sys_id == target_sys_id:
-                    sys_reconfigs.append(reconfig)
-                continue
+    with open(csv_path, "r", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            time_us = int(row["t"])
+            time_ns = time_us * 1000  # Convert back to ns for internal consistency
+            sys_id = int(row["s"])
+            ds_val = row["ds"]
             
-            # Try Phase 3: RECONFIG_START,stage[X]
-            m = pat_start_stage.search(line)
-            if m:
-                stage_id, timestamp, from_dim, to_dim, delay = map(int, m.groups())
-                pending_reconfigs_stage[stage_id] = (timestamp, from_dim, to_dim)
-                continue
-            
-            # Try Phase 2: RECONFIG_START,sys[X]
-            m = pat_start_sys.search(line)
-            if m:
-                sys_id, timestamp, from_dim, to_dim, delay = map(int, m.groups())
-                pending_reconfigs_sys[sys_id] = (timestamp, from_dim, to_dim)
-                continue
-            
-            # Try RECONFIG_COMPLETE
-            m = pat_complete.search(line)
-            if m:
-                sys_id, timestamp, from_dim, to_dim = map(int, m.groups())
-                end_time = timestamp
+            # Check if this is a RECONFIG row (ds column = "R")
+            if ds_val == "R":
+                reconfig_count += 1
+                event_type = row["dr"]  # S=START, C=COMPLETE
+                dims = row["ps"]        # from_to like "2_3"
+                delay_us = int(float(row["pr"]))
+                delay_ns = delay_us * 1000
                 
-                # Check Phase 2 pending first
-                if sys_id in pending_reconfigs_sys:
-                    start_time, _, _ = pending_reconfigs_sys[sys_id]
-                    reconfig = (start_time, end_time, from_dim, to_dim)
+                # Parse dims
+                from_dim, to_dim = map(int, dims.split("_"))
+                
+                if event_type == "S":  # START
+                    pending_reconfigs[sys_id] = (time_ns, from_dim, to_dim)
+                elif event_type == "C":  # COMPLETE
+                    if sys_id in pending_reconfigs:
+                        start_time, _, _ = pending_reconfigs[sys_id]
+                        del pending_reconfigs[sys_id]
+                    else:
+                        start_time = time_ns - 10000000  # Estimate 10ms
+                    
+                    reconfig = (start_time, time_ns, from_dim, to_dim)
                     all_reconfigs.append(reconfig)
                     if sys_id == target_sys_id:
                         sys_reconfigs.append(reconfig)
-                    del pending_reconfigs_sys[sys_id]
-                    continue
+            else:
+                # BW row - parse all 6 values
+                bw_count += 1
+                ds = float(ds_val)
+                dr = float(row["dr"])
+                ps = float(row["ps"])
+                pr = float(row["pr"])
+                ts = float(row["ts"])
+                tr = float(row["tr"])
                 
-                # Check Phase 3: use stage's pending reconfig if available
-                stage_id = sys_to_stage.get(sys_id)
-                if stage_id is not None:
-                    # Check if we have a pending start for this stage
-                    if stage_id in pending_reconfigs_stage:
-                        start_time, _, _ = pending_reconfigs_stage[stage_id]
-                        del pending_reconfigs_stage[stage_id]
-                    else:
-                        # Infer start time from complete time minus delay
-                        start_time = end_time - RECONFIG_DELAY_NS
-                    
-                    # Only add once per (stage, end_time) to avoid duplicates
-                    key = (stage_id, end_time)
-                    if key not in seen_stage_reconfigs:
-                        seen_stage_reconfigs[key] = True
-                        reconfig = (start_time, end_time, from_dim, to_dim)
-                        all_reconfigs.append(reconfig)
-                        
-                        # For target sys, add if it's in this stage
-                        target_stage = sys_to_stage.get(target_sys_id)
-                        if target_stage == stage_id:
-                            sys_reconfigs.append(reconfig)
-                continue
+                # Update aggregated series (sum all systems, SEND only)
+                if ds > 0: agg_data["DP_SEND_BW"][time_ns] += ds
+                if ps > 0: agg_data["PP_SEND_BW"][time_ns] += ps
+                if ts > 0: agg_data["TP_SEND_BW"][time_ns] += ts
+                
+                # Update target system series (all 6 values)
+                if sys_id == target_sys_id:
+                    if ds > 0: sys_data["DP_SEND_BW"][time_ns] += ds
+                    if dr > 0: sys_data["DP_RECV_BW"][time_ns] += dr
+                    if ps > 0: sys_data["PP_SEND_BW"][time_ns] += ps
+                    if pr > 0: sys_data["PP_RECV_BW"][time_ns] += pr
+                    if ts > 0: sys_data["TP_SEND_BW"][time_ns] += ts
+                    if tr > 0: sys_data["TP_RECV_BW"][time_ns] += tr
     
-    print(f"Found {len(all_reconfigs)} total reconfiguration events")
-    print(f"Found {len(sys_reconfigs)} reconfiguration events for system {target_sys_id} (stage {sys_to_stage.get(target_sys_id, 'unknown')})")
+    print(f"Parsed {bw_count} BW rows and {reconfig_count} RECONFIG rows from CSV")
     
-    return all_reconfigs, sys_reconfigs
+    # Report what we found
+    for label in ["DP_SEND_BW", "PP_SEND_BW", "TP_SEND_BW"]:
+        if agg_data[label]:
+            print(f"[Aggregated] {label}: {len(agg_data[label])} bins")
+    
+    for label in labels:
+        if sys_data[label]:
+            print(f"[System {target_sys_id}] {label}: {len(sys_data[label])} bins")
+    
+    if all_reconfigs:
+        print(f"Found {len(all_reconfigs)} total reconfiguration events")
+    if sys_reconfigs:
+        print(f"Found {len(sys_reconfigs)} reconfiguration events for system {target_sys_id}")
+    
+    return agg_data, sys_data, all_reconfigs, sys_reconfigs
 
 
 def downsample_vectors(ticks, *arrays, factor=1):
@@ -444,7 +326,7 @@ def create_plot(output_path, ticks, *bw_arrays, title_suffix="", combined=False,
         title_suffix: Title suffix string
         combined: Plot all on same axes
         auto_xlim: Auto-detect x-axis start
-        reconfig_events: List of reconfiguration events
+        reconfig_events: List of (start_ns, end_ns, from_dim, to_dim) tuples
     """
     try:
         import matplotlib
@@ -467,8 +349,6 @@ def create_plot(output_path, ticks, *bw_arrays, title_suffix="", combined=False,
         dp_recv, pp_recv, tp_recv = None, None, None
     
     # Determine x-axis start
-    # If data exists, start from first data point (respects --start-time-s filtering)
-    # If auto_xlim is set, additionally find first non-zero point
     x_start = x_ms[0] if len(x_ms) > 0 else 0
     
     if auto_xlim and len(x_ms) > 0:
@@ -483,75 +363,55 @@ def create_plot(output_path, ticks, *bw_arrays, title_suffix="", combined=False,
     elif len(x_ms) > 0 and x_ms[0] > 0:
         print(f"  X-axis starting at {x_start:.2f} ms (first data point)")
     
-    # Color mapping for different dimension transitions (distinct colors for each)
+    # Color mapping for different dimension transitions
     reconfig_colors = {
-        (1, 2): '#FF5555',  # DP→PP (bright red)
-        (2, 1): '#FF8888',  # PP→DP (lighter red)
-        (1, 3): '#5555FF',  # DP→TP (bright blue)
-        (3, 1): '#8888FF',  # TP→DP (lighter blue)
-        (2, 3): '#55FF55',  # PP→TP (bright green)
-        (3, 2): '#FFAA00',  # TP→PP (orange)
+        (1, 2): '#FF5555',  # DP→PP
+        (2, 1): '#FF8888',  # PP→DP
+        (1, 3): '#5555FF',  # DP→TP
+        (3, 1): '#8888FF',  # TP→DP
+        (2, 3): '#55FF55',  # PP→TP
+        (3, 2): '#FFAA00',  # TP→PP
     }
-    reconfig_alpha = 0.6  # Less transparent, more visible
+    reconfig_alpha = 0.4
+    
+    # Filter reconfig events to visible range
+    visible_reconfigs = []
+    if reconfig_events and len(ticks) > 0:
+        x_min_ns, x_max_ns = min(ticks), max(ticks)
+        for start_ns, end_ns, from_dim, to_dim in reconfig_events:
+            if end_ns >= x_min_ns and start_ns <= x_max_ns:
+                visible_reconfigs.append((start_ns, end_ns, from_dim, to_dim))
     
     if combined:
         # Create combined plot (all dimensions on same axes)
         fig, ax = plt.subplots(figsize=(16, 6))
         
-        # Draw reconfiguration spans first (behind the data)
-        # Filter to only show reconfigs in the visible time range
-        visible_reconfigs = []
-        if reconfig_events and len(x_ms) > 0:
-            x_min_ns = min(ticks)
-            x_max_ns = max(ticks)
-            for start_ns, end_ns, from_dim, to_dim in reconfig_events:
-                # Check if reconfig overlaps with visible range
-                if end_ns >= x_min_ns and start_ns <= x_max_ns:
-                    visible_reconfigs.append((start_ns, end_ns, from_dim, to_dim))
-        
+        # Draw reconfig spans
         drawn_transitions = set()
         for start_ns, end_ns, from_dim, to_dim in visible_reconfigs:
-            start_ms = start_ns / 1e6
-            end_ms = end_ns / 1e6
+            start_ms, end_ms = start_ns / 1e6, end_ns / 1e6
             color = reconfig_colors.get((from_dim, to_dim), '#CCCCCC')
             ax.axvspan(start_ms, end_ms, alpha=reconfig_alpha, color=color, zorder=0)
             drawn_transitions.add((from_dim, to_dim))
         
-        # Plot all three dimensions as step plots (no fill)
-        # DP and TP are collective (just show as "DP" and "TP")
-        # PP is point-to-point (show "PP Send" and "PP Recv")
         ax.step(x_ms, dp_send, where='post', linewidth=1.0, color='#1f77b4', label='DP', alpha=0.9)
         ax.step(x_ms, pp_send, where='post', linewidth=1.0, color='#ff7f0e', label='PP Send', alpha=0.9)
         ax.step(x_ms, tp_send, where='post', linewidth=1.0, color='#2ca02c', label='TP', alpha=0.9)
         
-        # Only PP has recv (point-to-point communication) - add markers to distinguish when overlapping
         if has_recv:
             ax.step(x_ms, pp_recv, where='post', linewidth=1.0, color='#c994c7', label='PP Recv', alpha=0.7, linestyle='--')
-            # Add markers only where recv is non-zero to highlight sparse bursts
-            nonzero_indices = [i for i, v in enumerate(pp_recv) if v > 0]
-            if nonzero_indices:
-                marker_stride = max(1, len(nonzero_indices) // 100)  # max 100 markers
-                marker_indices = nonzero_indices[::marker_stride]
-                ax.plot([x_ms[i] for i in marker_indices], [pp_recv[i] for i in marker_indices], 
-                       'o', color='#c994c7', markersize=4, markerfacecolor='white', 
-                       markeredgewidth=1.5, zorder=5)
         
-        # Add reconfiguration legend entries for each transition type
-        legend_handles = []
-        legend_labels = []
-        if drawn_transitions:
-            transition_labels = {
-                (1, 2): 'Reconfig DP→PP', (2, 1): 'Reconfig PP→DP',
-                (1, 3): 'Reconfig DP→TP', (3, 1): 'Reconfig TP→DP',
-                (2, 3): 'Reconfig PP→TP', (3, 2): 'Reconfig TP→PP',
-            }
-            for trans in sorted(drawn_transitions):
-                if trans in transition_labels:
-                    color = reconfig_colors.get(trans, '#CCCCCC')
-                    legend_handles.append(mpatches.Patch(facecolor=color, alpha=reconfig_alpha))
-                    legend_labels.append(transition_labels[trans])
+        # Add reconfig legend
+        legend_handles, legend_labels = [], []
+        transition_labels = {
+            (1, 2): 'DP→PP', (2, 1): 'PP→DP', (1, 3): 'DP→TP',
+            (3, 1): 'TP→DP', (2, 3): 'PP→TP', (3, 2): 'TP→PP',
+        }
+        for trans in sorted(drawn_transitions):
+            if trans in transition_labels:
+                legend_handles.append(mpatches.Patch(facecolor=reconfig_colors.get(trans, '#CCCCCC'), alpha=reconfig_alpha))
+                legend_labels.append(f'Reconfig {transition_labels[trans]}')
         
-        # Styling
         ax.set_xlabel('Time (ms)', fontsize=12, fontweight='bold')
         ax.set_ylabel('Bandwidth (GB/s)', fontsize=12, fontweight='bold')
         ax.set_title(f'Parallelism Bandwidth over Time{title_suffix}', fontsize=14, fontweight='bold')
@@ -559,7 +419,6 @@ def create_plot(output_path, ticks, *bw_arrays, title_suffix="", combined=False,
         ax.set_xlim(left=x_start)
         ax.set_ylim(bottom=0)
         
-        # Create legend with both bandwidth lines and reconfiguration patches
         if legend_handles:
             handles, labels = ax.get_legend_handles_labels()
             handles.extend(legend_handles)
@@ -567,84 +426,39 @@ def create_plot(output_path, ticks, *bw_arrays, title_suffix="", combined=False,
             ax.legend(handles, labels, loc='upper left', fontsize=11, framealpha=0.9, ncol=2)
         else:
             ax.legend(loc='upper left', fontsize=11, framealpha=0.9, ncol=2)
-        
         ax.tick_params(labelsize=10)
     else:
         # Create figure with 3 subplots (one per dimension)
         fig, axes = plt.subplots(3, 1, figsize=(14, 8), sharex=True)
         
-        # Use very thin lines for better zoom experience
-        line_width = 0.2  # Ultra-thin for SVG zoom
+        line_width = 0.2
         
-        # Draw reconfiguration spans on all subplots
-        # Filter to only show reconfigs in the visible time range
-        visible_reconfigs = []
-        if reconfig_events and len(x_ms) > 0:
-            x_min_ns = min(ticks)
-            x_max_ns = max(ticks)
-            for start_ns, end_ns, from_dim, to_dim in reconfig_events:
-                # Check if reconfig overlaps with visible range
-                if end_ns >= x_min_ns and start_ns <= x_max_ns:
-                    visible_reconfigs.append((start_ns, end_ns, from_dim, to_dim))
-        
+        # Draw reconfig spans on all subplots
         drawn_transitions = set()
         for start_ns, end_ns, from_dim, to_dim in visible_reconfigs:
-            start_ms = start_ns / 1e6
-            end_ms = end_ns / 1e6
+            start_ms, end_ms = start_ns / 1e6, end_ns / 1e6
             color = reconfig_colors.get((from_dim, to_dim), '#CCCCCC')
-            for ax_subplot in axes:
-                ax_subplot.axvspan(start_ms, end_ms, alpha=reconfig_alpha, color=color, zorder=0)
+            for ax_sub in axes:
+                ax_sub.axvspan(start_ms, end_ms, alpha=reconfig_alpha, color=color, zorder=0)
             drawn_transitions.add((from_dim, to_dim))
         
-        # Build reconfiguration legend entries
-        reconfig_legend_handles = []
-        reconfig_legend_labels = []
-        if drawn_transitions:
-            transition_labels = {
-                (1, 2): 'Reconfig DP→PP', (2, 1): 'Reconfig PP→DP',
-                (1, 3): 'Reconfig DP→TP', (3, 1): 'Reconfig TP→DP',
-                (2, 3): 'Reconfig PP→TP', (3, 2): 'Reconfig TP→PP',
-            }
-            for trans in sorted(drawn_transitions):
-                if trans in transition_labels:
-                    color = reconfig_colors.get(trans, '#CCCCCC')
-                    reconfig_legend_handles.append(mpatches.Patch(facecolor=color, alpha=reconfig_alpha))
-                    reconfig_legend_labels.append(transition_labels[trans])
-        
-        # DP subplot (collective - no recv legend, just "DP")
+        # DP subplot
         axes[0].step(x_ms, dp_send, where='post', linewidth=line_width, color='darkblue', label='DP')
         axes[0].set_ylabel("DP BW (GB/s)", fontsize=10, fontweight='bold')
         axes[0].grid(True, alpha=0.3, linestyle='--', linewidth=0.3)
         axes[0].set_xlim(left=x_start)
-        # Add reconfiguration legend to DP subplot
-        if reconfig_legend_handles:
-            handles, labels = axes[0].get_legend_handles_labels()
-            handles.extend(reconfig_legend_handles)
-            labels.extend(reconfig_legend_labels)
-            axes[0].legend(handles, labels, loc='upper right', fontsize=8, ncol=2)
-        else:
-            axes[0].legend(loc='upper right', fontsize=9)
+        axes[0].legend(loc='upper right', fontsize=9)
         
-        # PP subplot (point-to-point - show both send and recv in legend)
+        # PP subplot
         axes[1].step(x_ms, pp_send, where='post', linewidth=line_width, color='darkorange', label='PP Send')
         if has_recv:
-            # Plot recv with markers to distinguish from send when they overlap
             axes[1].step(x_ms, pp_recv, where='post', linewidth=line_width*0.8, color='#7a3d7a', linestyle='--', label='PP Recv')
-            # Add markers only where recv is non-zero to highlight sparse bursts
-            nonzero_indices = [i for i, v in enumerate(pp_recv) if v > 0]
-            if nonzero_indices:
-                # Downsample markers if there are too many (keep every Nth)
-                marker_stride = max(1, len(nonzero_indices) // 100)  # max 100 markers
-                marker_indices = nonzero_indices[::marker_stride]
-                axes[1].plot([x_ms[i] for i in marker_indices], [pp_recv[i] for i in marker_indices], 
-                            'o', color='#7a3d7a', markersize=4, markerfacecolor='white', 
-                            markeredgewidth=1.5, zorder=5)
         axes[1].set_ylabel("PP BW (GB/s)", fontsize=10, fontweight='bold')
         axes[1].grid(True, alpha=0.3, linestyle='--', linewidth=0.3)
         axes[1].set_xlim(left=x_start)
         axes[1].legend(loc='upper right', fontsize=9)
         
-        # TP subplot (collective - no recv legend, just "TP")
+        # TP subplot
         axes[2].step(x_ms, tp_send, where='post', linewidth=line_width, color='darkgreen', label='TP')
         axes[2].set_ylabel("TP BW (GB/s)", fontsize=10, fontweight='bold')
         axes[2].set_xlabel("Time (ms)", fontsize=10, fontweight='bold')
@@ -652,18 +466,16 @@ def create_plot(output_path, ticks, *bw_arrays, title_suffix="", combined=False,
         axes[2].set_xlim(left=x_start)
         axes[2].legend(loc='upper right', fontsize=9)
         
-        # Overall title
         title = f"Parallelism Bandwidth over Time{title_suffix}"
         if visible_reconfigs:
-            title += f" (with {len(visible_reconfigs)} reconfigurations)"
+            title += f" ({len(visible_reconfigs)} reconfigs)"
         fig.suptitle(title, fontsize=12, fontweight='bold')
     
     plt.tight_layout()
     
-    # Determine format from extension
     if output_path.endswith('.svg'):
         plt.savefig(output_path, format='svg', bbox_inches='tight')
-        print(f"Wrote SVG: {output_path} (vector format - no quality loss on zoom)")
+        print(f"Wrote SVG: {output_path}")
     elif output_path.endswith('.png'):
         plt.savefig(output_path, dpi=300, bbox_inches='tight')
         print(f"Wrote PNG: {output_path}")
@@ -676,7 +488,7 @@ def create_plot(output_path, ticks, *bw_arrays, title_suffix="", combined=False,
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("log_path", help="Path to simulation log file")
+    ap.add_argument("csv_path", help="Path to bandwidth CSV file (from ASTRA-sim --bw-output-file)")
     ap.add_argument("--out-agg", required=False, help="CSV output path for aggregated data")
     ap.add_argument("--out-sys0", required=False, help="CSV output path for specific system data")
     ap.add_argument("--plot-agg", required=False, help="Plot output path for aggregated data (PNG or SVG)")
@@ -687,21 +499,12 @@ def main():
     ap.add_argument("--combined", action="store_true", help="Plot all parallelisms on same figure (no separate subplots)")
     ap.add_argument("--auto-xlim", action="store_true", help="Auto-detect first non-zero point for x-axis start")
     ap.add_argument("--sys-id", type=int, default=0, help="System ID to extract (default=0)")
-    ap.add_argument("--show-reconfig", action="store_true", help="Show reconfiguration events on the plot")
     args = ap.parse_args()
     
     print("=" * 70)
-    print("Parsing log file...")
+    print("Reading bandwidth CSV file...")
     print("=" * 70)
-    agg_series, sys_series = parse_bw_lines_dual(args.log_path, args.sys_id)
-    
-    # Only parse reconfiguration events if requested
-    all_reconfigs, sys_reconfigs = [], []
-    if args.show_reconfig:
-        print("\n" + "=" * 70)
-        print("Parsing reconfiguration events...")
-        print("=" * 70)
-        all_reconfigs, sys_reconfigs = parse_reconfig_events(args.log_path, args.sys_id)
+    agg_series, sys_series, all_reconfigs, sys_reconfigs = parse_bw_csv(args.csv_path, args.sys_id)
     
     print("\n" + "=" * 70)
     print("Processing AGGREGATED data (SEND bandwidth only)...")

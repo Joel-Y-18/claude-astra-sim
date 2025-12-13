@@ -5,6 +5,7 @@ LICENSE file in the root directory of this source tree.
 
 #include "astra-sim/common/Logging.hh"
 #include "astra-sim/workload/Workload.hh"
+#include "astra-sim/workload/Statistics.hh"
 #include "common/CmdLineParser.hh"
 #include "congestion_unaware/CongestionUnawareNetworkApi.hh"
 #include <astra-network-analytical/common/EventQueue.h>
@@ -47,12 +48,24 @@ int main(int argc, char* argv[]) {
         cmd_line_parser.get<bool>("rendezvous-protocol");
     const auto enable_reconfiguration =
         cmd_line_parser.get<bool>("enable-reconfiguration");
+    const auto bw_output_file =
+        cmd_line_parser.get<std::string>("bw-output-file");
+
+    // Validate required arguments
+    if (bw_output_file.empty()) {
+        std::cerr << "[ERROR] --bw-output-file is required" << std::endl;
+        exit(1);
+    }
 
     // Set reconfiguration flag before creating workloads
     AstraSim::Workload::reconfiguration_enabled = enable_reconfiguration;
     if (!enable_reconfiguration) {
         std::cout << "[CONFIG] Reconfiguration DISABLED - no dimension blocking will occur" << std::endl;
     }
+
+    // Set bandwidth output file
+    AstraSim::Statistics::bw_output_file = bw_output_file;
+    std::cout << "[CONFIG] Bandwidth output file: " << bw_output_file << std::endl;
 
     AstraSim::LoggerFactory::init(logging_configuration, logging_folder);
 

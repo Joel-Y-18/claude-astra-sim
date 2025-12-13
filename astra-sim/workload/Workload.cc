@@ -4,6 +4,7 @@ LICENSE file in the root directory of this source tree.
 *******************************************************************************/
 
 #include "astra-sim/workload/Workload.hh"
+#include "astra-sim/workload/Statistics.hh"
 
 #include "astra-sim/common/Logging.hh"
 #include "astra-sim/system/IntData.hh"
@@ -228,6 +229,9 @@ bool Workload::try_start_stage_reconfig(int stage_idx, int transition, bool is_8
         logger->info("RECONFIG_START,stage[{}],{},{},{},{} [{}node {}, all {} ranks ready]",
                      stage_idx, Sys::boostedTick(), from_dim, to_dim, RECONFIG_DELAY_NS,
                      is_8b ? "BEFORE " : "AFTER ", trigger_node_id, stage_ranks.size());
+        // Write to CSV
+        Statistics::write_reconfig_event(Sys::boostedTick(), lowest_rank, "START", 
+                                         from_dim, to_dim, RECONFIG_DELAY_NS);
     }
     
     // Register completion event for ALL sys in this stage
@@ -1070,6 +1074,10 @@ void Workload::reconfiguration_complete_callback(EventType event, CallData* data
                      sys->id, Sys::boostedTick(), 
                      stage_current_dimension[my_stage], 
                      stage_target_dimension[my_stage]);
+        // Write to CSV
+        Statistics::write_reconfig_event(Sys::boostedTick(), sys->id, "COMPLETE",
+                                         stage_current_dimension[my_stage],
+                                         stage_target_dimension[my_stage]);
         
         // Update per-stage dimension state (idempotent - all sys will set the same values)
         stage_current_dimension[my_stage] = stage_target_dimension[my_stage];

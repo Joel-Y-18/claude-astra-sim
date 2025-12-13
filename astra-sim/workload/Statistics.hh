@@ -3,9 +3,12 @@
 
 #include "astra-sim/common/Common.hh"
 #include "astra-sim/common/Logging.hh"
+#include <fstream>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <string>
 #include <unordered_map>
 
 #include "extern/graph_frontend/chakra/src/feeder_v3/et_feeder.h"
@@ -19,6 +22,26 @@ class Workload;
 class LocalMemoryTracker;
 class Statistics {
   public:
+    // Static: bandwidth CSV output file path (set from command line)
+    static std::string bw_output_file;
+    // Static: file handle and mutex for thread-safe writing
+    static std::ofstream bw_csv;
+    static std::mutex bw_csv_mutex;
+    static bool bw_csv_initialized;
+    
+    // Initialize the bandwidth CSV file (called once, writes header)
+    static void init_bw_csv();
+    // Write a bandwidth entry to CSV (thread-safe)
+    static void write_bw_entry(uint64_t time_ns, int sys_id, 
+                               const char* parallelism, const char* direction,
+                               double bytes_per_ns);
+    // Write a reconfiguration event to CSV (thread-safe)
+    static void write_reconfig_event(uint64_t time_ns, int sys_id,
+                                     const char* event_type,
+                                     int from_dim, int to_dim, uint64_t delay_ns = 0);
+    // Close the bandwidth CSV file
+    static void close_bw_csv();
+
     class OperatorStatistics {
       public:
         static const Tick INVALID_TICK = UINT64_MAX;
