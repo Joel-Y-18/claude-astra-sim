@@ -11,161 +11,110 @@
 | Stage | Directory | Description |
 |-------|-----------|-------------|
 | Stage 6 | `stage6_final_analytical/` | Base traces (no reconfiguration hints) |
-| Stage 7 | `stage7_fixed_deps/` | Fixed COMM node dependencies (COMM nodes are no longer dead ends) |
-| Stage 8a | `stage8a_reconfig_after_last/` | Traces with `reconfig_after` attribute (latency hiding) |
-| Stage 8b | `stage8b_reconfig_before_next/` | Traces with `reconfig_before` attribute (no latency hiding) |
-
-**Base path**: `dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/`
-
-### Log Directory Convention
-\`\`\`
-log/il1/8gpu_tp2_pp2_dp2/
-├── grant/              # Original baseline results
-├── reconfig/           # General reconfiguration experiments  
-├── separate_send_recv/ # Send/recv separated bandwidth format
-├── phase1_blocking/    # Phase 1 runtime blocking results
-│   ├── log/
-│   └── graphs/
-├── phase2_stage8a/     # Phase 2 with stage8a traces (reconfig_after)
-│   ├── log/
-│   └── graphs/
-└── phase2_stage8b/     # Phase 2 with stage8b traces (reconfig_before)
-    ├── log/
-    └── graphs/
-\`\`\`
+| Stage 7 | `stage7_fixed_deps/` | Fixed COMM node dependencies |
+| Stage 8a | `stage8a_reconfig_after_last/` | Traces with `reconfig_after` (latency hiding) |
+| Stage 8b | `stage8b_reconfig_before_next/` | Traces with `reconfig_before` (no latency hiding) |
 
 ## Running Analytical Simulation
 
 ### Basic Command Structure
-\`\`\`bash
-docker run --rm -t \\
-  --name astra-sim-analytical \\
-  --shm-size=8g \\
-  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \\
-  -w /workspace \\
-  astra-sim:latest \\
-  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \\
-    --workload-configuration=<TRACE_PREFIX> \\
-    --system-configuration=<SYSTEM_JSON> \\
-    --network-configuration=<NETWORK_YML> \\
-    --remote-memory-configuration=<REMOTE_MEM_JSON> \\
-    --comm-group-configuration=<COMM_GROUPS_JSON> \\
-    --num-passes=1 \\
-    --num-queues-per-dim=1 \\
-    --comm-scale=1.0"
-\`\`\`
+```bash
+docker run --rm -t \
+  --name astra-sim-run \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
+    --workload-configuration=<TRACE_PREFIX> \
+    --system-configuration=<SYSTEM_JSON> \
+    --network-configuration=<NETWORK_YML> \
+    --remote-memory-configuration=<REMOTE_MEM_JSON> \
+    --comm-group-configuration=<COMM_GROUPS_JSON> \
+    --bw-output-file=<BW_CSV_PATH> \
+    --num-passes=1 \
+    --num-queues-per-dim=1 \
+    --comm-scale=1.0 \
+    --enable-reconfiguration=<true|false>" 2>&1 | tee <LOG_FILE>
+```
 
-### Run Stage 8a (Phase 2 - reconfig_after, Latency Hiding)
-\`\`\`bash
-cd /home/ori.cohen/astra-sim-pytorch
+### Required Parameters
+| Parameter | Description |
+|-----------|-------------|
+| `--bw-output-file` | **Required**. Path for bandwidth CSV output |
+| `--enable-reconfiguration` | `true` for dimension blocking, `false` for concurrent comm |
 
-docker run --rm -t \\
-  --name astra-sim-test \\
-  --shm-size=8g \\
-  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \\
-  -w /workspace \\
-  astra-sim:latest \\
-  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \\
-    --workload-configuration=dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage8a_reconfig_after_last/tp2_pp2_dp2_fixed \\
-    --system-configuration=examples/system/native_collectives/3D_ring_dims_2_2_2.json \\
-    --network-configuration=examples/network/analytical/3D_dims_2_2_2.yml \\
-    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \\
-    --comm-group-configuration=dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage8a_reconfig_after_last/comm_groups.json \\
-    --num-passes=1 \\
-    --num-queues-per-dim=1 \\
-    --comm-scale=1.0" \\
-  2>&1 | tee log/il1/8gpu_tp2_pp2_dp2/phase2_stage8a/log/stage8a_test.log
-\`\`\`
+### Example: MLSynth 8-GPU (2x2x2)
+```bash
+cd /home/ori.cohen/astra-sim-pytorch && \
+docker run --rm -t \
+  --name astra-sim-run \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
+    --workload-configuration=extern/MLSynth/output/transformer_2dp_2pp_2tp_256B_4096S_128000V_14336d_2b_100scale/stage4.1_numeric_pg/transformer_2dp_2pp_2tp_256B_4096S_128000V_14336d_2b_100scale \
+    --system-configuration=examples/system/native_collectives/3D_ring_dims_2_2_2.json \
+    --network-configuration=examples/network/analytical/3D_dims_2_2_2.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=extern/MLSynth/output/transformer_2dp_2pp_2tp_256B_4096S_128000V_14336d_2b_100scale/stage4.1_numeric_pg/comm_groups.json \
+    --bw-output-file=log/bw_mlsynth_8gpu.csv \
+    --num-passes=1 \
+    --num-queues-per-dim=1 \
+    --comm-scale=1.0 \
+    --enable-reconfiguration=false" 2>&1 | tee log/mlsynth_8gpu.log
+```
 
-### Run Stage 8b (Phase 2 - reconfig_before, No Latency Hiding)
-\`\`\`bash
-cd /home/ori.cohen/astra-sim-pytorch
+### Example: PyTorch 8-GPU with Reconfiguration
+```bash
+cd /home/ori.cohen/astra-sim-pytorch && \
+docker run --rm -t \
+  --name astra-sim-run \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
+    --workload-configuration=dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage8a_reconfig_after_last/tp2_pp2_dp2_fixed \
+    --system-configuration=examples/system/native_collectives/3D_ring_dims_2_2_2.json \
+    --network-configuration=examples/network/analytical/3D_dims_2_2_2.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage8a_reconfig_after_last/comm_groups.json \
+    --bw-output-file=log/bw_pytorch_8gpu.csv \
+    --num-passes=1 \
+    --num-queues-per-dim=1 \
+    --comm-scale=1.0 \
+    --enable-reconfiguration=true" 2>&1 | tee log/pytorch_8gpu.log
+```
 
-docker run --rm -t \\
-  --name astra-sim-test \\
-  --shm-size=8g \\
-  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \\
-  -w /workspace \\
-  astra-sim:latest \\
-  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \\
-    --workload-configuration=dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage8b_reconfig_before_next/tp2_pp2_dp2_fixed \\
-    --system-configuration=examples/system/native_collectives/3D_ring_dims_2_2_2.json \\
-    --network-configuration=examples/network/analytical/3D_dims_2_2_2.yml \\
-    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \\
-    --comm-group-configuration=dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage8b_reconfig_before_next/comm_groups.json \\
-    --num-passes=1 \\
-    --num-queues-per-dim=1 \\
-    --comm-scale=1.0" \\
-  2>&1 | tee log/il1/8gpu_tp2_pp2_dp2/phase2_stage8b/log/stage8b_test.log
-\`\`\`
+## Bandwidth CSV Format (Compact, Transition-Based)
+```csv
+t,s,ds,dr,ps,pr,ts,tr
+0,2,0.00,0.00,1.55,0.00,0.00,0.00
+2422870,2,0.00,0.00,3.15,0.00,51.11,0.00
+```
 
-## Preprocessing Scripts
+| Column | Description |
+|--------|-------------|
+| `t` | Time in microseconds |
+| `s` | System ID |
+| `ds`,`dr` | DP SEND/RECV bandwidth (bytes/µs) |
+| `ps`,`pr` | PP SEND/RECV bandwidth |
+| `ts`,`tr` | TP SEND/RECV bandwidth |
 
-### Stage 7: Fix COMM Node Dependencies
-Fixes the "fire-and-forget" pattern where COMM nodes are dead ends. Adds COMM nodes
-as dependencies to their sibling COMP nodes, ensuring the dependency chain flows
-through COMM nodes, not around them.
-
-\`\`\`bash
-source .venv_megatron/bin/activate
-python3 oric/trace_generation/pytorch_trace_generation/stage7_fix_comm_deps.py \\
-  dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage6_final_analytical \\
-  dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage7_fixed_deps
-\`\`\`
-
-### Stage 8a: Mark Reconfiguration After Last Node (Latency Hiding)
-\`\`\`bash
-source .venv_megatron/bin/activate
-python3 oric/trace_generation/pytorch_trace_generation/stage8a_mark_reconfig_after_last.py \\
-  dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage7_fixed_deps \\
-  dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage8a_reconfig_after_last
-\`\`\`
-
-### Stage 8b: Mark Reconfiguration Before Next Node (No Latency Hiding)
-\`\`\`bash
-source .venv_megatron/bin/activate
-python3 oric/trace_generation/pytorch_trace_generation/stage8b_mark_reconfig_before_next.py \\
-  dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage7_fixed_deps \\
-  dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2/stage8b_reconfig_before_next
-\`\`\`
-
-### Full Pipeline (Stage 6 → Stage 7 → Stage 8a/8b)
-\`\`\`bash
-source .venv_megatron/bin/activate
-BASE=dgx/traces/llama8b_traces_8gpu_20251110_205458/tp2_pp2_dp2
-
-# Stage 7: Fix COMM dependencies
-python3 oric/trace_generation/pytorch_trace_generation/stage7_fix_comm_deps.py \\
-  \$BASE/stage6_final_analytical \$BASE/stage7_fixed_deps
-
-# Stage 8a: Add reconfig_after markers
-python3 oric/trace_generation/pytorch_trace_generation/stage8a_mark_reconfig_after_last.py \\
-  \$BASE/stage7_fixed_deps \$BASE/stage8a_reconfig_after_last
-
-# Stage 8b: Add reconfig_before markers  
-python3 oric/trace_generation/pytorch_trace_generation/stage8b_mark_reconfig_before_next.py \\
-  \$BASE/stage7_fixed_deps \$BASE/stage8b_reconfig_before_next
-\`\`\`
-
-### Shared Utilities (chakra_utils.py)
-- \`read_chakra_trace()\` / \`write_chakra_trace()\`: Read/write Chakra .et files
-- \`get_node_dimension()\`: Determine parallelism dimension (1=DP, 2=PP, 3=TP)
-- \`build_dependency_graph()\`: Build forward/backward dependency graphs
-- \`topological_sort_comm_nodes()\`: Get comm nodes in execution order
+**Note**: Only rows where values change are written (transition-based).
 
 ## Verifying Output
-\`\`\`bash
-# Check if simulation completed successfully
+```bash
+# Check completion
 grep "finished" <log_file>
 
-# Check for any errors
-grep -E "(error|unreleased)" <log_file>
-
-# Check bandwidth output
-grep "_BW,sys\\[0\\]" <log_file> | head -6
-\`\`\`
+# Check bandwidth CSV
+head -10 <bw_csv_file>
+wc -l <bw_csv_file>
+```
 
 ## See Also
-- \`build.cursorrules\` - How to build ASTRA-Sim
-- \`bandwidth_extraction.cursorrules\` - How to extract and visualize bandwidth
-- \`trace_parsing.cursorrules\` - How to parse trace files
+- `build.cursorrules` - How to build ASTRA-Sim
+- `bandwidth_extraction.cursorrules` - How to extract and visualize bandwidth

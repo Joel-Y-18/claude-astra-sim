@@ -462,8 +462,7 @@ void Workload::issue_dep_free_nodes() {
         // Skip blocking if reconfiguration is disabled
         if (reconfiguration_enabled && 
             (node->type() == ChakraNodeType::COMM_SEND_NODE || 
-             node->type() == ChakraNodeType::COMM_COLL_NODE ||
-             node->type() == ChakraNodeType::COMM_RECV_NODE)) {
+             node->type() == ChakraNodeType::COMM_COLL_NODE)) {
             
             int node_dim = node_dimension(node);
             

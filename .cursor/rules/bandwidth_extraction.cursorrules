@@ -1,303 +1,138 @@
 # AstraSim Bandwidth Extraction Guide
 
 ## Overview
-Extract parallelism-specific bandwidth (DP/PP/TP) from AstraSim simulation logs and generate visualizations.
+Extract parallelism-specific bandwidth (DP/PP/TP) from AstraSim bandwidth CSV output and generate visualizations.
 
 ## Script Location
 ```
 oric/extract_parallelism_bw.py
 ```
 
-## Directory Organization
-Logs and graphs are organized by experiment type under `log/il1/8gpu_tp2_pp2_dp2/`:
-
-```
-log/il1/8gpu_tp2_pp2_dp2/
-├── grant/               # Original baseline results
-│   ├── log/             # Simulation logs
-│   └── graphs/          # CSV and SVG files
-├── reconfig/            # Reconfiguration experiments
-│   ├── log/
-│   └── graphs/
-└── separate_send_recv/  # NEW: Separate SEND/RECV bandwidth
-    ├── log/             # Contains analytical_8gpu_send_recv_bw.txt
-    └── graphs/          # Contains bw_agg_send.* and bw_sys0_send_recv.*
-```
-
-## Bandwidth Format Updates (Nov 2025)
-
-### New Separate SEND/RECV Format
-ASTRA-Sim now logs bandwidth separately for SEND and RECV operations:
-- **Log labels**: `DP_SEND_BW`, `DP_RECV_BW`, `PP_SEND_BW`, `PP_RECV_BW`, `TP_SEND_BW`, `TP_RECV_BW`
-- **Aggregated data**: Uses only SEND bandwidth to avoid double-counting
-- **Per-system data**: Includes both SEND and RECV bandwidth for complete view
-- **RECV bandwidth**: Mirrored from sender's SEND via global registry (not from receiver's RECV node)
-
-### CSV Output Formats
-1. **Aggregated CSV** (3 columns - SEND only):
-   ```csv
-   time_ns,dp_send_bytes_per_ns,pp_send_bytes_per_ns,tp_send_bytes_per_ns
-   ```
-
-2. **Per-System CSV** (6 columns - SEND + RECV):
-   ```csv
-   time_ns,dp_send_bytes_per_ns,dp_recv_bytes_per_ns,pp_send_bytes_per_ns,pp_recv_bytes_per_ns,tp_send_bytes_per_ns,tp_recv_bytes_per_ns
-   ```
-
-### Visualization
-- **SEND bandwidth**: Standard colors (blue=DP, orange=PP, green=TP)
-- **RECV bandwidth**: Purple variants with dashed lines (only in per-system plots)
-
-## Reconfiguration Logging Implementation
-Reconfiguration events are logged in `astra-sim/workload/Workload.cc`:
-- In `issue_coll_comm()` - for collective communications
-- In `issue_send_comm()` - for send operations
-- In `issue_recv_comm()` - for receive operations
-
-Each function detects dimension switches and logs:
-```cpp
-logger->info("RECONFIG_EVENT,sys[{}],{},{},{},{}", 
-             sys->id, Sys::boostedTick(), 
-             current_dimension, needed_dimension, RECONF_TICKS);
-```
-
-Delay constant defined at top of `Workload.cc`:
-```cpp
-#define RECONF_TICKS 10000000
-```
-
 ## Prerequisites
-- Use Docker image `astra-sim:viz` (has matplotlib/seaborn/pandas installed)
-- Or build it with: `docker build -t astra-sim:viz -f oric/Dockerfile.viz .`
+- Use Docker image `astra-sim:viz` (has matplotlib installed)
+
+## Input: Bandwidth CSV (from --bw-output-file)
+
+The simulation outputs bandwidth in a compact, transition-based CSV format:
+```csv
+t,s,ds,dr,ps,pr,ts,tr
+0,2,0.00,0.00,1.55,0.00,0.00,0.00
+2422870,2,0.00,0.00,3.15,0.00,51.11,0.00
+```
+
+| Column | Description |
+|--------|-------------|
+| `t` | Time in microseconds |
+| `s` | System ID |
+| `ds`,`dr` | DP SEND/RECV bandwidth (bytes/µs = MB/s) |
+| `ps`,`pr` | PP SEND/RECV bandwidth |
+| `ts`,`tr` | TP SEND/RECV bandwidth |
+
+**Note**: Only rows where values change are written (transition-based), reducing file size from ~3GB to ~700KB.
 
 ## Basic Command Structure
 ```bash
-docker run --rm -v $(pwd):/workspace/astra-sim astra-sim:viz \
-  python3 oric/extract_parallelism_bw.py LOG_FILE \
-  --out-agg AGG_CSV \
-  --out-sys0 SYS0_CSV \
-  --plot-agg AGG_PLOT \
-  --plot-sys0 SYS0_PLOT \
-  [OPTIONS]
+docker run --rm \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -w /workspace \
+  astra-sim:viz \
+  python3 oric/extract_parallelism_bw.py BW_CSV_FILE \
+    --plot-agg AGG_PLOT.svg \
+    --plot-sys0 SYS0_PLOT.svg \
+    [OPTIONS]
 ```
 
 ## Common Parameters
 
 ### Required
-- `LOG_FILE` - Path to simulation log file (e.g., `log/analytical_8gpu.txt`)
-- `--out-agg` - Output CSV for aggregated data (sum across all systems)
-- `--out-sys0` - Output CSV for system 0 only
-- `--plot-agg` - Output plot for aggregated data (.svg or .png)
-- `--plot-sys0` - Output plot for system 0 (.svg or .png)
+- `BW_CSV_FILE` - Path to bandwidth CSV file (from `--bw-output-file`)
 
-### Optional
+### Optional Outputs
+- `--out-agg` - Output CSV for aggregated data (sum across all systems)
+- `--out-sys0` - Output CSV for specific system
+- `--plot-agg` - Output plot for aggregated data (.svg or .png)
+- `--plot-sys0` - Output plot for specific system
+
+### Optional Filters
+- `--sys-id N` - System ID to extract (default: 0)
 - `--downsample N` - Reduce data points by factor N (default: 1)
-  - Recommended: 10 for large datasets
-  - Preserves transition points for accurate visualization
-- `--start-time-s T` - Filter data to start from time T seconds
-  - Example: `--start-time-s 400` to skip initialization phase
-- `--combined` - Plot all parallelisms on same axes (not separate subplots)
-  - Recommended for comparing DP/PP/TP activity
-- `--auto-xlim` - Auto-detect first non-zero point for x-axis start
+- `--start-time-s T` - Filter data starting from time T seconds
+- `--combined` - Plot all parallelisms on same axes
+- `--auto-xlim` - Auto-detect first non-zero point for x-axis
 - `--sparse` - Only output non-zero rows in CSV
 
 ## Example Usage
 
-### Standard Extraction (Separate Subplots)
+### Generate SVG Plots Only
 ```bash
-docker run --rm -v $(pwd):/workspace/astra-sim astra-sim:viz \
-  python3 oric/extract_parallelism_bw.py log/analytical_8gpu.txt \
-  --out-agg log/bw_agg.csv \
-  --out-sys0 log/bw_sys0.csv \
-  --plot-agg log/bw_agg.svg \
-  --plot-sys0 log/bw_sys0.svg \
-  --downsample 10 \
-  --auto-xlim
-```
-
-### NEW: Extract SEND/RECV Bandwidth (Separate Format)
-```bash
-# For logs with separate SEND/RECV bandwidth format
-cd /home/ori.cohen/astra-sim-pytorch
-
+cd /home/ori.cohen/astra-sim-pytorch && \
 docker run --rm \
-  -v "$(pwd):/workspace" \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
   -w /workspace \
   astra-sim:viz \
-  python3 oric/extract_parallelism_bw.py \
-    log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/log/analytical_8gpu_send_recv_bw.txt \
-    --out-agg log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/graphs/bw_agg_send.csv \
-    --out-sys0 log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/graphs/bw_sys0_send_recv.csv \
-    --plot-agg log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/graphs/bw_agg_send.svg \
-    --plot-sys0 log/il1/8gpu_tp2_pp2_dp2/separate_send_recv/graphs/bw_sys0_send_recv.svg \
+  python3 oric/extract_parallelism_bw.py log/bw_mlsynth_8gpu.csv \
+    --plot-agg log/mlsynth_8gpu_agg.svg \
+    --plot-sys0 log/mlsynth_8gpu_sys0.svg \
+    --sys-id 0
+```
+
+### With Downsampling and Time Filter
+```bash
+docker run --rm \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -w /workspace \
+  astra-sim:viz \
+  python3 oric/extract_parallelism_bw.py log/bw_pytorch_8gpu.csv \
+    --plot-agg log/pytorch_agg.svg \
+    --plot-sys0 log/pytorch_sys0.svg \
     --downsample 10 \
-    --auto-xlim
+    --start-time-s 400 \
+    --combined
 ```
-
-**Output:**
-- Aggregated plot: Only SEND bandwidth (no duplicates)
-- Sys0 plot: Both SEND and RECV bandwidth (RECV in purple, dashed lines)
-- CSV files: 3 columns (agg) or 6 columns (per-system)
-
-### Combined Plot Starting from 400s
-```bash
-docker run --rm -v $(pwd):/workspace/astra-sim astra-sim:viz \
-  python3 oric/extract_parallelism_bw.py log/analytical_8gpu.txt \
-  --out-agg log/bw_agg_400s.csv \
-  --out-sys0 log/bw_sys0_400s.csv \
-  --plot-agg log/bw_agg_400s_combined.svg \
-  --plot-sys0 log/bw_sys0_400s_combined.svg \
-  --downsample 10 \
-  --start-time-s 400 \
-  --combined
-```
-
-### High-Resolution Export
-```bash
-# For publication-quality figures, skip downsampling and use PNG
-docker run --rm -v $(pwd):/workspace/astra-sim astra-sim:viz \
-  python3 oric/extract_parallelism_bw.py log/analytical_8gpu.txt \
-  --out-agg log/bw_agg.csv \
-  --out-sys0 log/bw_sys0.csv \
-  --plot-agg log/bw_agg.png \
-  --plot-sys0 log/bw_sys0.png \
-  --start-time-s 400 \
-  --combined
-```
-
-## Reconfiguration Visualization
-
-The script automatically detects and visualizes reconfiguration events from the simulation log.
-
-### Reconfiguration Event Format
-Logged by AstraSim in `Workload.cc`:
-```
-RECONFIG_EVENT,sys[X],timestamp,from_dim,to_dim,delay_ticks
-```
-Example: `RECONFIG_EVENT,sys[0],418152694005,2,3,10000000`
-- System 0 switches from PP (2) to TP (3)
-- At timestamp 418152694005 nanoseconds
-- Delay duration: 10000000 ticks
-
-### Dimension Mapping
-- **1** = DP (Data Parallel)
-- **2** = PP (Pipeline Parallel)
-- **3** = TP (Tensor Parallel)
-
-### Visualization
-Reconfiguration delays are shown as **vertical colored spans** on the bandwidth plot:
-- **Light red** (#FFE5E5): DP↔PP transitions
-- **Light blue** (#E5F5FF): DP↔TP transitions
-- **Light yellow** (#FFFFE5): PP↔TP transitions
-- Spans are semi-transparent (alpha=0.3 for combined, 0.2 for subplots)
-- Full height of graph to clearly mark the delay period
-- Legend shows which transition types occurred
-
-### How it Works
-1. Script parses `RECONFIG_EVENT` lines from log
-2. Extracts start time and delay duration
-3. Draws `axvspan` from start to start+delay
-4. Colors based on (from_dim, to_dim) tuple
-5. Aggregated plot shows all systems' reconfigs
-6. System 0 plot shows only sys[0] reconfigs
 
 ## Output Format
 
-### CSV Format
+### CSV Output (if requested)
+```csv
+time_ns,dp_send_bytes_per_ns,dp_recv_bytes_per_ns,pp_send_bytes_per_ns,pp_recv_bytes_per_ns,tp_send_bytes_per_ns,tp_recv_bytes_per_ns
 ```
-time_ns,dp_bytes_per_ns,pp_bytes_per_ns,tp_bytes_per_ns
-428200000,0.0,0.0,55.82
-428300000,0.0,0.0,55.82
-...
-```
-- **time_ns**: Simulation time in nanoseconds
-- **dp/pp/tp_bytes_per_ns**: Bandwidth in bytes per nanosecond (= GB/s)
-- Note: 1 byte/ns = 1 GB/s
 
-### Plot Types
-
-#### Separate Subplots (default)
-- Three vertically stacked plots (one per dimension)
-- Filled areas with thin borders
-- Good for detailed per-dimension analysis
-
-#### Combined Plot (--combined flag)
-- All three dimensions on same axes
-- Line plots with different colors:
-  - **Blue**: DP (Data Parallel)
-  - **Orange**: PP (Pipeline Parallel)
-  - **Green**: TP (Tensor Parallel)
-- Good for comparing relative activity
+### Plots
+- **Aggregated**: Only SEND bandwidth (no duplicates across systems)
+- **Per-system**: Both SEND and RECV bandwidth
+- **RECV**: Shown as purple dashed lines
 
 ### SVG vs PNG
-- **SVG**: Vector format, infinite zoom without quality loss (recommended)
-- **PNG**: Raster format at 300 DPI (for publications)
-
-## Interactive Visualization
-
-HTML-based interactive viewer available:
-```bash
-# Open in browser
-oric/interactive_bw_viewer.html
-
-# Can load CSV files directly and zoom/pan interactively
-```
-
-## Troubleshooting
-
-### No bandwidth data in log
-- Ensure simulation completed successfully
-- Check log for "DP_BW", "PP_BW", "TP_BW" entries
-- Verify Statistics::dump_parallelism_bw_timeseries() is called
-
-### Matplotlib not available
-- Always use `astra-sim:viz` docker image, not base `astra-sim:latest`
-- If image doesn't exist: `docker build -t astra-sim:viz -f oric/Dockerfile.viz .`
-
-### Plot is too large/slow
-- Increase `--downsample` value (try 50 or 100)
-- Use `--start-time-s` to skip initialization
-- Use `--sparse` to reduce CSV size
-
-### Wrong time range
-- Use `--start-time-s` to filter early simulation time
-- Use `--auto-xlim` to automatically skip zero regions
-- Check CSV to see actual time range: `head -2 log/bw_agg.csv && tail -2 log/bw_agg.csv`
+- **SVG**: Vector format, infinite zoom (recommended)
+- **PNG**: Raster format at 300 DPI
 
 ## Quick Reference
 
 ```bash
-# Most common usage pattern
-cd /home/ori.cohen/astra-sim-pytorch
-
-docker run --rm -v $(pwd):/workspace/astra-sim astra-sim:viz \
-  python3 oric/extract_parallelism_bw.py log/analytical_8gpu_final.txt \
-  --out-agg log/bw_agg_8gpu_400s.csv \
-  --out-sys0 log/bw_sys0_8gpu_400s.csv \
-  --plot-agg log/bw_agg_8gpu_400s_combined.svg \
-  --plot-sys0 log/bw_sys0_8gpu_400s_combined.svg \
-  --downsample 10 \
-  --start-time-s 400 \
-  --combined
+# Most common usage - generate plots from bandwidth CSV
+cd /home/ori.cohen/astra-sim-pytorch && \
+docker run --rm \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -w /workspace \
+  astra-sim:viz \
+  python3 oric/extract_parallelism_bw.py log/bw_output.csv \
+    --plot-agg log/bw_agg.svg \
+    --plot-sys0 log/bw_sys0.svg
 ```
 
-## Statistics Summary
+## Troubleshooting
 
-After extraction, compute summary statistics:
-```bash
-python3 -c "
-import csv
-dp, pp, tp = [], [], []
-with open('log/bw_agg.csv') as f:
-    reader = csv.DictReader(f)
-    for row in reader:
-        dp.append(float(row['dp_bytes_per_ns']))
-        pp.append(float(row['pp_bytes_per_ns']))
-        tp.append(float(row['tp_bytes_per_ns']))
+### No data in CSV
+- Ensure simulation completed successfully
+- Check that `--bw-output-file` was provided to simulation
 
-print(f'DP: max={max(dp):.2f} GB/s, avg={sum(dp)/len(dp):.2f} GB/s')
-print(f'PP: max={max(pp):.2f} GB/s, avg={sum(pp)/len(pp):.2f} GB/s')
-print(f'TP: max={max(tp):.2f} GB/s, avg={sum(tp)/len(tp):.2f} GB/s')
-"
-```
+### Matplotlib not available
+- Use `astra-sim:viz` docker image, not `astra-sim:latest`
 
+### Plot is too large/slow
+- Increase `--downsample` value
+- Use `--start-time-s` to skip initialization
+
+## See Also
+- `running_analytical.cursorrules` - How to run simulations
+- `build.cursorrules` - How to build ASTRA-Sim
