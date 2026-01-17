@@ -219,35 +219,13 @@ def to_vectors(series, include_recv=False):
     sorted_ticks = sorted(all_ticks)
     bin_size = 10000  # 10 microseconds
     
-    # Track which points should be forced to zero (gap boundaries)
-    force_zero = set()
+    # For step plots, we don't need to insert zeros at gaps.
+    # The step plot will hold the last value constant until the next transition.
+    # This gives correct visualization where bandwidth is continuous between transitions.
+    sparse_ticks = sorted_ticks
+    force_zero = set()  # No forced zeros - step plot handles gaps correctly
     
-    # Add zero points at gap boundaries (not filling the entire gap)
-    # This prevents false interpolation while keeping data sparse
-    sparse_ticks = []
-    for i, tick in enumerate(sorted_ticks):
-        # Add the actual data point
-        sparse_ticks.append(tick)
-        
-        # Check if there's a gap to the next point
-        if i < len(sorted_ticks) - 1:
-            next_tick = sorted_ticks[i + 1]
-            gap = next_tick - tick
-            # If gap is larger than 2 bins, add zero boundaries
-            if gap > 2 * bin_size:
-                # Add zero point right after current (end of activity)
-                zero_after = tick + bin_size
-                sparse_ticks.append(zero_after)
-                force_zero.add(zero_after)
-                # Add zero point right before next (start of next activity)
-                zero_before = next_tick - bin_size
-                sparse_ticks.append(zero_before)
-                force_zero.add(zero_before)
-    
-    # Remove duplicates and sort
-    sparse_ticks = sorted(set(sparse_ticks))
-    
-    # Fill in values, forcing zero for boundary points
+    # Fill in values
     if include_recv:
         dp_send, dp_recv = [], []
         pp_send, pp_recv = [], []
