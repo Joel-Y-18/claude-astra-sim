@@ -91,17 +91,22 @@ class Workload : public Callable {
     // Flag to enable/disable reconfiguration (set to false to skip all reconfig blocking)
     static bool reconfiguration_enabled;
     
-    // Per-stage dimension tracking (replaces per-sys current_dimension, is_reconfiguring, target_dimension)
+    // Per-stage dimension tracking (for collective: TP/DP)
     static std::map<int, int> stage_current_dimension;      // stage -> current dimension
     static std::map<int, bool> stage_is_reconfiguring;      // stage -> is reconfig in progress
     static std::map<int, int> stage_target_dimension;       // stage -> target dimension
+    
+    // Per-node PP dimension tracking (PP uses per-node state, no barrier)
+    bool pp_is_reconfiguring = false;                       // this node's PP reconfig in progress
+    int pp_current_dimension = 0;                           // this node's current PP dimension
+    int pp_target_dimension = 0;                            // this node's target PP dimension
     
     // Barrier state for stage-wide synchronization
     static std::map<int, std::set<int>> stage_reconfig_ready_8b;  // stage -> sys ready (reconfig_before)
     static std::map<int, std::set<int>> stage_reconfig_ready_8a;  // stage -> sys ready (reconfig_after)
     
-    // Initialize pipeline stages from comm_groups topology
-    static void initialize_pipeline_stages(const std::string& comm_group_filename, int total_ranks);
+    // Initialize pipeline stages from physical_dims [DP, PP, TP]
+    static void initialize_pipeline_stages(const std::string& comm_group_filename, int total_ranks, const std::vector<int>& physical_dims);
     
     // Check if all sys in stage are ready for reconfig, and if so, start it
     bool try_start_stage_reconfig(int stage_idx, int transition, bool is_8b, uint64_t trigger_node_id);
