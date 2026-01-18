@@ -364,10 +364,21 @@ void Statistics::dump_parallelism_bw_timeseries() const {
             }
         };
         
-        // Add zero boundaries for PP operations (to ensure proper transitions)
-        if (p == OperatorStatistics::CommParallelism::PP) {
-            if (is_send) add_zero_boundaries(pp_send_bw);
-            if (is_recv) add_zero_boundaries(pp_recv_bw);
+        // Add zero boundaries for all parallelism types (to ensure proper transitions)
+        switch (p) {
+            case OperatorStatistics::CommParallelism::DP:
+                if (is_send) add_zero_boundaries(dp_send_bw);
+                if (is_recv) add_zero_boundaries(dp_recv_bw);
+                break;
+            case OperatorStatistics::CommParallelism::PP:
+                if (is_send) add_zero_boundaries(pp_send_bw);
+                if (is_recv) add_zero_boundaries(pp_recv_bw);
+                break;
+            case OperatorStatistics::CommParallelism::TP:
+                if (is_send) add_zero_boundaries(tp_send_bw);
+                if (is_recv) add_zero_boundaries(tp_recv_bw);
+                break;
+            default: break;
         }
         
         for (Tick t = cs; t < e; t += bin) {

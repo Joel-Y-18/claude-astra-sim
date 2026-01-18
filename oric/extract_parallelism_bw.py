@@ -118,18 +118,19 @@ def parse_bw_csv(csv_path: str, target_sys_id: int = 0):
                 tr = float(row["tr"])
                 
                 # Update aggregated series (sum all systems, SEND only)
-                if ds > 0: agg_data["DP_SEND_BW"][time_ns] += ds
-                if ps > 0: agg_data["PP_SEND_BW"][time_ns] += ps
-                if ts > 0: agg_data["TP_SEND_BW"][time_ns] += ts
+                # Include zero values to show bandwidth transitions properly
+                agg_data["DP_SEND_BW"][time_ns] += ds
+                agg_data["PP_SEND_BW"][time_ns] += ps
+                agg_data["TP_SEND_BW"][time_ns] += ts
                 
                 # Update target system series (all 6 values)
                 if sys_id == target_sys_id:
-                    if ds > 0: sys_data["DP_SEND_BW"][time_ns] += ds
-                    if dr > 0: sys_data["DP_RECV_BW"][time_ns] += dr
-                    if ps > 0: sys_data["PP_SEND_BW"][time_ns] += ps
-                    if pr > 0: sys_data["PP_RECV_BW"][time_ns] += pr
-                    if ts > 0: sys_data["TP_SEND_BW"][time_ns] += ts
-                    if tr > 0: sys_data["TP_RECV_BW"][time_ns] += tr
+                    sys_data["DP_SEND_BW"][time_ns] += ds
+                    sys_data["DP_RECV_BW"][time_ns] += dr
+                    sys_data["PP_SEND_BW"][time_ns] += ps
+                    sys_data["PP_RECV_BW"][time_ns] += pr
+                    sys_data["TP_SEND_BW"][time_ns] += ts
+                    sys_data["TP_RECV_BW"][time_ns] += tr
     
     print(f"Parsed {bw_count} BW rows and {reconfig_count} RECONFIG rows from CSV")
     
