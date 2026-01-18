@@ -347,6 +347,29 @@ void Statistics::dump_parallelism_bw_timeseries() const {
         double avg_bw = static_cast<double>(bytes) / duration; // bytes/ns
         // Spread over bins proportionally
         Tick cs = (s / bin) * bin;
+        
+        // Helper to add zero boundary markers for a specific map
+        auto add_zero_boundaries = [&](std::map<Tick, double>& bw_map) {
+            // Add zero bin BEFORE transfer starts
+            if (cs >= bin) {
+                Tick before_bin = cs - bin;
+                if (bw_map.find(before_bin) == bw_map.end()) {
+                    bw_map[before_bin] = 0.0;
+                }
+            }
+            // Add zero bin AFTER transfer ends
+            Tick after_bin = ((e / bin) + 1) * bin;
+            if (bw_map.find(after_bin) == bw_map.end()) {
+                bw_map[after_bin] = 0.0;
+            }
+        };
+        
+        // Add zero boundaries for PP operations (to ensure proper transitions)
+        if (p == OperatorStatistics::CommParallelism::PP) {
+            if (is_send) add_zero_boundaries(pp_send_bw);
+            if (is_recv) add_zero_boundaries(pp_recv_bw);
+        }
+        
         for (Tick t = cs; t < e; t += bin) {
             Tick seg_s = std::max<Tick>(t, s);
             Tick seg_e = std::min<Tick>(t + bin, e);
@@ -383,12 +406,28 @@ void Statistics::dump_parallelism_bw_timeseries() const {
         double duration = static_cast<double>(e - s);
         double avg_bw = static_cast<double>(bytes) / duration;
         Tick cs = (s / bin) * bin;
+        
+        // Add zero bin BEFORE transfer starts (to mark transition from 0 to bw)
+        if (cs >= bin) {
+            Tick before_bin = cs - bin;
+            if (peer_recv_bw[{peer_rank, p}].find(before_bin) == peer_recv_bw[{peer_rank, p}].end()) {
+                peer_recv_bw[{peer_rank, p}][before_bin] = 0.0;
+            }
+        }
+        
+        // Add bandwidth bins during transfer
         for (Tick t = cs; t < e; t += bin) {
             Tick seg_s = std::max<Tick>(t, s);
             Tick seg_e = std::min<Tick>(t + bin, e);
             if (seg_e <= seg_s) continue;
             double contrib = avg_bw;
             peer_recv_bw[{peer_rank, p}][t] += contrib;
+        }
+        
+        // Add zero bin AFTER transfer ends (to mark transition from bw to 0)
+        Tick after_bin = ((e / bin) + 1) * bin;
+        if (peer_recv_bw[{peer_rank, p}].find(after_bin) == peer_recv_bw[{peer_rank, p}].end()) {
+            peer_recv_bw[{peer_rank, p}][after_bin] = 0.0;
         }
     };
     
@@ -409,11 +448,13 @@ void Statistics::dump_parallelism_bw_timeseries() const {
             // ALSO add to the peer's receive bandwidth (logged from sender's perspective)
             add_peer_recv_interval(st.comm_dst.value(), st.start_time, st.end_time,
                                   st.comm_size.value(), st.comm_parallelism.value());
-        } else {
-            // Collective operation: Just add to our send bandwidth
+        } else if (st.is_send_like.has_value() && st.is_send_like.value()) {
+            // Collective operation (not P2P but is_send_like): add to send bandwidth
             add_interval(st.start_time, st.end_time, st.comm_size.value(),
                        st.comm_parallelism.value(), true, false);
         }
+        // Note: RECV operations (!is_send_like) are NOT added here - 
+        // their bandwidth is recorded by the sender via add_peer_recv_interval
     }
 
     // Collect all unique time bins for this system
@@ -489,11 +530,11 @@ void Statistics::dump_parallelism_bw_timeseries() const {
                     double tr = peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::TP}].count(t) ?
                                 peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::TP}][t] : 0.0;
                     
-                    // Only write if values changed
+                    // Only write if values changed (including transitions to/from zero)
                     const double eps = 0.01;
                     bool changed = (std::abs(dr - prev_dr) > eps || std::abs(pr - prev_pr) > eps || 
                                    std::abs(tr - prev_tr) > eps);
-                    if (changed && (dr > 0 || pr > 0 || tr > 0)) {
+                    if (changed) {
                         bw_csv << time_us << "," << peer_rank << ","
                                << "0," << dr << ",0," << pr << ",0," << tr << "\n";
                         prev_dr = dr; prev_pr = pr; prev_tr = tr;
