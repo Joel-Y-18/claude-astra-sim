@@ -101,7 +101,7 @@ void Workload::initialize_pipeline_stages(const std::string& comm_group_filename
     
     std::cout << "[PHASE3] Using physical_dims: DP=" << dp_size << ", PP=" << pp_size 
               << ", TP=" << tp_size << std::endl;
-    
+            
     // Create PP stages
     for (int stage = 0; stage < pp_size; stage++) {
         pipeline_stages.push_back(std::set<int>());
@@ -114,17 +114,17 @@ void Workload::initialize_pipeline_stages(const std::string& comm_group_filename
         pipeline_stages[pp_stage].insert(rank);
         sys_to_stage[rank] = pp_stage;
     }
-    
+        
     std::cout << "[PHASE3] Created " << pipeline_stages.size() << " pipeline stages:" << std::endl;
-    for (size_t i = 0; i < pipeline_stages.size(); i++) {
-        std::cout << "  Stage " << i << ": {";
-        bool first = true;
-        for (int r : pipeline_stages[i]) {
-            if (!first) std::cout << ", ";
-            std::cout << r;
-            first = false;
-        }
-        std::cout << "}" << std::endl;
+        for (size_t i = 0; i < pipeline_stages.size(); i++) {
+            std::cout << "  Stage " << i << ": {";
+            bool first = true;
+            for (int r : pipeline_stages[i]) {
+                if (!first) std::cout << ", ";
+                std::cout << r;
+                first = false;
+            }
+            std::cout << "}" << std::endl;
     }
     
     stages_initialized = true;
@@ -425,29 +425,29 @@ void Workload::issue_dep_free_nodes() {
                     int actual_from_dim = stage_current_dimension[my_stage];
                     int actual_encoded = actual_from_dim * 10 + to_dim;
                     
-                    if (stage_current_dimension[my_stage] == to_dim) {
-                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                                  << " already in target dim=" << to_dim << ", issuing" << std::endl;
+                if (stage_current_dimension[my_stage] == to_dim) {
+                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                              << " already in target dim=" << to_dim << ", issuing" << std::endl;
                     } else if (stage_is_reconfiguring[my_stage]) {
-                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                                  << " BLOCKED: reconfig in progress for stage " << my_stage << std::endl;
+                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                              << " BLOCKED: reconfig in progress for stage " << my_stage << std::endl;
                         continue;
                     } else if (num_using_dimension == 0) {
-                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
                                   << " trying barrier " << actual_from_dim << "->" << to_dim 
                                   << " (trace said " << from_dim << "->" << to_dim << ")" << std::endl;
                         bool started = try_start_stage_reconfig(my_stage, actual_encoded, true, node_id);
-                        if (!started) {
-                            std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                    if (!started) {
+                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
                                       << " BLOCKED: waiting for barrier" << std::endl;
-                            continue;
-                        }
-                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                                  << " BLOCKED: reconfig started" << std::endl;
                         continue;
+                    }
+                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                                  << " BLOCKED: reconfig started" << std::endl;
+                    continue;
                     } else {
-                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                                  << " BLOCKED: num_using_dim=" << num_using_dimension << std::endl;
+                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                              << " BLOCKED: num_using_dim=" << num_using_dimension << std::endl;
                         continue;
                     }
                 }
@@ -457,9 +457,11 @@ void Workload::issue_dep_free_nodes() {
         // Reconfiguration blocking for comm nodes
         // ALL dims now use per-stage state (PP no longer per-node)
         // Skip blocking if reconfiguration is disabled
-        if (reconfiguration_enabled && 
-            (node->type() == ChakraNodeType::COMM_SEND_NODE || 
-             node->type() == ChakraNodeType::COMM_COLL_NODE)) {
+        const bool is_comm_node =
+            node->type() == ChakraNodeType::COMM_SEND_NODE ||
+            node->type() == ChakraNodeType::COMM_RECV_NODE ||
+            node->type() == ChakraNodeType::COMM_COLL_NODE;
+        if (reconfiguration_enabled && is_comm_node) {
             
             int node_dim = node_dimension(node);
             
@@ -469,23 +471,23 @@ void Workload::issue_dep_free_nodes() {
                           << " dim=" << node_dim << " BLOCKED: stage reconfiguring" << std::endl;
                 continue;
             } else {
-                
+            
                 // Initialize stage_current_dimension on first comm
-                if (stage_current_dimension[my_stage] == 0 && node_dim != 0) {
-                    std::lock_guard<std::mutex> lock(stage_mutex);
-                    if (stage_current_dimension[my_stage] == 0) {
+            if (stage_current_dimension[my_stage] == 0 && node_dim != 0) {
+                std::lock_guard<std::mutex> lock(stage_mutex);
+                if (stage_current_dimension[my_stage] == 0) {
                         stage_current_dimension[my_stage] = node_dim;
-                        std::cout << "[DIM_INIT] sys[" << sys->id << "] stage " << my_stage
-                                  << " initialized to dim=" << node_dim << std::endl;
-                    }
+                    std::cout << "[DIM_INIT] sys[" << sys->id << "] stage " << my_stage
+                              << " initialized to dim=" << node_dim << std::endl;
                 }
-                
+            }
+            
                 // Block on dimension mismatch
-                if (node_dim != 0 && stage_current_dimension[my_stage] != 0 && 
-                    node_dim != stage_current_dimension[my_stage]) {
-                    std::cout << "[COMM_BLOCK] sys[" << sys->id << "] node #" << node_id
-                              << " dim=" << node_dim << " BLOCKED: stage_dim=" << stage_current_dimension[my_stage] << std::endl;
-                    continue;
+            if (node_dim != 0 && stage_current_dimension[my_stage] != 0 && 
+                node_dim != stage_current_dimension[my_stage]) {
+                std::cout << "[COMM_BLOCK] sys[" << sys->id << "] node #" << node_id
+                          << " dim=" << node_dim << " BLOCKED: stage_dim=" << stage_current_dimension[my_stage] << std::endl;
+                continue;
                 }
             }
         }

@@ -21,27 +21,21 @@ The 10ms reconfiguration delay happens once per stage, not per system.
 
 ### Multi-Stage Pipeline Parallelism (PP > 2)
 
-**Additional Limitation:** The pipeline stage detection algorithm assumes **exactly 2 pipeline stages** (PP=2).
+**Status: FIXED (Jan 2026)**
 
-The algorithm identifies PP pairs from `comm_groups.json` by finding size-2 communication groups where ranks differ by `total_ranks / 2`. For example, with 8 GPUs:
-- PP pairs: [0,4], [1,5], [2,6], [3,7]
-- Stage 0: {0, 1, 2, 3} (first rank of each PP pair)
-- Stage 1: {4, 5, 6, 7} (second rank of each PP pair)
+The pipeline stage detection algorithm now uses `physical_dims` from the network configuration to correctly calculate PP stages for any PP size:
 
-This heuristic **will not work correctly** for PP > 2.
+```cpp
+// pp_stage = (rank / tp_size) % pp_size
+// This matches MLSynth's rank formula:
+// npu_id = dp_group * (pp_size * tp_size) + pp_stage * tp_size + tp_shard
+```
 
-### Future Work Required
+For example, with 8 GPUs (DP=2, PP=2, TP=2):
+- Stage 0: {0, 1, 4, 5} (ranks where pp_stage=0)
+- Stage 1: {2, 3, 6, 7} (ranks where pp_stage=1)
 
-To properly implement Phase 3 global sync:
-
-1. **Avoid blocking during barrier wait** - Instead of blocking when barrier isn't complete, continue processing non-reconfig nodes
-2. **Use deferred reconfiguration** - When all sys in stage are ready, schedule reconfig events for all at a synchronized tick
-3. **Handle inter-stage dependencies** - Ensure PP communications can complete before blocking for reconfig
-
-To support PP > 2:
-1. Build a PP communication graph from SEND/RECV patterns
-2. Detect actual pipeline depth from graph structure
-3. Group ranks by their position in the pipeline chain
+This works correctly for any PP size (PP=2, PP=4, etc.).
 
 ### Files Affected
 
