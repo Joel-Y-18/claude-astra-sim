@@ -1,0 +1,15 @@
+{
+    "scheduling-policy": "LIFO",
+    "endpoint-delay": 10,
+    "active-chunks-per-dimension": 2,
+    "preferred-dataset-splits": 1,
+    "all-reduce-implementation": ["ring", "ring", "ring", "ring"],
+    "all-gather-implementation": ["ring", "ring", "ring", "ring"],
+    "reduce-scatter-implementation": ["ring", "ring", "ring", "ring"],
+    "all-to-all-implementation": ["oneDirect1", "oneDirect1", "oneDirect1", "oneDirect1"],
+    "collective-optimization": "localBWAware",
+    "local-mem-bw": 1600,
+    "roofline-enabled": 1,
+    "peak-perf": 900,
+    "trace-enabled": 0
+}
