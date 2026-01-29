@@ -84,7 +84,7 @@ class Statistics {
             network_bandwidth;  // Achieved bandwidth in bytes/ns
 
         // parallelism classification (for communication nodes)
-        enum class CommParallelism { DP, PP, TP, UNKNOWN };
+        enum class CommParallelism { DP, PP, TP, EP, UNKNOWN };
         std::optional<CommParallelism> comm_parallelism;  // if COMM
         std::optional<bool> is_send_like;  // true for SEND and collectives, false for RECV
         std::optional<uint32_t> comm_src;  // source rank for point-to-point

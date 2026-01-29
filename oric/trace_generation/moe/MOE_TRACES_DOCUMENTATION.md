@@ -159,3 +159,101 @@ torchrun --nproc_per_node=8 scripts/run_megatron_qwen_hf_router.py \
 # Consolidate
 python scripts/consolidate_traffic.py output/traffic output/
 ```
+
+## Visualization Scripts
+
+Scripts for analyzing and visualizing traffic data are in `viz/`:
+
+```
+moe/
+├── viz/
+│   ├── extract_expert_data.py          # Convert .pt to lightweight JSON
+│   ├── visualize_expert_distribution.py # Expert access heatmaps
+│   └── visualize_traffic_matrix.py      # Traffic matrix visualization
+```
+
+### Step 1: Extract Data (requires torch)
+
+Converts large .pt files (~1GB) to lightweight JSON (~5MB) by extracting only `tokens_per_expert`:
+
+```bash
+docker run --rm -v "$(pwd):/workspace" -v "/data:/data" -w /workspace \
+  registry.gitlab.com/ori9000/my-astra-sim/megatron-trace:v3 \
+  python3 oric/trace_generation/moe/viz/extract_expert_data.py \
+  <trace_dir>/traffic
+```
+
+Output: `<trace_dir>/viz/expert_data.json`
+
+### Step 2: Visualize (requires matplotlib)
+
+Generate traffic matrix heatmaps:
+
+```bash
+docker run --rm -v "$(pwd):/workspace" -v "/data:/data" -w /workspace \
+  astra-sim:viz \
+  python3 oric/trace_generation/moe/viz/visualize_expert_distribution.py \
+  <trace_dir>/viz/expert_data.json --layer 1
+```
+
+Output: `<trace_dir>/viz/expert_dist_layer{N}.svg`
+
+## Available Traces
+
+Traces are stored in `/data/oric/moe/traces/`:
+
+| Directory | GPUs | Experts | Steps | Notes |
+|-----------|------|---------|-------|-------|
+| `qwen57b_16gpu_20260124_173143_loaded_weights/` | 8 ranks | 16 | 2800 | HF router weights loaded |
+| `qwen57b_64gpu_20260125_181416/` | 64 ranks | 64 | 84 | 1 expert per rank |
+
+## Data Size Explanation
+
+The `.pt` files are large (~1GB each) because they store:
+
+| Field | Shape | Size | Purpose |
+|-------|-------|------|---------|
+| `tokens_per_expert` | `[num_steps, num_experts]` | ~0.4 MB | Token counts (what you need) |
+| `indices` | `[num_steps, seq_len, topk]` | ~730 MB | Per-token routing decisions |
+| `probs` | `[num_steps, seq_len, topk]` | ~365 MB | Routing probabilities |
+
+For visualization, only `tokens_per_expert` is needed. Use `extract_expert_data.py` to get the lightweight version.
+
+## Traffic Matrix Interpretation
+
+The NxN traffic matrix shows token flow from source to destination experts:
+
+- **Rows**: Source expert (where tokens originate)
+- **Columns**: Destination expert (where tokens are routed)
+- **Cell value**: Number of tokens from source → destination
+
+### Expected Patterns
+
+With Expert Parallelism (EP), each rank processes different data, but:
+- The **router weights are shared** globally
+- Random token inputs produce **highly correlated** routing (~99% correlation between sources)
+- **Vertical stripes** indicate router bias toward certain "hot" experts
+
+### Load Imbalance
+
+Example from 64-expert trace:
+- Min tokens to an expert: 11,189
+- Max tokens to an expert: 55,887
+- **Imbalance ratio: 5x**
+
+This is a known MoE challenge - some experts receive much more traffic than others.
+
+## Known Limitation: Random Input Tokens
+
+Current profiling uses `torch.randint()` for input tokens:
+
+```python
+input_ids = torch.randint(0, vocab_size, (batch_size, seq_length), device=device)
+```
+
+**Impact:**
+- Random tokens have uniform distribution (unrealistic)
+- Real text follows Zipf's law (some tokens much more common)
+- Routing patterns may not reflect production behavior
+
+**To fix:** Use real tokenized text from datasets like WikiText or C4.

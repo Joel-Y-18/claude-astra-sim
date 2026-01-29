@@ -28,10 +28,10 @@ void Statistics::init_bw_csv() {
         std::cerr << "[ERROR] Failed to open bandwidth output file: " << bw_output_file << std::endl;
         return;
     }
-    // Compact CSV header - one row per time bin with all 6 BW values
-    // t=time_us, s=sys_id, ds/dr/ps/pr/ts/tr = dp_send/dp_recv/pp_send/pp_recv/tp_send/tp_recv
-    // For RECONFIG rows: t,s,R,event,from_to,delay_us (last 3 cols = 0)
-    bw_csv << "t,s,ds,dr,ps,pr,ts,tr\n";
+    // Compact CSV header - one row per time bin with all 8 BW values
+    // t=time_us, s=sys_id, ds/dr/ps/pr/ts/tr/es/er = dp_send/dp_recv/pp_send/pp_recv/tp_send/tp_recv/ep_send/ep_recv
+    // For RECONFIG rows: t,s,R,event,from_to,delay_us (remaining cols = 0)
+    bw_csv << "t,s,ds,dr,ps,pr,ts,tr,es,er\n";
     bw_csv_initialized = true;
     std::cout << "[BW_CSV] Initialized bandwidth output file: " << bw_output_file << std::endl;
 }
@@ -48,13 +48,13 @@ void Statistics::write_reconfig_event(uint64_t time_ns, int sys_id,
                                       int from_dim, int to_dim, uint64_t delay_ns) {
     std::lock_guard<std::mutex> lock(bw_csv_mutex);
     if (!bw_csv_initialized || !bw_csv.is_open()) return;
-    // Write RECONFIG as special row: t,s,R,event,from_to,delay_us,0,0
+    // Write RECONFIG as special row: t,s,R,event,from_to,delay_us,0,0,0,0
     // Using "R" marker, remaining cols filled with reconfig data
     uint64_t time_us = time_ns / 1000;
     uint64_t delay_us = delay_ns / 1000;
     char event_char = (event_type[0] == 'S') ? 'S' : 'C';  // S=START, C=COMPLETE
     bw_csv << time_us << "," << sys_id << ",R," << event_char << ","
-           << from_dim << "_" << to_dim << "," << delay_us << ",0,0\n";
+           << from_dim << "_" << to_dim << "," << delay_us << ",0,0,0,0\n";
 }
 
 void Statistics::close_bw_csv() {
@@ -121,6 +121,7 @@ void Statistics::record_start(std::shared_ptr<Chakra::ETFeederNode> node,
                     if (true_idx == 0) p = OperatorStatistics::CommParallelism::DP;
                     else if (true_idx == 1) p = OperatorStatistics::CommParallelism::PP;
                     else if (true_idx == 2) p = OperatorStatistics::CommParallelism::TP;
+                    else if (true_idx == 3) p = OperatorStatistics::CommParallelism::EP;
                 }
             }
         } else if (nt == ChakraNodeType::COMM_SEND_NODE || nt == ChakraNodeType::COMM_RECV_NODE) {
@@ -338,6 +339,7 @@ void Statistics::dump_parallelism_bw_timeseries() const {
     std::map<Tick, double> dp_send_bw, dp_recv_bw;
     std::map<Tick, double> pp_send_bw, pp_recv_bw;
     std::map<Tick, double> tp_send_bw, tp_recv_bw;
+    std::map<Tick, double> ep_send_bw, ep_recv_bw;
 
     auto add_interval = [&](Tick s, Tick e, uint64_t bytes,
                             OperatorStatistics::CommParallelism p,
@@ -378,6 +380,10 @@ void Statistics::dump_parallelism_bw_timeseries() const {
                 if (is_send) add_zero_boundaries(tp_send_bw);
                 if (is_recv) add_zero_boundaries(tp_recv_bw);
                 break;
+            case OperatorStatistics::CommParallelism::EP:
+                if (is_send) add_zero_boundaries(ep_send_bw);
+                if (is_recv) add_zero_boundaries(ep_recv_bw);
+                break;
             default: break;
         }
         
@@ -401,6 +407,10 @@ void Statistics::dump_parallelism_bw_timeseries() const {
                 case OperatorStatistics::CommParallelism::TP:
                     if (is_send) tp_send_bw[key] += contrib;
                     if (is_recv) tp_recv_bw[key] += contrib;
+                    break;
+                case OperatorStatistics::CommParallelism::EP:
+                    if (is_send) ep_send_bw[key] += contrib;
+                    if (is_recv) ep_recv_bw[key] += contrib;
                     break;
                 default: break;
             }
@@ -477,6 +487,8 @@ void Statistics::dump_parallelism_bw_timeseries() const {
     for (const auto& [t, _] : pp_recv_bw) all_bins.insert(t);
     for (const auto& [t, _] : tp_send_bw) all_bins.insert(t);
     for (const auto& [t, _] : tp_recv_bw) all_bins.insert(t);
+    for (const auto& [t, _] : ep_send_bw) all_bins.insert(t);
+    for (const auto& [t, _] : ep_recv_bw) all_bins.insert(t);
     
     // Write TRANSITION-BASED rows - only when values change
     // Format: t,s,ds,dr,ps,pr,ts,tr (time_us, sys_id, 6 bw values with 2 decimal precision)
@@ -486,7 +498,7 @@ void Statistics::dump_parallelism_bw_timeseries() const {
             bw_csv << std::fixed << std::setprecision(2);
             
             // Track previous values to detect changes
-            double prev_ds = -1, prev_dr = -1, prev_ps = -1, prev_pr = -1, prev_ts = -1, prev_tr = -1;
+            double prev_ds = -1, prev_dr = -1, prev_ps = -1, prev_pr = -1, prev_ts = -1, prev_tr = -1, prev_es = -1, prev_er = -1;
             size_t rows_written = 0;
             
             for (Tick t : all_bins) {
@@ -497,17 +509,20 @@ void Statistics::dump_parallelism_bw_timeseries() const {
                 double pr = pp_recv_bw.count(t) ? pp_recv_bw[t] : 0.0;
                 double ts = tp_send_bw.count(t) ? tp_send_bw[t] : 0.0;
                 double tr = tp_recv_bw.count(t) ? tp_recv_bw[t] : 0.0;
+                double es = ep_send_bw.count(t) ? ep_send_bw[t] : 0.0;
+                double er = ep_recv_bw.count(t) ? ep_recv_bw[t] : 0.0;
                 
                 // Only write if any value changed (with small epsilon for floating point)
                 const double eps = 0.01;
                 bool changed = (std::abs(ds - prev_ds) > eps || std::abs(dr - prev_dr) > eps ||
                                std::abs(ps - prev_ps) > eps || std::abs(pr - prev_pr) > eps ||
-                               std::abs(ts - prev_ts) > eps || std::abs(tr - prev_tr) > eps);
+                               std::abs(ts - prev_ts) > eps || std::abs(tr - prev_tr) > eps ||
+                               std::abs(es - prev_es) > eps || std::abs(er - prev_er) > eps);
                 
                 if (changed) {
                     bw_csv << time_us << "," << sys_id << ","
-                           << ds << "," << dr << "," << ps << "," << pr << "," << ts << "," << tr << "\n";
-                    prev_ds = ds; prev_dr = dr; prev_ps = ps; prev_pr = pr; prev_ts = ts; prev_tr = tr;
+                           << ds << "," << dr << "," << ps << "," << pr << "," << ts << "," << tr << "," << es << "," << er << "\n";
+                    prev_ds = ds; prev_dr = dr; prev_ps = ps; prev_pr = pr; prev_ts = ts; prev_tr = tr; prev_es = es; prev_er = er;
                     rows_written++;
                 }
             }
@@ -531,7 +546,7 @@ void Statistics::dump_parallelism_bw_timeseries() const {
         std::lock_guard<std::mutex> lock(bw_csv_mutex);
         if (bw_csv_initialized && bw_csv.is_open()) {
             for (const auto& [peer_rank, bins] : peer_bins) {
-                double prev_dr = -1, prev_pr = -1, prev_tr = -1;
+                double prev_dr = -1, prev_pr = -1, prev_tr = -1, prev_er = -1;
                 for (Tick t : bins) {
                     uint64_t time_us = t / 1000;
                     double dr = peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::DP}].count(t) ?
@@ -540,15 +555,17 @@ void Statistics::dump_parallelism_bw_timeseries() const {
                                 peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::PP}][t] : 0.0;
                     double tr = peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::TP}].count(t) ?
                                 peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::TP}][t] : 0.0;
+                    double er = peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::EP}].count(t) ?
+                                peer_recv_bw[{peer_rank, OperatorStatistics::CommParallelism::EP}][t] : 0.0;
                     
                     // Only write if values changed (including transitions to/from zero)
                     const double eps = 0.01;
                     bool changed = (std::abs(dr - prev_dr) > eps || std::abs(pr - prev_pr) > eps || 
-                                   std::abs(tr - prev_tr) > eps);
+                                   std::abs(tr - prev_tr) > eps || std::abs(er - prev_er) > eps);
                     if (changed) {
                         bw_csv << time_us << "," << peer_rank << ","
-                               << "0," << dr << ",0," << pr << ",0," << tr << "\n";
-                        prev_dr = dr; prev_pr = pr; prev_tr = tr;
+                               << "0," << dr << ",0," << pr << ",0," << tr << ",0," << er << "\n";
+                        prev_dr = dr; prev_pr = pr; prev_tr = tr; prev_er = er;
                     }
                 }
             }

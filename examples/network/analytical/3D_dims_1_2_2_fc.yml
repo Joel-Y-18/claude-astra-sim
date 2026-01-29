@@ -1,0 +1,4 @@
+topology: [ FullyConnected ]
+npus_count: [ 4 ]  # 1*2*2 = 4 NPUs (flattened)
+bandwidth: [ 50.0 ]  # GB/s
+latency: [ 500.0 ]  # ns
