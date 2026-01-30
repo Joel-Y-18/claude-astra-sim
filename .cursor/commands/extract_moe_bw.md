@@ -47,3 +47,10 @@ docker run --rm \
 
 - **Aggregate plot**: Sum of bandwidth across all GPUs (4 panels: DP, PP, TP, EP)
 - **Sys0 plot**: 4 panels showing DP, PP, TP, EP bandwidth with SEND (solid) and RECV (dashed)
+
+## Output Links (64-GPU example)
+
+After running, output clickable links (relative paths):
+
+- [moe_4d_agg.svg](extern/MLSynth/output/moe-transformer_4dp_4pp_4tp_4ep_32B_512S_32000V_1024d_2b_100scale/graphs/moe_4d_agg.svg)
+- [moe_4d_sys0.svg](extern/MLSynth/output/moe-transformer_4dp_4pp_4tp_4ep_32B_512S_32000V_1024d_2b_100scale/graphs/moe_4d_sys0.svg)
