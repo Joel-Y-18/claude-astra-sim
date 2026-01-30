@@ -48,6 +48,8 @@ int main(int argc, char* argv[]) {
         cmd_line_parser.get<bool>("rendezvous-protocol");
     const auto enable_reconfiguration =
         cmd_line_parser.get<bool>("enable-reconfiguration");
+    const auto reconfiguration_config =
+        cmd_line_parser.get<std::string>("reconfiguration-config");
     const auto bw_output_file =
         cmd_line_parser.get<std::string>("bw-output-file");
 
@@ -61,6 +63,9 @@ int main(int argc, char* argv[]) {
     AstraSim::Workload::reconfiguration_enabled = enable_reconfiguration;
     if (!enable_reconfiguration) {
         std::cout << "[CONFIG] Reconfiguration DISABLED - no dimension blocking will occur" << std::endl;
+    } else {
+        // Load reconfiguration times configuration if enabled
+        AstraSim::Workload::load_reconfiguration_config(reconfiguration_config);
     }
 
     // Set bandwidth output file

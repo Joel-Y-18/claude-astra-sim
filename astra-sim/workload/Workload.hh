@@ -91,6 +91,17 @@ class Workload : public Callable {
     // Flag to enable/disable reconfiguration (set to false to skip all reconfig blocking)
     static bool reconfiguration_enabled;
     
+    // Configurable reconfiguration times per dimension pair
+    // Key: encoded pair (min_dim * 10 + max_dim), Value: time in nanoseconds
+    static std::map<int, Tick> reconfig_times_ns;
+    static Tick default_reconfig_time_ns;
+    
+    // Load reconfiguration times from JSON file (only when reconfiguration is enabled)
+    static void load_reconfiguration_config(const std::string& config_file);
+    
+    // Get reconfiguration time for a specific dimension transition
+    static Tick get_reconfig_time(int from_dim, int to_dim);
+    
     // Per-stage dimension tracking (for collective: TP/DP)
     static std::map<int, int> stage_current_dimension;      // stage -> current dimension
     static std::map<int, bool> stage_is_reconfiguring;      // stage -> is reconfig in progress

@@ -1,0 +1,18 @@
+{
+    "description": "PP-TP and TP-EP optimized: both transitions fast (0.1ms), others 10ms",
+    "dimension_mapping": {
+        "1": "DP (Data Parallel)",
+        "2": "PP (Pipeline Parallel)",
+        "3": "TP (Tensor Parallel)",
+        "4": "EP (Expert Parallel)"
+    },
+    "default_time_ns": 10000000,
+    "reconfig_times_ns": {
+        "1_2": 10000000,  "_comment_1_2": "DP <-> PP: 10ms",
+        "1_3": 10000000,  "_comment_1_3": "DP <-> TP: 10ms",
+        "1_4": 10000000,  "_comment_1_4": "DP <-> EP: 10ms",
+        "2_3": 100000,    "_comment_2_3": "PP <-> TP: 0.1ms (optimized)",
+        "2_4": 10000000,  "_comment_2_4": "PP <-> EP: 10ms",
+        "3_4": 100000,    "_comment_3_4": "TP <-> EP: 0.1ms (optimized)"
+    }
+}

@@ -43,6 +43,8 @@ void CmdLineParser::define_options() noexcept {
         cxxopts::value<bool>()->default_value("false"))(
         "enable-reconfiguration", "Whether to enable dimension reconfiguration (default: true)",
         cxxopts::value<bool>()->default_value("true"))(
+        "reconfiguration-config", "Reconfiguration times configuration JSON file (optional, only used when reconfiguration is enabled)",
+        cxxopts::value<std::string>()->default_value(""))(
         "bw-output-file", "Output CSV file for bandwidth timeseries (required)",
         cxxopts::value<std::string>());
 }

@@ -1,0 +1,9 @@
+{
+    "description": "Reconfiguration times for 3D parallelism (DP=1, PP=2, TP=3)",
+    "default_time_ns": 10000000,
+    "reconfig_times_ns": {
+        "1_2": 10000000,
+        "1_3": 8000000,
+        "2_3": 5000000
+    }
+}

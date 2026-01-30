@@ -42,6 +42,99 @@ std::map<int, int> Workload::stage_target_dimension;
 // Reconfiguration enable flag (default: true)
 bool Workload::reconfiguration_enabled = true;
 
+// Reconfiguration times per dimension pair (default: 10ms for all)
+std::map<int, Tick> Workload::reconfig_times_ns;
+Tick Workload::default_reconfig_time_ns = 10000000;  // 10ms default
+
+// Load reconfiguration times from JSON file
+// JSON format:
+// {
+//   "default_time_ns": 10000000,    // default 10ms fallback
+//   "reconfig_times_ns": {
+//     "1_2": 10000000,    // dimension 1 <-> dimension 2 (e.g., DP <-> PP)
+//     "1_3": 5000000,     // dimension 1 <-> dimension 3 (e.g., DP <-> TP)
+//     "1_4": 8000000,     // dimension 1 <-> dimension 4 (e.g., DP <-> EP)
+//     "2_3": 3000000,     // dimension 2 <-> dimension 3 (e.g., PP <-> TP)
+//     "2_4": 7000000,     // dimension 2 <-> dimension 4 (e.g., PP <-> EP)
+//     "3_4": 6000000      // dimension 3 <-> dimension 4 (e.g., TP <-> EP)
+//   }
+// }
+void Workload::load_reconfiguration_config(const std::string& config_file) {
+    if (config_file.empty()) {
+        std::cout << "[RECONFIG_CONFIG] No config file specified, using default " 
+                  << default_reconfig_time_ns / 1000000 << "ms for all transitions" << std::endl;
+        return;
+    }
+    
+    std::ifstream inFile(config_file);
+    if (!inFile.is_open()) {
+        std::cerr << "[RECONFIG_CONFIG] Warning: Could not open config file: " << config_file 
+                  << ", using default " << default_reconfig_time_ns / 1000000 << "ms" << std::endl;
+        return;
+    }
+    
+    try {
+        json j;
+        inFile >> j;
+        
+        // Load default time if specified
+        if (j.contains("default_time_ns")) {
+            default_reconfig_time_ns = j["default_time_ns"].get<Tick>();
+        }
+        
+        // Load per-dimension-pair times
+        if (j.contains("reconfig_times_ns")) {
+            for (auto& [key, value] : j["reconfig_times_ns"].items()) {
+                // Parse key like "1_2" -> min=1, max=2, encoded=12
+                // Skip keys that don't match the pattern (e.g., _comment_* fields)
+                if (key.empty() || !std::isdigit(key[0])) {
+                    continue;  // Skip non-dimension keys (comments, etc.)
+                }
+                size_t underscore_pos = key.find('_');
+                if (underscore_pos != std::string::npos && underscore_pos > 0) {
+                    try {
+                        int dim1 = std::stoi(key.substr(0, underscore_pos));
+                        int dim2 = std::stoi(key.substr(underscore_pos + 1));
+                        int min_dim = std::min(dim1, dim2);
+                        int max_dim = std::max(dim1, dim2);
+                        int encoded = min_dim * 10 + max_dim;
+                        reconfig_times_ns[encoded] = value.get<Tick>();
+                    } catch (const std::exception& e) {
+                        // Skip invalid keys silently
+                        continue;
+                    }
+                }
+            }
+        }
+        
+        std::cout << "[RECONFIG_CONFIG] Loaded reconfiguration config from: " << config_file << std::endl;
+        std::cout << "[RECONFIG_CONFIG] Default time: " << default_reconfig_time_ns / 1000000.0 << "ms" << std::endl;
+        for (const auto& [encoded, time_ns] : reconfig_times_ns) {
+            int min_dim = encoded / 10;
+            int max_dim = encoded % 10;
+            std::cout << "[RECONFIG_CONFIG] Dimension " << min_dim << " <-> " << max_dim 
+                      << ": " << time_ns / 1000000.0 << "ms" << std::endl;
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "[RECONFIG_CONFIG] Error parsing config file: " << e.what() 
+                  << ", using default " << default_reconfig_time_ns / 1000000 << "ms" << std::endl;
+    }
+}
+
+// Get reconfiguration time for a specific dimension transition
+// Transitions are symmetric: dim1 -> dim2 takes same time as dim2 -> dim1
+Tick Workload::get_reconfig_time(int from_dim, int to_dim) {
+    int min_dim = std::min(from_dim, to_dim);
+    int max_dim = std::max(from_dim, to_dim);
+    int encoded = min_dim * 10 + max_dim;
+    
+    auto it = reconfig_times_ns.find(encoded);
+    if (it != reconfig_times_ns.end()) {
+        return it->second;
+    }
+    return default_reconfig_time_ns;
+}
+
 // Barrier state
 std::map<int, std::set<int>> Workload::stage_reconfig_ready_8b;
 std::map<int, std::set<int>> Workload::stage_reconfig_ready_8a;
@@ -166,14 +259,15 @@ bool Workload::try_start_stage_reconfig(int stage_idx, int transition, bool is_8
         pp_is_reconfiguring = true;
         pp_target_dimension = to_dim;
         
+        Tick reconfig_delay = get_reconfig_time(from_dim, to_dim);
         auto logger = LoggerFactory::get_logger("workload");
         logger->info("RECONFIG_START,sys[{}],{},{},{},{} [{}node {}, PP no-barrier]",
-                     sys->id, Sys::boostedTick(), from_dim, to_dim, RECONFIG_DELAY_NS,
+                     sys->id, Sys::boostedTick(), from_dim, to_dim, reconfig_delay,
                      is_8b ? "BEFORE " : "AFTER ", trigger_node_id);
         Statistics::write_reconfig_event(Sys::boostedTick(), sys->id, "START", 
-                                         from_dim, to_dim, RECONFIG_DELAY_NS);
+                                         from_dim, to_dim, reconfig_delay);
         
-        sys->register_event(this, EventType::ReconfigurationComplete, nullptr, RECONFIG_DELAY_NS);
+        sys->register_event(this, EventType::ReconfigurationComplete, nullptr, reconfig_delay);
         
         if (!is_8b) {
             reconfig_after_completed_counts[transition] = 0;
@@ -211,20 +305,21 @@ bool Workload::try_start_stage_reconfig(int stage_idx, int transition, bool is_8
     stage_is_reconfiguring[stage_idx] = true;
     stage_target_dimension[stage_idx] = to_dim;
     
+    Tick reconfig_delay = get_reconfig_time(from_dim, to_dim);
     int lowest_rank = *stage_ranks.begin();
     if (sys->id == lowest_rank) {
         auto logger = LoggerFactory::get_logger("workload");
         logger->info("RECONFIG_START,stage[{}],{},{},{},{} [{}node {}, all {} ranks ready]",
-                     stage_idx, Sys::boostedTick(), from_dim, to_dim, RECONFIG_DELAY_NS,
+                     stage_idx, Sys::boostedTick(), from_dim, to_dim, reconfig_delay,
                      is_8b ? "BEFORE " : "AFTER ", trigger_node_id, stage_ranks.size());
         Statistics::write_reconfig_event(Sys::boostedTick(), lowest_rank, "START", 
-                                         from_dim, to_dim, RECONFIG_DELAY_NS);
+                                         from_dim, to_dim, reconfig_delay);
     }
     
     for (int rank_id : stage_ranks) {
         if (workload_instances.count(rank_id)) {
             workload_instances[rank_id]->sys->register_event(
-                workload_instances[rank_id], EventType::ReconfigurationComplete, nullptr, RECONFIG_DELAY_NS);
+                workload_instances[rank_id], EventType::ReconfigurationComplete, nullptr, reconfig_delay);
             if (!is_8b) {
                 workload_instances[rank_id]->reconfig_after_completed_counts[transition] = 0;
             }
