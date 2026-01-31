@@ -20,7 +20,7 @@ build/astra_htsim/build/
 *.eg
 *.et
 !examples/**/*.et
-*traces*
+traces
 *.tr
 
 # vscode
