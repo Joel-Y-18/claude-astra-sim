@@ -53,18 +53,21 @@ def get_node_dimension(node):
         1: DP (Data Parallel)
         2: PP (Pipeline Parallel)
         3: TP (Tensor Parallel)
+        4: EP (Expert Parallel)
         0: Unknown/Not a comm node
     """
-    if node.type == NodeType.COMM_SEND_NODE or node.type == NodeType.COMM_RECV_NODE:
-        return 2  # PP
-    
-    if node.type == NodeType.COMM_COLL_NODE:
+    # Check involved_dim attribute for all comm node types
+    if node.type in (NodeType.COMM_SEND_NODE, NodeType.COMM_RECV_NODE, NodeType.COMM_COLL_NODE):
         for attr in node.attr:
             if attr.name == "involved_dim":
                 if attr.HasField("bool_list"):
                     for i, val in enumerate(attr.bool_list.values):
                         if val:
                             return i + 1
+        
+        # Fallback for SEND/RECV without involved_dim: assume PP
+        if node.type in (NodeType.COMM_SEND_NODE, NodeType.COMM_RECV_NODE):
+            return 2  # PP
         return 0
     
     return 0

@@ -2,37 +2,11 @@
 
 Run a 4D MoE simulation using the analytical congestion-unaware backend.
 
-## Example: 8-GPU MoE (2x2x2)
-
-```bash
-cd /home/ori.cohen/astra-sim-pytorch && \
-TRACE_PATH="extern/MLSynth/output/moe-transformer_2dp_2pp_2tp_2ep_8B_512S_32000V_1024d_2b_100scale" && \
-mkdir -p ${TRACE_PATH}/log && \
-docker rm -f astra-sim-run 2>/dev/null; \
-docker run --rm -t \
-  --name astra-sim-run \
-  --shm-size=8g \
-  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
-  -w /workspace \
-  astra-sim:latest \
-  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
-    --workload-configuration=${TRACE_PATH}/stage4.1_numeric_pg/moe-transformer_2dp_2pp_2tp_2ep_8B_512S_32000V_1024d_2b_100scale \
-    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_2_2_2.json \
-    --network-configuration=examples/network/analytical/3D_dims_2_2_2.yml \
-    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
-    --comm-group-configuration=${TRACE_PATH}/stage4.1_numeric_pg/comm_groups.json \
-    --bw-output-file=${TRACE_PATH}/log/bw_moe_4d.csv \
-    --num-passes=1 \
-    --num-queues-per-dim=1 \
-    --comm-scale=1.0 \
-    --enable-reconfiguration=false" 2>&1 | tee ${TRACE_PATH}/log/moe_4d.log
-```
-
 ## Example: 64-GPU MoE (4x4x4, No Reconfiguration)
 
 ```bash
 cd /home/ori.cohen/astra-sim-pytorch && \
-TRACE_PATH="extern/MLSynth/output/moe-transformer_4dp_4pp_4tp_4ep_32B_512S_32000V_1024d_2b_100scale" && \
+TRACE_PATH="extern/MLSynth/output/qwen2-moe_4dp_4pp_4tp_4ep_64B_4096S_151936V_3584d_2b_100scale" && \
 mkdir -p ${TRACE_PATH}/log && \
 docker rm -f astra-sim-run 2>/dev/null; \
 docker run --rm -t \
@@ -42,23 +16,22 @@ docker run --rm -t \
   -w /workspace \
   astra-sim:latest \
   bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
-    --workload-configuration=${TRACE_PATH}/stage4.1_numeric_pg/moe-transformer_4dp_4pp_4tp_4ep_32B_512S_32000V_1024d_2b_100scale \
+    --workload-configuration=${TRACE_PATH}/stage8a_reconfig_after/qwen2-moe_4dp_4pp_4tp_4ep_64B_4096S_151936V_3584d_2b_100scale \
     --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_4_4_4.json \
-    --network-configuration=examples/network/analytical/3D_dims_4_4_4.yml \
+    --network-configuration=examples/network/analytical/3D_dims_4_4_4_fc.yml \
     --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
-    --comm-group-configuration=${TRACE_PATH}/stage4.1_numeric_pg/comm_groups.json \
-    --bw-output-file=${TRACE_PATH}/log/bw_moe_64gpu.csv \
-    --num-passes=1 \
+    --comm-group-configuration=${TRACE_PATH}/stage8a_reconfig_after/comm_groups.json \
+    --bw-output-file=${TRACE_PATH}/log/bw_fc_no_reconfig.csv \
     --num-queues-per-dim=1 \
     --comm-scale=1.0 \
-    --enable-reconfiguration=false" 2>&1 | tee ${TRACE_PATH}/log/moe_64gpu.log
+    --enable-reconfiguration=false" 2>&1 | tee ${TRACE_PATH}/log/fc_no_reconfig.log
 ```
 
-## Example: 64-GPU MoE (4x4x4, With Reconfiguration)
+## Example: 64-GPU MoE (4x4x4, With Reconfiguration - Uniform 10ms)
 
 ```bash
 cd /home/ori.cohen/astra-sim-pytorch && \
-TRACE_PATH="extern/MLSynth/output/moe-transformer_4dp_4pp_4tp_4ep_32B_512S_32000V_1024d_2b_100scale" && \
+TRACE_PATH="extern/MLSynth/output/qwen2-moe_4dp_4pp_4tp_4ep_64B_4096S_151936V_3584d_2b_100scale" && \
 mkdir -p ${TRACE_PATH}/log && \
 docker rm -f astra-sim-run 2>/dev/null; \
 docker run --rm -t \
@@ -68,36 +41,89 @@ docker run --rm -t \
   -w /workspace \
   astra-sim:latest \
   bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
-    --workload-configuration=${TRACE_PATH}/stage8a_reconfig_after/moe-transformer_4dp_4pp_4tp_4ep_32B_512S_32000V_1024d_2b_100scale \
+    --workload-configuration=${TRACE_PATH}/stage8a_reconfig_after/qwen2-moe_4dp_4pp_4tp_4ep_64B_4096S_151936V_3584d_2b_100scale \
     --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_4_4_4.json \
-    --network-configuration=examples/network/analytical/3D_dims_4_4_4.yml \
+    --network-configuration=examples/network/analytical/3D_dims_4_4_4_fc.yml \
     --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
     --comm-group-configuration=${TRACE_PATH}/stage8a_reconfig_after/comm_groups.json \
-    --bw-output-file=${TRACE_PATH}/log/bw_moe_64gpu_reconfig.csv \
-    --num-passes=1 \
+    --bw-output-file=${TRACE_PATH}/log/bw_fc_reconfig_uniform10ms.csv \
     --num-queues-per-dim=1 \
     --comm-scale=1.0 \
-    --enable-reconfiguration=true" 2>&1 | tee ${TRACE_PATH}/log/moe_64gpu_reconfig.log
+    --enable-reconfiguration=true \
+    --reconfiguration-config=examples/reconfiguration/uniform_10ms.json" 2>&1 | tee ${TRACE_PATH}/log/fc_reconfig_uniform10ms.log
 ```
 
-## Configuration Patterns
+## Example: 64-GPU MoE (4x4x4, With Reconfiguration - MoE Optimized)
 
-| GPUs | Dims | System JSON | Network YAML |
-|------|------|-------------|--------------|
-| 8 | 2x2x2 | `mlsynth_roofline/3D_ring_dims_2_2_2.json` | `3D_dims_2_2_2.yml` |
-| 64 | 4x4x4 | `mlsynth_roofline/3D_ring_dims_4_4_4.json` | `3D_dims_4_4_4.yml` |
+PP-EP and TP-EP at 0.1ms, others at 10ms:
+
+```bash
+cd /home/ori.cohen/astra-sim-pytorch && \
+TRACE_PATH="extern/MLSynth/output/qwen2-moe_4dp_4pp_4tp_4ep_64B_4096S_151936V_3584d_2b_100scale" && \
+mkdir -p ${TRACE_PATH}/log && \
+docker rm -f astra-sim-run 2>/dev/null; \
+docker run --rm -t \
+  --name astra-sim-run \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
+    --workload-configuration=${TRACE_PATH}/stage8a_reconfig_after/qwen2-moe_4dp_4pp_4tp_4ep_64B_4096S_151936V_3584d_2b_100scale \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_4_4_4.json \
+    --network-configuration=examples/network/analytical/3D_dims_4_4_4_fc.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=${TRACE_PATH}/stage8a_reconfig_after/comm_groups.json \
+    --bw-output-file=${TRACE_PATH}/log/bw_fc_reconfig_moe_optimized.csv \
+    --num-queues-per-dim=1 \
+    --comm-scale=1.0 \
+    --enable-reconfiguration=true \
+    --reconfiguration-config=examples/reconfiguration/moe_optimized.json" 2>&1 | tee ${TRACE_PATH}/log/fc_reconfig_moe_optimized.log
+```
+
+## Reconfiguration Config Files
+
+Available in `examples/reconfiguration/`:
+
+| Config File | Description | Optimized Pairs |
+|-------------|-------------|-----------------|
+| `uniform_10ms.json` | All transitions 10ms | none |
+| `moe_optimized.json` | EP transitions fast | PP-EP, TP-EP (0.1ms) |
+| `ep_tp_only_optimized.json` | Only TP-EP fast | TP-EP (0.1ms) |
+| `tp_pp_optimized.json` | Only PP-TP fast | PP-TP (0.1ms) |
+| `tp_pp_tp_ep_optimized.json` | PP-TP and TP-EP fast | PP-TP, TP-EP (0.1ms) |
+
+**Note:** If `--reconfiguration-config` is not specified, defaults to 10ms for all transitions.
+
+## Dimension Mapping
+
+For 4D parallelism (used in config files):
+- **1** = DP (Data Parallel)
+- **2** = PP (Pipeline Parallel)
+- **3** = TP (Tensor Parallel)
+- **4** = EP (Expert Parallel)
 
 ## Key Parameters
 
 | Parameter | Description |
 |-----------|-------------|
-| `--workload-configuration` | Path prefix to trace files (from `stage4.1_numeric_pg/`) |
+| `--workload-configuration` | Path prefix to trace files |
 | `--system-configuration` | Use `mlsynth_roofline/` configs for roofline-enabled |
-| `--comm-group-configuration` | From `stage4.1_numeric_pg/comm_groups.json` |
+| `--network-configuration` | Use `_fc.yml` for fully-connected topology |
+| `--comm-group-configuration` | From `stage8a_reconfig_after/comm_groups.json` |
 | `--bw-output-file` | Output CSV for bandwidth data |
+| `--enable-reconfiguration` | true/false to enable dimension reconfiguration |
+| `--reconfiguration-config` | JSON file with per-dimension-pair reconfig times |
 
-## Notes
+## Results Summary (Qwen2-MoE 4x4x4x4)
 
-- Uses `mlsynth_roofline` system configs (roofline-enabled=1, peak-perf=900 TFLOPS)
-- Traces must be preprocessed with `/preprocess_moe_mlsynth` first
-- Use `/extract_moe_bw` to generate plots from output CSV
+| Configuration | Wall Time | Overhead vs No Reconfig |
+|---------------|-----------|-------------------------|
+| No reconfiguration | 9.34 sec | baseline |
+| PP-TP + TP-EP opt | 9.67 sec | +3.6% |
+| MoE optimized | 9.70 sec | +3.8% |
+| EP-TP only | 10.00 sec | +7.1% |
+| TP-PP only | 14.10 sec | +51.0% |
+| Uniform 10ms | 14.43 sec | +54.5% |
+
+**Key finding:** TP↔EP (3_4) is the dominant bottleneck for MoE workloads.

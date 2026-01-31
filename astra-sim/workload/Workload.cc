@@ -150,7 +150,17 @@ namespace {
 int node_dimension(std::shared_ptr<Chakra::FeederV3::ETFeederNode> node) {
     if (node->type() == ChakraNodeType::COMM_SEND_NODE || 
         node->type() == ChakraNodeType::COMM_RECV_NODE) {
-        // Send/Recv nodes are pipeline parallel (PP)
+        // Check if this is EP P2P communication
+        if (node->has_attr("is_ep_comm")) {
+            try {
+                if (node->get_attr<bool>("is_ep_comm")) {
+                    return 4;  // EP dimension
+                }
+            } catch (...) {
+                // Ignore extraction errors, fall through to PP
+            }
+        }
+        // Default: Send/Recv nodes are pipeline parallel (PP)
         return 2;  // PP dimension
     }
     
@@ -158,7 +168,7 @@ int node_dimension(std::shared_ptr<Chakra::FeederV3::ETFeederNode> node) {
         if (node->has_attr("involved_dim")) {
             const auto& attr = node->get_attr_msg("involved_dim");
             if (attr.has_bool_list()) {
-                // Return first true dimension: 1=DP, 2=PP, 3=TP
+                // Return first true dimension: 1=DP, 2=PP, 3=TP, 4=EP
                 for (int i = 0; i < attr.bool_list().values_size(); ++i) {
                     if (attr.bool_list().values(i)) {
                         return i + 1;
@@ -857,19 +867,31 @@ void Workload::issue_send_comm(
     // Record communication size for bandwidth calculation
     stats->get_operator_statistics(node->id()).comm_size = size;
     const auto tag = node->comm_tag<uint32_t>();
+    
+    // Check if this is EP P2P communication (uses flat EP bandwidth)
+    bool is_ep_comm = false;
+    if (node->has_attr("is_ep_comm")) {
+        try {
+            is_ep_comm = node->get_attr<bool>("is_ep_comm");
+        } catch (...) {
+            // Silently ignore if attribute extraction fails
+        }
+    }
 
     // Track dimension usage
     num_using_dimension++;
     
-    std::cout << "[PP_SEND] sys[" << sys->id << "] node #" << node->id()
+    std::cout << "[P2P_SEND] sys[" << sys->id << "] node #" << node->id()
               << " src=" << src << " dst=" << dst << " tag=" << tag
-              << " size=" << size << " num_using_dim=" << num_using_dimension
+              << " size=" << size << " is_ep=" << is_ep_comm
+              << " num_using_dim=" << num_using_dimension
               << " at tick " << Sys::boostedTick() << std::endl;
 
     sim_request snd_req;
     snd_req.srcRank = src;
     snd_req.dstRank = dst;
     snd_req.reqType = UINT8;
+    snd_req.is_ep_comm = is_ep_comm;  // Pass EP flag for bandwidth selection
     SendPacketEventHandlerData* sehd = new SendPacketEventHandlerData;
     sehd->callable = this;
     sehd->wlhd = new WorkloadLayerHandlerData;
@@ -891,16 +913,28 @@ void Workload::issue_recv_comm(
     // Record communication size for bandwidth calculation
     stats->get_operator_statistics(node->id()).comm_size = size;
     const auto tag = node->comm_tag<uint32_t>();
+    
+    // Check if this is EP P2P communication (uses flat EP bandwidth)
+    bool is_ep_comm = false;
+    if (node->has_attr("is_ep_comm")) {
+        try {
+            is_ep_comm = node->get_attr<bool>("is_ep_comm");
+        } catch (...) {
+            // Silently ignore if attribute extraction fails
+        }
+    }
 
     // Track dimension usage
     num_using_dimension++;
     
-    std::cout << "[PP_RECV] sys[" << sys->id << "] node #" << node->id()
+    std::cout << "[P2P_RECV] sys[" << sys->id << "] node #" << node->id()
               << " src=" << src << " dst=" << dst << " tag=" << tag
-              << " size=" << size << " num_using_dim=" << num_using_dimension
+              << " size=" << size << " is_ep=" << is_ep_comm
+              << " num_using_dim=" << num_using_dimension
               << " at tick " << Sys::boostedTick() << std::endl;
 
     sim_request rcv_req;
+    rcv_req.is_ep_comm = is_ep_comm;  // Pass EP flag for bandwidth selection
     RecvPacketEventHandlerData* rcehd = new RecvPacketEventHandlerData;
     rcehd->wlhd = new WorkloadLayerHandlerData;
     rcehd->wlhd->node_id = node->id();

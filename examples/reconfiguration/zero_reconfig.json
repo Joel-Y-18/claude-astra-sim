@@ -1,0 +1,18 @@
+{
+    "description": "Zero reconfiguration time - instant transitions (0ms for all)",
+    "dimension_mapping": {
+        "1": "DP (Data Parallel)",
+        "2": "PP (Pipeline Parallel)",
+        "3": "TP (Tensor Parallel)",
+        "4": "EP (Expert Parallel)"
+    },
+    "default_time_ns": 0,
+    "reconfig_times_ns": {
+        "1_2": 0,  "_comment_1_2": "DP <-> PP: 0ms",
+        "1_3": 0,  "_comment_1_3": "DP <-> TP: 0ms",
+        "1_4": 0,  "_comment_1_4": "DP <-> EP: 0ms",
+        "2_3": 0,  "_comment_2_3": "PP <-> TP: 0ms",
+        "2_4": 0,  "_comment_2_4": "PP <-> EP: 0ms",
+        "3_4": 0,  "_comment_3_4": "TP <-> EP: 0ms"
+    }
+}

@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 """
-Visualize expert-to-expert traffic matrix as a 16x16 heatmap.
+Visualize expert-to-expert traffic matrix as a heatmap.
 
 This shows the All-to-All communication pattern: how many tokens from each
 source rank/expert go to each destination expert.
 
 Usage:
-    # Step 1: Extract traffic matrix (requires torch)
+    # Step 1: Extract traffic matrix PER ITERATION (requires torch)
+    # Use --num-layers to specify MoE layers per iteration
     docker run --rm -v $(pwd):/workspace -v /data:/data -w /workspace \
         registry.gitlab.com/ori9000/my-astra-sim/megatron-trace:v3 \
         python3 oric/trace_generation/moe/viz/visualize_traffic_matrix.py \
-        <traffic_dir> --extract --layer 1
+        <traffic_dir> --extract --num-layers 4
 
     # Step 2: Visualize (requires matplotlib)
     docker run --rm -v $(pwd):/workspace -v /data:/data -w /workspace \
         astra-sim:viz \
         python3 oric/trace_generation/moe/viz/visualize_traffic_matrix.py \
-        <trace_dir>/viz/traffic_matrix.json --visualize --layer 1
+        <trace_dir> --visualize --all-buckets
+
+Output files:
+    With --num-layers:  traffic_matrix_per_iteration.json (iteration_1, iteration_2, ..., all_iterations)
+    Without:            traffic_matrix.json (step_1, steps_1_5, steps_1_100, all_steps)
 """
 import argparse
 import json
@@ -26,11 +31,16 @@ import math
 import numpy as np
 
 
-def extract_traffic_matrix(traffic_dir: str, output_dir: str, num_experts_per_rank: int = None):
+def extract_traffic_matrix(traffic_dir: str, output_dir: str, num_experts_per_rank: int = None, 
+                           num_layers: int = None):
     """
     Extract traffic matrix from .pt files showing source->destination token counts.
     
-    Saves aggregated sums for efficiency:
+    With --num-layers specified, generates per-iteration matrices:
+    - iteration_1, iteration_2, ... (each aggregates num_layers steps)
+    - all_iterations: sum of all iterations
+    
+    Without --num-layers, generates step-based buckets (legacy):
     - step_1: first step only
     - steps_1_5: sum of first 5 steps
     - steps_1_100: sum of first 100 steps  
@@ -76,13 +86,38 @@ def extract_traffic_matrix(traffic_dir: str, output_dir: str, num_experts_per_ra
     
     print(f"  Experts per rank: {num_experts_per_rank}")
     
-    # Define aggregation buckets
-    buckets = {
-        'step_1': [0],  # First step only (index 0)
-        'steps_1_5': list(range(min(5, num_steps))),
-        'steps_1_100': list(range(min(100, num_steps))),
-        'all_steps': list(range(num_steps)),
-    }
+    # Define aggregation buckets based on mode
+    if num_layers is not None:
+        # Per-iteration mode: group steps by iteration
+        num_iterations = num_steps // num_layers
+        remainder = num_steps % num_layers
+        if remainder != 0:
+            print(f"  Warning: {num_steps} steps not evenly divisible by {num_layers} layers "
+                  f"({remainder} extra steps will be in last iteration)")
+            num_iterations += 1
+        
+        print(f"  Per-iteration mode: {num_layers} layers/iter, {num_iterations} iterations")
+        
+        buckets = {}
+        for iter_idx in range(num_iterations):
+            start_step = iter_idx * num_layers
+            end_step = min((iter_idx + 1) * num_layers, num_steps)
+            buckets[f'iteration_{iter_idx + 1}'] = list(range(start_step, end_step))
+        
+        # Also add all_iterations (same as all_steps but with better naming)
+        buckets['all_iterations'] = list(range(num_steps))
+        
+        output_filename = 'traffic_matrix_per_iteration.json'
+    else:
+        # Legacy step-based mode
+        buckets = {
+            'step_1': [0],  # First step only (index 0)
+            'steps_1_5': list(range(min(5, num_steps))),
+            'steps_1_100': list(range(min(100, num_steps))),
+            'all_steps': list(range(num_steps)),
+        }
+        num_iterations = None
+        output_filename = 'traffic_matrix.json'
     
     # Initialize matrices for each bucket
     traffic_matrices = {name: np.zeros((num_ranks, num_experts), dtype=np.int64) 
@@ -126,8 +161,13 @@ def extract_traffic_matrix(traffic_dir: str, output_dir: str, num_experts_per_ra
         'description': 'traffic_matrices[bucket][src_rank][dst_expert] = token count',
     }
     
+    # Add iteration metadata if in per-iteration mode
+    if num_layers is not None:
+        result['num_layers'] = num_layers
+        result['num_iterations'] = num_iterations
+    
     os.makedirs(output_dir, exist_ok=True)
-    output_path = os.path.join(output_dir, 'traffic_matrix.json')
+    output_path = os.path.join(output_dir, output_filename)
     with open(output_path, 'w') as f:
         json.dump(result, f, indent=2)
     
@@ -264,12 +304,14 @@ def main():
     parser.add_argument('input_path', help='Traffic dir (for --extract) or JSON file (for --visualize)')
     parser.add_argument('--extract', action='store_true', help='Extract traffic matrix from .pt files')
     parser.add_argument('--visualize', action='store_true', help='Visualize traffic matrix from JSON')
-    parser.add_argument('--bucket', type=str, default='all_steps',
-                       help='Which bucket to visualize: step_1, steps_1_5, steps_1_100, all_steps')
+    parser.add_argument('--bucket', type=str, default=None,
+                       help='Which bucket to visualize (default: all_iterations or all_steps)')
     parser.add_argument('--output', '-o', type=str, default=None, help='Output path')
     parser.add_argument('--grid', type=int, default=None, 
                        help='Grid size (default: num_experts for expert-to-expert matrix)')
     parser.add_argument('--all-buckets', action='store_true', help='Generate SVGs for all buckets')
+    parser.add_argument('--num-layers', type=int, default=None,
+                       help='Number of MoE layers per iteration (enables per-iteration extraction)')
     
     args = parser.parse_args()
     
@@ -280,12 +322,18 @@ def main():
             trace_dir = os.path.dirname(trace_dir)
         output_dir = os.path.join(trace_dir, 'viz')
         
-        extract_traffic_matrix(args.input_path, output_dir)
+        extract_traffic_matrix(args.input_path, output_dir, num_layers=args.num_layers)
         
     elif args.visualize:
         json_path = args.input_path
         if os.path.isdir(json_path):
-            json_path = os.path.join(json_path, 'viz', 'traffic_matrix.json')
+            # Try per-iteration first, fall back to legacy
+            per_iter_path = os.path.join(json_path, 'viz', 'traffic_matrix_per_iteration.json')
+            legacy_path = os.path.join(json_path, 'viz', 'traffic_matrix.json')
+            if os.path.exists(per_iter_path):
+                json_path = per_iter_path
+            else:
+                json_path = legacy_path
         
         if not os.path.exists(json_path):
             print(f"Error: File not found: {json_path}")
@@ -297,11 +345,20 @@ def main():
             data = json.load(f)
         grid_size = args.grid if args.grid else data['num_experts']
         
+        # Determine default bucket based on file format
+        if args.bucket is None:
+            if 'all_iterations' in data['traffic_matrices']:
+                default_bucket = 'all_iterations'
+            else:
+                default_bucket = 'all_steps'
+        else:
+            default_bucket = args.bucket
+        
         if args.all_buckets:
             for bucket in data['traffic_matrices'].keys():
                 visualize_traffic_matrix(json_path, bucket, None, grid_size)
         else:
-            visualize_traffic_matrix(json_path, args.bucket, args.output, grid_size)
+            visualize_traffic_matrix(json_path, default_bucket, args.output, grid_size)
     else:
         print("Error: Specify --extract or --visualize")
         sys.exit(1)

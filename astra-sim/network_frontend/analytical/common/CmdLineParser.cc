@@ -46,7 +46,9 @@ void CmdLineParser::define_options() noexcept {
         "reconfiguration-config", "Reconfiguration times configuration JSON file (optional, only used when reconfiguration is enabled)",
         cxxopts::value<std::string>()->default_value(""))(
         "bw-output-file", "Output CSV file for bandwidth timeseries (required)",
-        cxxopts::value<std::string>());
+        cxxopts::value<std::string>())(
+        "ep-bandwidth", "Bandwidth for EP P2P communication in GB/s (default: 0 = use topology routing)",
+        cxxopts::value<double>()->default_value("0"));
 }
 
 void CmdLineParser::parse(int argc, char* argv[]) noexcept {

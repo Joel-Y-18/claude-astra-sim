@@ -104,7 +104,7 @@ def add_reconfig_attributes(nodes, reconfig_markers):
             transitions[key] = []
         transitions[key].append(node_id)
     
-    dim_names = {1: 'DP', 2: 'PP', 3: 'TP'}
+    dim_names = {1: 'DP', 2: 'PP', 3: 'TP', 4: 'EP'}
     for (from_dim, to_dim, count), node_ids in transitions.items():
         print(f"  Transition {dim_names.get(from_dim, '?')}->{dim_names.get(to_dim, '?')}: "
               f"{len(node_ids)} nodes (count={count})")

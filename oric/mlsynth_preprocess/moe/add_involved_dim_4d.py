@@ -3,16 +3,16 @@
 Stage 4 (MoE): Add involved_dim attribute to MLSynth-generated Chakra ET files.
 
 This is the 4D version that supports Expert Parallelism (EP) in addition to DP, PP, TP.
-For MoE models, EP All-to-All operations are detected by node name pattern "ep_a2a".
+For MoE models, EP operations are detected by:
+- COLL nodes with "ep_a2a" in name -> EP All-to-All
+- SEND/RECV nodes with is_ep_comm=True attribute -> EP P2P communication
 
 Mapping:
-- pg_name starting with "tp_" AND NOT "ep_a2a" in name -> [False, False, True, False] (TP)
-- Node name contains "ep_a2a" -> [False, False, False, True] (EP)
-- Other pg_name patterns (DP groups) -> [True, False, False, False] (DP)
-- SEND/RECV nodes -> [False, True, False, False] (PP)
-
-NOTE: When EP is changed to use send/recv nodes (for expander routing), the detection
-logic here will need to be updated to match the new node naming convention.
+- SEND/RECV nodes with is_ep_comm=True -> [False, False, False, True] (EP)
+- SEND/RECV nodes without is_ep_comm -> [False, True, False, False] (PP)
+- COLL nodes with "ep_a2a" in name -> [False, False, False, True] (EP)
+- COLL nodes with pg_name "tp_*" -> [False, False, True, False] (TP)
+- Other COLL nodes -> [True, False, False, False] (DP)
 """
 
 import sys
@@ -75,20 +75,36 @@ def add_involved_dim_to_et(et_file):
             if not decode_msg(f_in, node):
                 break
             
-            # Handle SEND/RECV nodes (Pipeline Parallel)
+            # Handle SEND/RECV nodes (Pipeline Parallel or EP P2P)
             if node.type == NodeType.COMM_SEND_NODE or node.type == NodeType.COMM_RECV_NODE:
-                # Check if already has involved_dim
-                has_involved_dim = any(attr.name == 'involved_dim' for attr in node.attr)
+                # Check if already has involved_dim and if is_ep_comm is set
+                has_involved_dim = False
+                is_ep_comm = False
+                
+                for attr in node.attr:
+                    if attr.name == 'involved_dim':
+                        has_involved_dim = True
+                    elif attr.name == 'is_ep_comm':
+                        is_ep_comm = attr.bool_val
                 
                 if not has_involved_dim:
                     attr = node.attr.add()
                     attr.name = 'involved_dim'
-                    attr.bool_list.values.append(False)  # DP
-                    attr.bool_list.values.append(True)   # PP
-                    attr.bool_list.values.append(False)  # TP
-                    attr.bool_list.values.append(False)  # EP
+                    if is_ep_comm:
+                        # EP P2P communication
+                        attr.bool_list.values.append(False)  # DP
+                        attr.bool_list.values.append(False)  # PP
+                        attr.bool_list.values.append(False)  # TP
+                        attr.bool_list.values.append(True)   # EP
+                        ep_nodes += 1
+                    else:
+                        # Pipeline Parallel SEND/RECV
+                        attr.bool_list.values.append(False)  # DP
+                        attr.bool_list.values.append(True)   # PP
+                        attr.bool_list.values.append(False)  # TP
+                        attr.bool_list.values.append(False)  # EP
+                        pp_nodes += 1
                     nodes_updated += 1
-                    pp_nodes += 1
             
             # Handle COLL nodes (TP, EP, or DP based on pg_name and node_name)
             elif node.type == NodeType.COMM_COLL_NODE:
@@ -172,7 +188,8 @@ def main():
         print("Adds 4D involved_dim attribute [DP, PP, TP, EP] to MLSynth MoE traces.")
         print()
         print("Detection logic:")
-        print("  - SEND/RECV nodes -> [False, True, False, False] (PP)")
+        print("  - SEND/RECV nodes with is_ep_comm=True -> [False, False, False, True] (EP)")
+        print("  - SEND/RECV nodes without is_ep_comm -> [False, True, False, False] (PP)")
         print("  - COLL nodes with 'ep_a2a' in name -> [False, False, False, True] (EP)")
         print("  - COLL nodes with pg_name 'tp_*' -> [False, False, True, False] (TP)")
         print("  - Other COLL nodes -> [True, False, False, False] (DP)")

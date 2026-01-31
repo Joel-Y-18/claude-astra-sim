@@ -125,8 +125,17 @@ void Statistics::record_start(std::shared_ptr<Chakra::ETFeederNode> node,
                 }
             }
         } else if (nt == ChakraNodeType::COMM_SEND_NODE || nt == ChakraNodeType::COMM_RECV_NODE) {
-            // SEND/RECV nodes are pipeline parallel communications
-            p = OperatorStatistics::CommParallelism::PP;
+            // Check if this is EP P2P communication
+            bool is_ep_comm = false;
+            if (node->has_attr("is_ep_comm")) {
+                try {
+                    is_ep_comm = node->get_attr<bool>("is_ep_comm");
+                } catch (...) {}
+            }
+            
+            // Classify as EP or PP based on is_ep_comm attribute
+            p = is_ep_comm ? OperatorStatistics::CommParallelism::EP 
+                           : OperatorStatistics::CommParallelism::PP;
             
             // Extract comm_src and comm_dst for point-to-point operations
             if (node->has_attr("comm_src")) {

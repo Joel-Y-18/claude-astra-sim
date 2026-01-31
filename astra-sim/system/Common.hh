@@ -33,6 +33,7 @@ struct sim_request {
     uint64_t reqCount;
     uint32_t vnet;
     uint32_t layerNum;
+    bool is_ep_comm = false;  // Flag to indicate EP P2P communication (uses flat EP bandwidth)
 };
 
 class MetaData {

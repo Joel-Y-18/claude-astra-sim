@@ -52,6 +52,8 @@ int main(int argc, char* argv[]) {
         cmd_line_parser.get<std::string>("reconfiguration-config");
     const auto bw_output_file =
         cmd_line_parser.get<std::string>("bw-output-file");
+    const auto ep_bandwidth =
+        cmd_line_parser.get<double>("ep-bandwidth");
 
     // Validate required arguments
     if (bw_output_file.empty()) {
@@ -89,6 +91,7 @@ int main(int argc, char* argv[]) {
     // Set up Network API
     CongestionUnawareNetworkApi::set_event_queue(event_queue);
     CongestionUnawareNetworkApi::set_topology(topology);
+    CongestionUnawareNetworkApi::set_ep_bandwidth(ep_bandwidth);
 
     // Create ASTRA-sim related resources
     auto network_apis =
