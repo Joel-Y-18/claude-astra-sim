@@ -4,6 +4,8 @@ LICENSE file in the root directory of this source tree.
 *******************************************************************************/
 
 #include "astra-sim/common/Logging.hh"
+#include "astra-sim/workload/Workload.hh"
+#include "astra-sim/workload/Statistics.hh"
 #include "common/CmdLineParser.hh"
 #include "congestion_aware/CongestionAwareNetworkApi.hh"
 #include <astra-network-analytical/common/EventQueue.h>
@@ -44,6 +46,32 @@ int main(int argc, char* argv[]) {
     const auto injection_scale = cmd_line_parser.get<double>("injection-scale");
     const auto rendezvous_protocol =
         cmd_line_parser.get<bool>("rendezvous-protocol");
+    const auto enable_reconfiguration =
+        cmd_line_parser.get<bool>("enable-reconfiguration");
+    const auto reconfiguration_config =
+        cmd_line_parser.get<std::string>("reconfiguration-config");
+    const auto bw_output_file =
+        cmd_line_parser.get<std::string>("bw-output-file");
+
+    // Validate required arguments
+    if (bw_output_file.empty()) {
+        std::cerr << "[ERROR] --bw-output-file is required" << std::endl;
+        exit(1);
+    }
+
+    // Set reconfiguration flag before creating workloads
+    AstraSim::Workload::reconfiguration_enabled = enable_reconfiguration;
+    if (!AstraSim::Workload::reconfiguration_enabled) {
+        std::cout << "[CONFIG] Reconfiguration DISABLED - no dimension blocking will occur" << std::endl;
+    } else {
+        // Load reconfiguration times configuration if enabled
+        std::cout << "[CONFIG] Reconfiguration ENABLED - dimension blocking active" << std::endl;
+        AstraSim::Workload::load_reconfiguration_config(reconfiguration_config);
+    }
+
+    // Set bandwidth output file
+    AstraSim::Statistics::bw_output_file = bw_output_file;
+    std::cout << "[CONFIG] Bandwidth output file: " << bw_output_file << std::endl;
 
     AstraSim::LoggerFactory::init(logging_configuration, logging_folder);
 
