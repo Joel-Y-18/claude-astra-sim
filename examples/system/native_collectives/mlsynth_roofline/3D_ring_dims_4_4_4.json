@@ -10,5 +10,5 @@
     "collective-optimization": "localBWAware",
     "local-mem-bw": 1600,
     "roofline-enabled": 1,
-    "peak-perf": 1800
+    "peak-perf": 800
 }

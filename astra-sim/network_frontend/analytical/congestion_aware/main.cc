@@ -4,6 +4,7 @@ LICENSE file in the root directory of this source tree.
 *******************************************************************************/
 
 #include "astra-sim/common/Logging.hh"
+#include "astra-sim/workload/Statistics.hh"
 #include "common/CmdLineParser.hh"
 #include "congestion_aware/CongestionAwareNetworkApi.hh"
 #include <astra-network-analytical/common/EventQueue.h>
@@ -44,6 +45,19 @@ int main(int argc, char* argv[]) {
     const auto injection_scale = cmd_line_parser.get<double>("injection-scale");
     const auto rendezvous_protocol =
         cmd_line_parser.get<bool>("rendezvous-protocol");
+    const auto no_bw_recording =
+        cmd_line_parser.get<bool>("no-bw-recording");
+    const auto bw_output_file =
+        cmd_line_parser.get<std::string>("bw-output-file");
+
+    // Set BW recording flag (before Statistics instances are created)
+    AstraSim::Statistics::bw_recording_enabled = !no_bw_recording;
+    if (!no_bw_recording && !bw_output_file.empty()) {
+        AstraSim::Statistics::bw_output_file = bw_output_file;
+        std::cout << "[CONFIG] Bandwidth output file: " << bw_output_file << std::endl;
+    } else if (no_bw_recording) {
+        std::cout << "[CONFIG] Bandwidth recording DISABLED - no BW CSV or per-op BW tracking" << std::endl;
+    }
 
     AstraSim::LoggerFactory::init(logging_configuration, logging_folder);
 

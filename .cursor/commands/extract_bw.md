@@ -2,6 +2,8 @@
 
 Extract parallelism-specific bandwidth from simulation CSV output and generate SVG plots.
 
+**Prerequisites:** Simulation must be run WITH bandwidth recording (default). If `--no-bw-recording=true` was used, no BW CSV exists and this command cannot be used.
+
 ## Example: Generate Plots from Bandwidth CSV
 
 ```bash
@@ -63,3 +65,4 @@ docker run --rm \
 - Input is CSV file from `--bw-output-file`, not log file
 - Aggregated plot shows only SEND bandwidth
 - Per-system plot shows both SEND and RECV
+- **Requires BW recording** - if user ran with `--no-bw-recording=true`, re-run simulation without that flag

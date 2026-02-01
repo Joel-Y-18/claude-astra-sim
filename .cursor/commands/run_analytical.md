@@ -87,10 +87,46 @@ docker run --rm -t \
 | `--system-configuration` | System topology JSON (roofline enabled for MLSynth) |
 | `--network-configuration` | Network config YAML (bandwidth, latency) |
 | `--comm-group-configuration` | Communication groups JSON |
-| `--bw-output-file` | **Required**. Path for bandwidth CSV output |
+| `--bw-output-file` | Path for bandwidth CSV output (required unless `--no-bw-recording`) |
+| `--no-bw-recording` | Disable BW recording for faster simulation (default: false) |
 | `--enable-reconfiguration` | `true` for dimension blocking, `false` for concurrent |
 | `--num-passes` | Number of training iterations to simulate |
 | `--comm-scale` | Scale factor for communication sizes |
+
+## Fast Mode (No BW Recording)
+
+**If the user asks for faster simulation without bandwidth plots**, use `--no-bw-recording=true`:
+
+```bash
+cd /home/ori.cohen/astra-sim-pytorch && \
+TRACE_PATH="extern/MLSynth/output/transformer_2dp_2pp_2tp_256B_4096S_128000V_14336d_2b_100scale" && \
+mkdir -p ${TRACE_PATH}/log && \
+docker rm -f astra-sim-run 2>/dev/null; \
+docker run --rm -t \
+  --name astra-sim-run \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
+    --workload-configuration=${TRACE_PATH}/stage8a_reconfig_after/transformer_2dp_2pp_2tp_256B_4096S_128000V_14336d_2b_100scale \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_2_2_2.json \
+    --network-configuration=examples/network/analytical/3D_dims_2_2_2.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=${TRACE_PATH}/stage8a_reconfig_after/comm_groups.json \
+    --no-bw-recording=true \
+    --num-passes=1 \
+    --num-queues-per-dim=1 \
+    --comm-scale=1.0 \
+    --enable-reconfiguration=true" 2>&1 | tee ${TRACE_PATH}/log/mlsynth_8gpu.log
+```
+
+This skips:
+- BW CSV file creation (`--bw-output-file` not needed)
+- Per-operation bandwidth attribute extraction
+- Bandwidth timeseries post-processing
+
+**Note:** Without BW recording, you cannot use `/extract_bw` to generate bandwidth plots.
 
 ## Configuration File Patterns
 

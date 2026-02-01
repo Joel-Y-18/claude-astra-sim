@@ -45,8 +45,10 @@ void CmdLineParser::define_options() noexcept {
         cxxopts::value<bool>()->default_value("true"))(
         "reconfiguration-config", "Reconfiguration times configuration JSON file (optional, only used when reconfiguration is enabled)",
         cxxopts::value<std::string>()->default_value(""))(
-        "bw-output-file", "Output CSV file for bandwidth timeseries (required)",
-        cxxopts::value<std::string>())(
+        "bw-output-file", "Output CSV file for bandwidth timeseries (optional if --no-bw-recording)",
+        cxxopts::value<std::string>()->default_value(""))(
+        "no-bw-recording", "Disable bandwidth recording for faster simulation (skips BW CSV and per-op BW tracking)",
+        cxxopts::value<bool>()->default_value("false"))(
         "ep-bandwidth", "Bandwidth for EP P2P communication in GB/s (default: 0 = use topology routing)",
         cxxopts::value<double>()->default_value("0"));
 }

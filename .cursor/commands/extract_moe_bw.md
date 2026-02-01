@@ -2,6 +2,8 @@
 
 Generate 4D bandwidth plots (DP, PP, TP, EP) from ASTRA-sim simulation output.
 
+**Prerequisites:** Simulation must be run WITH bandwidth recording (default). If `--no-bw-recording=true` was used, no BW CSV exists and this command cannot be used.
+
 ## Example: 8-GPU MoE (2x2x2)
 
 ```bash
@@ -54,3 +56,7 @@ After running, output clickable links (relative paths):
 
 - [moe_4d_agg.svg](extern/MLSynth/output/moe-transformer_4dp_4pp_4tp_4ep_32B_512S_32000V_1024d_2b_100scale/graphs/moe_4d_agg.svg)
 - [moe_4d_sys0.svg](extern/MLSynth/output/moe-transformer_4dp_4pp_4tp_4ep_32B_512S_32000V_1024d_2b_100scale/graphs/moe_4d_sys0.svg)
+
+## Notes
+
+- **Requires BW recording** - if user ran with `--no-bw-recording=true`, re-run simulation without that flag

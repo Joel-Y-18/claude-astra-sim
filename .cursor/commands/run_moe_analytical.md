@@ -2,11 +2,27 @@
 
 Run a 4D MoE simulation using the analytical congestion-unaware backend.
 
-## Example: 64-GPU MoE (4x4x4, No Reconfiguration)
+## IMPORTANT: EP Bandwidth Parameter
+
+For MoE simulations with EP P2P communication, you **MUST** specify the EP bandwidth:
+
+| Parameter | Description |
+|-----------|-------------|
+| `--ep-bandwidth=12.5` | EP P2P bandwidth in GB/s (12.5 GB/s = 100 Gb/s) |
+| `--ep-bandwidth=0` | Use topology routing (same BW as other dims, default) |
+
+**If the user doesn't specify EP bandwidth, ASK for clarification before running.**
+
+Common values:
+- `12.5` = 100 Gb/s (typical for cross-node EP)
+- `100` = 800 Gb/s (same as other dimensions)
+- `0` = Use topology routing (default, same as other dims)
+
+## Example: 64-GPU MoE P2P (No Reconfiguration, EP=12.5 GB/s)
 
 ```bash
 cd /home/ori.cohen/astra-sim-pytorch && \
-TRACE_PATH="extern/MLSynth/output/qwen2-moe_4dp_4pp_4tp_4ep_64B_4096S_151936V_3584d_2b_100scale" && \
+TRACE_PATH="extern/MLSynth/output/qwen2-moe-ep16-p2p_4dp_4pp_4tp_16ep_64B_4096S_151936V_3584d_2b_100scale" && \
 mkdir -p ${TRACE_PATH}/log && \
 docker rm -f astra-sim-run 2>/dev/null; \
 docker run --rm -t \
@@ -16,18 +32,48 @@ docker run --rm -t \
   -w /workspace \
   astra-sim:latest \
   bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
-    --workload-configuration=${TRACE_PATH}/stage8a_reconfig_after/qwen2-moe_4dp_4pp_4tp_4ep_64B_4096S_151936V_3584d_2b_100scale \
+    --workload-configuration=\${TRACE_PATH}/stage4.1_numeric_pg/qwen2-moe-ep16-p2p_4dp_4pp_4tp_16ep_64B_4096S_151936V_3584d_2b_100scale \
     --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_4_4_4.json \
     --network-configuration=examples/network/analytical/3D_dims_4_4_4_fc.yml \
     --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
-    --comm-group-configuration=${TRACE_PATH}/stage8a_reconfig_after/comm_groups.json \
-    --bw-output-file=${TRACE_PATH}/log/bw_fc_no_reconfig.csv \
+    --comm-group-configuration=\${TRACE_PATH}/stage4.1_numeric_pg/comm_groups.json \
+    --bw-output-file=\${TRACE_PATH}/log/bw_fc_no_reconfig.csv \
     --num-queues-per-dim=1 \
     --comm-scale=1.0 \
-    --enable-reconfiguration=false" 2>&1 | tee ${TRACE_PATH}/log/fc_no_reconfig.log
+    --ep-bandwidth=12.5 \
+    --enable-reconfiguration=false" 2>&1 | tee \${TRACE_PATH}/log/fc_no_reconfig.log
 ```
 
-## Example: 64-GPU MoE (4x4x4, With Reconfiguration - Uniform 10ms)
+## Example: 64-GPU MoE P2P (With Reconfiguration, EP=12.5 GB/s)
+
+```bash
+cd /home/ori.cohen/astra-sim-pytorch && \
+TRACE_PATH="extern/MLSynth/output/qwen2-moe-ep16-p2p_4dp_4pp_4tp_16ep_64B_4096S_151936V_3584d_2b_100scale" && \
+mkdir -p ${TRACE_PATH}/log && \
+docker rm -f astra-sim-run 2>/dev/null; \
+docker run --rm -t \
+  --name astra-sim-run \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
+    --workload-configuration=\${TRACE_PATH}/stage8a_reconfig_after/qwen2-moe-ep16-p2p_4dp_4pp_4tp_16ep_64B_4096S_151936V_3584d_2b_100scale \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_4_4_4.json \
+    --network-configuration=examples/network/analytical/3D_dims_4_4_4_fc.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=\${TRACE_PATH}/stage8a_reconfig_after/comm_groups.json \
+    --bw-output-file=\${TRACE_PATH}/log/bw_fc_reconfig.csv \
+    --num-queues-per-dim=1 \
+    --comm-scale=1.0 \
+    --ep-bandwidth=12.5 \
+    --enable-reconfiguration=true \
+    --reconfiguration-config=examples/reconfiguration/uniform_10ms.json" 2>&1 | tee \${TRACE_PATH}/log/fc_reconfig.log
+```
+
+## Example: 64-GPU MoE Native All-to-All (No EP P2P)
+
+For native EP All-to-All (not P2P), use `--ep-bandwidth=0` or omit the parameter:
 
 ```bash
 cd /home/ori.cohen/astra-sim-pytorch && \
@@ -41,44 +87,16 @@ docker run --rm -t \
   -w /workspace \
   astra-sim:latest \
   bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
-    --workload-configuration=${TRACE_PATH}/stage8a_reconfig_after/qwen2-moe_4dp_4pp_4tp_4ep_64B_4096S_151936V_3584d_2b_100scale \
+    --workload-configuration=\${TRACE_PATH}/stage8a_reconfig_after/qwen2-moe_4dp_4pp_4tp_4ep_64B_4096S_151936V_3584d_2b_100scale \
     --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_4_4_4.json \
     --network-configuration=examples/network/analytical/3D_dims_4_4_4_fc.yml \
     --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
-    --comm-group-configuration=${TRACE_PATH}/stage8a_reconfig_after/comm_groups.json \
-    --bw-output-file=${TRACE_PATH}/log/bw_fc_reconfig_uniform10ms.csv \
+    --comm-group-configuration=\${TRACE_PATH}/stage8a_reconfig_after/comm_groups.json \
+    --bw-output-file=\${TRACE_PATH}/log/bw_fc_reconfig.csv \
     --num-queues-per-dim=1 \
     --comm-scale=1.0 \
     --enable-reconfiguration=true \
-    --reconfiguration-config=examples/reconfiguration/uniform_10ms.json" 2>&1 | tee ${TRACE_PATH}/log/fc_reconfig_uniform10ms.log
-```
-
-## Example: 64-GPU MoE (4x4x4, With Reconfiguration - MoE Optimized)
-
-PP-EP and TP-EP at 0.1ms, others at 10ms:
-
-```bash
-cd /home/ori.cohen/astra-sim-pytorch && \
-TRACE_PATH="extern/MLSynth/output/qwen2-moe_4dp_4pp_4tp_4ep_64B_4096S_151936V_3584d_2b_100scale" && \
-mkdir -p ${TRACE_PATH}/log && \
-docker rm -f astra-sim-run 2>/dev/null; \
-docker run --rm -t \
-  --name astra-sim-run \
-  --shm-size=8g \
-  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
-  -w /workspace \
-  astra-sim:latest \
-  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
-    --workload-configuration=${TRACE_PATH}/stage8a_reconfig_after/qwen2-moe_4dp_4pp_4tp_4ep_64B_4096S_151936V_3584d_2b_100scale \
-    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_4_4_4.json \
-    --network-configuration=examples/network/analytical/3D_dims_4_4_4_fc.yml \
-    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
-    --comm-group-configuration=${TRACE_PATH}/stage8a_reconfig_after/comm_groups.json \
-    --bw-output-file=${TRACE_PATH}/log/bw_fc_reconfig_moe_optimized.csv \
-    --num-queues-per-dim=1 \
-    --comm-scale=1.0 \
-    --enable-reconfiguration=true \
-    --reconfiguration-config=examples/reconfiguration/moe_optimized.json" 2>&1 | tee ${TRACE_PATH}/log/fc_reconfig_moe_optimized.log
+    --reconfiguration-config=examples/reconfiguration/uniform_10ms.json" 2>&1 | tee \${TRACE_PATH}/log/fc_reconfig.log
 ```
 
 ## Reconfiguration Config Files
@@ -111,9 +129,47 @@ For 4D parallelism (used in config files):
 | `--system-configuration` | Use `mlsynth_roofline/` configs for roofline-enabled |
 | `--network-configuration` | Use `_fc.yml` for fully-connected topology |
 | `--comm-group-configuration` | From `stage8a_reconfig_after/comm_groups.json` |
-| `--bw-output-file` | Output CSV for bandwidth data |
+| `--bw-output-file` | Output CSV for bandwidth data (required unless `--no-bw-recording`) |
+| `--no-bw-recording` | Disable BW recording for faster simulation (default: false) |
+| `--ep-bandwidth` | **EP P2P bandwidth in GB/s (12.5 = 100Gb/s, 0 = use topology)** |
 | `--enable-reconfiguration` | true/false to enable dimension reconfiguration |
 | `--reconfiguration-config` | JSON file with per-dimension-pair reconfig times |
+
+## Fast Mode (No BW Recording)
+
+**If the user asks for faster simulation without bandwidth plots**, use `--no-bw-recording=true`:
+
+```bash
+cd /home/ori.cohen/astra-sim-pytorch && \
+TRACE_PATH="extern/MLSynth/output/qwen2-moe-ep16-p2p_4dp_4pp_4tp_16ep_64B_4096S_151936V_3584d_2b_100scale" && \
+mkdir -p ${TRACE_PATH}/log && \
+docker rm -f astra-sim-run 2>/dev/null; \
+docker run --rm -t \
+  --name astra-sim-run \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Unaware \
+    --workload-configuration=\${TRACE_PATH}/stage8a_reconfig_after/qwen2-moe-ep16-p2p_4dp_4pp_4tp_16ep_64B_4096S_151936V_3584d_2b_100scale \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_4_4_4.json \
+    --network-configuration=examples/network/analytical/3D_dims_4_4_4_fc.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=\${TRACE_PATH}/stage8a_reconfig_after/comm_groups.json \
+    --no-bw-recording=true \
+    --num-queues-per-dim=1 \
+    --comm-scale=1.0 \
+    --ep-bandwidth=12.5 \
+    --enable-reconfiguration=true \
+    --reconfiguration-config=examples/reconfiguration/uniform_10ms.json" 2>&1 | tee \${TRACE_PATH}/log/fc_reconfig.log
+```
+
+This skips:
+- BW CSV file creation (`--bw-output-file` not needed)
+- Per-operation bandwidth attribute extraction  
+- Bandwidth timeseries post-processing
+
+**Note:** Without BW recording, you cannot use `/extract_moe_bw` to generate bandwidth plots.
 
 ## Results Summary (Qwen2-MoE 4x4x4x4)
 

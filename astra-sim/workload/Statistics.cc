@@ -13,6 +13,7 @@
 using namespace AstraSim;
 
 // Static member definitions
+bool Statistics::bw_recording_enabled = true;  // Default: enabled
 std::string Statistics::bw_output_file;
 std::ofstream Statistics::bw_csv;
 std::mutex Statistics::bw_csv_mutex;
@@ -21,6 +22,7 @@ bool Statistics::bw_csv_initialized = false;
 void Statistics::init_bw_csv() {
     std::lock_guard<std::mutex> lock(bw_csv_mutex);
     if (bw_csv_initialized) return;
+    if (!bw_recording_enabled) return;  // Skip if BW recording is disabled
     if (bw_output_file.empty()) return;
     
     bw_csv.open(bw_output_file);
@@ -91,8 +93,8 @@ void Statistics::record_start(std::shared_ptr<Chakra::ETFeederNode> node,
     const auto type = OperatorStatistics::get_operator_type(node);
     operator_statistics[node_id] =
         OperatorStatistics(node_id, start_time, type);
-    // Classify communication nodes by parallelism type
-    if (type == OperatorStatistics::OperatorType::COMM) {
+    // Classify communication nodes by parallelism type (only if BW recording enabled)
+    if (bw_recording_enabled && type == OperatorStatistics::OperatorType::COMM) {
         auto& st = operator_statistics[node_id];
         const auto nt = node->type();
         bool is_send = (nt == ChakraNodeType::COMM_SEND_NODE || nt == ChakraNodeType::COMM_COLL_NODE);
@@ -656,8 +658,13 @@ void Statistics::post_processing() {
     logger->info("DBG_POST: Calling extract_comp_comm_overlap()...");
     extract_comp_comm_overlap();
     
-    logger->info("DBG_POST: Calling dump_parallelism_bw_timeseries()...");
-    dump_parallelism_bw_timeseries();
+    // Only dump bandwidth timeseries if BW recording is enabled
+    if (bw_recording_enabled) {
+        logger->info("DBG_POST: Calling dump_parallelism_bw_timeseries()...");
+        dump_parallelism_bw_timeseries();
+    } else {
+        logger->info("DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled");
+    }
     
     logger->info("DBG_POST: Post statistics processing COMPLETE for sys[{}]", this->workload->sys->id);
 }

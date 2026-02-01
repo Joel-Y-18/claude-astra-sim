@@ -150,7 +150,19 @@ namespace {
 int node_dimension(std::shared_ptr<Chakra::FeederV3::ETFeederNode> node) {
     if (node->type() == ChakraNodeType::COMM_SEND_NODE || 
         node->type() == ChakraNodeType::COMM_RECV_NODE) {
-        // Check if this is EP P2P communication
+        // Check if this is EP P2P communication via involved_dim first
+        if (node->has_attr("involved_dim")) {
+            const auto& attr = node->get_attr_msg("involved_dim");
+            if (attr.has_bool_list()) {
+                // Return first true dimension: 1=DP, 2=PP, 3=TP, 4=EP
+                for (int i = 0; i < attr.bool_list().values_size(); ++i) {
+                    if (attr.bool_list().values(i)) {
+                        return i + 1;
+                    }
+                }
+            }
+        }
+        // Fallback: check is_ep_comm flag
         if (node->has_attr("is_ep_comm")) {
             try {
                 if (node->get_attr<bool>("is_ep_comm")) {

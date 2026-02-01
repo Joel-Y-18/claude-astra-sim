@@ -22,6 +22,8 @@ class Workload;
 class LocalMemoryTracker;
 class Statistics {
   public:
+    // Static: bandwidth recording control (set from command line)
+    static bool bw_recording_enabled;  // default: true, set to false with --no-bw-recording
     // Static: bandwidth CSV output file path (set from command line)
     static std::string bw_output_file;
     // Static: file handle and mutex for thread-safe writing

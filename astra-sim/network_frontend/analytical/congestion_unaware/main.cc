@@ -52,12 +52,17 @@ int main(int argc, char* argv[]) {
         cmd_line_parser.get<std::string>("reconfiguration-config");
     const auto bw_output_file =
         cmd_line_parser.get<std::string>("bw-output-file");
+    const auto no_bw_recording =
+        cmd_line_parser.get<bool>("no-bw-recording");
     const auto ep_bandwidth =
         cmd_line_parser.get<double>("ep-bandwidth");
 
-    // Validate required arguments
-    if (bw_output_file.empty()) {
-        std::cerr << "[ERROR] --bw-output-file is required" << std::endl;
+    // Set BW recording flag first (before Statistics instances are created)
+    AstraSim::Statistics::bw_recording_enabled = !no_bw_recording;
+    
+    // Validate required arguments (bw-output-file only required if BW recording is enabled)
+    if (!no_bw_recording && bw_output_file.empty()) {
+        std::cerr << "[ERROR] --bw-output-file is required (unless --no-bw-recording is set)" << std::endl;
         exit(1);
     }
 
@@ -70,9 +75,13 @@ int main(int argc, char* argv[]) {
         AstraSim::Workload::load_reconfiguration_config(reconfiguration_config);
     }
 
-    // Set bandwidth output file
-    AstraSim::Statistics::bw_output_file = bw_output_file;
-    std::cout << "[CONFIG] Bandwidth output file: " << bw_output_file << std::endl;
+    // Set bandwidth output file (only if BW recording is enabled)
+    if (!no_bw_recording) {
+        AstraSim::Statistics::bw_output_file = bw_output_file;
+        std::cout << "[CONFIG] Bandwidth output file: " << bw_output_file << std::endl;
+    } else {
+        std::cout << "[CONFIG] Bandwidth recording DISABLED - no BW CSV or per-op BW tracking" << std::endl;
+    }
 
     AstraSim::LoggerFactory::init(logging_configuration, logging_folder);
 
