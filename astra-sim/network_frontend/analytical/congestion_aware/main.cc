@@ -55,6 +55,8 @@ int main(int argc, char* argv[]) {
         cmd_line_parser.get<bool>("no-bw-recording");
     const auto bw_output_file =
         cmd_line_parser.get<std::string>("bw-output-file");
+    const auto ep_bandwidth =
+        cmd_line_parser.get<double>("ep-bandwidth");
 
     // Set BW recording flag (before Statistics instances are created)
     AstraSim::Statistics::bw_recording_enabled = !no_bw_recording;
@@ -94,6 +96,7 @@ int main(int argc, char* argv[]) {
     // Set up Network API
     CongestionAwareNetworkApi::set_event_queue(event_queue);
     CongestionAwareNetworkApi::set_topology(topology);
+    CongestionAwareNetworkApi::set_ep_bandwidth(ep_bandwidth);
 
     // Create ASTRA-sim related resources
     auto network_apis =

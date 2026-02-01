@@ -25,6 +25,13 @@ class CongestionAwareNetworkApi final : public CommonNetworkApi {
     static void set_topology(std::shared_ptr<Topology> topology_ptr) noexcept;
 
     /**
+     * Set the EP P2P bandwidth.
+     *
+     * @param bandwidth_gbps EP bandwidth in GB/s (0 = use topology routing)
+     */
+    static void set_ep_bandwidth(double bandwidth_gbps) noexcept;
+
+    /**
      * Constructor.
      *
      * @param rank id of the API
@@ -46,6 +53,9 @@ class CongestionAwareNetworkApi final : public CommonNetworkApi {
   private:
     /// topology
     static std::shared_ptr<Topology> topology;
+
+    /// EP P2P bandwidth in bytes per nanosecond (0 = use topology routing)
+    static double ep_bandwidth_bytes_per_ns;
 };
 
 }  // namespace AstraSimAnalyticalCongestionAware
