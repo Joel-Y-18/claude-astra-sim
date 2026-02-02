@@ -181,6 +181,8 @@ def generate_expander_switch_graph(
 
 
 def main():
+    import os
+    
     parser = argparse.ArgumentParser(
         description="Generate expander graph with 2x2 switch reconfiguration."
     )
@@ -203,12 +205,15 @@ def main():
         help="Random seed for reproducibility",
     )
     parser.add_argument(
-        "--output",
+        "--output-dir",
         type=str,
         required=True,
-        help="Output JSON file path",
+        help="Output directory (will be created if doesn't exist)",
     )
     args = parser.parse_args()
+
+    # Create output directory
+    os.makedirs(args.output_dir, exist_ok=True)
 
     result = generate_expander_switch_graph(
         node_count=args.node_count,
@@ -216,11 +221,53 @@ def main():
         seed=args.seed,
     )
 
-    with open(args.output, "w", encoding="utf-8") as output_file:
-        json.dump(result, output_file, indent=2)
+    n = result['node_count']
+    d = result['degree']
+    half_n = result['group_size']
 
-    print(f"Generated graph with {result['node_count']} nodes, "
-          f"degree {result['degree']}, {result['switch_count']} switches")
+    # File 1: Full connected graph (big)
+    connected_file = os.path.join(args.output_dir, f"connected_{n}n_{d}d.json")
+    connected_data = {
+        "node_count": n,
+        "degree": d,
+        "adjacency": result["connected_graph_adjacency"],
+        "description": f"Connected expander: {n} nodes, degree {d}",
+    }
+    with open(connected_file, "w", encoding="utf-8") as f:
+        json.dump(connected_data, f, indent=2)
+
+    # File 2: Split Group A (small, nodes 0 to half_n-1)
+    group_a_file = os.path.join(args.output_dir, f"split_group_a_{half_n}n_{d}d.json")
+    group_a_adjacency = result["split_graph_adjacency"][:half_n]
+    group_a_data = {
+        "node_count": half_n,
+        "degree": d,
+        "adjacency": group_a_adjacency,
+        "description": f"Split Group A: {half_n} nodes, degree {d}",
+    }
+    with open(group_a_file, "w", encoding="utf-8") as f:
+        json.dump(group_a_data, f, indent=2)
+
+    # File 3: Split Group B (small, nodes half_n to n-1, renumbered to 0-indexed)
+    group_b_file = os.path.join(args.output_dir, f"split_group_b_{half_n}n_{d}d.json")
+    # Renumber neighbors from [half_n, n) to [0, half_n)
+    group_b_adjacency = [
+        [neighbor - half_n for neighbor in neighbors]
+        for neighbors in result["split_graph_adjacency"][half_n:]
+    ]
+    group_b_data = {
+        "node_count": half_n,
+        "degree": d,
+        "adjacency": group_b_adjacency,
+        "description": f"Split Group B: {half_n} nodes, degree {d}",
+    }
+    with open(group_b_file, "w", encoding="utf-8") as f:
+        json.dump(group_b_data, f, indent=2)
+
+    print(f"Generated expander graphs in {args.output_dir}/")
+    print(f"  {os.path.basename(connected_file)}: {n} nodes, degree {d} (connected)")
+    print(f"  {os.path.basename(group_a_file)}: {half_n} nodes, degree {d} (split A)")
+    print(f"  {os.path.basename(group_b_file)}: {half_n} nodes, degree {d} (split B)")
 
 
 if __name__ == "__main__":
