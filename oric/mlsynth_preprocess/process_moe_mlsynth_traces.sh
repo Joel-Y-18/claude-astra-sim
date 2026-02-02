@@ -6,7 +6,6 @@
 #   Stage 4:   Add 4D involved_dim attribute [DP, PP, TP, EP] (detects EP from node names)
 #   Stage 4.1: Convert string pg_names to numeric IDs for ASTRA-sim
 #   Stage 8a:  Mark reconfiguration points after last comm (latency hiding)
-#   Stage 8b:  Mark reconfiguration points before next comm (no hiding)
 #
 # Usage:
 #   ./process_moe_mlsynth_traces.sh <mlsynth_output_dir>
@@ -27,7 +26,6 @@ if [ $# -eq 0 ]; then
     echo "  - stage4_involved_dim_4d"
     echo "  - stage4.1_numeric_pg"
     echo "  - stage8a_reconfig_after (latency hiding)"
-    echo "  - stage8b_reconfig_before (no hiding)"
     exit 1
 fi
 
@@ -65,9 +63,8 @@ echo ""
 STAGE4="${MLSYNTH_DIR}/stage4_involved_dim_4d"
 STAGE4_1="${MLSYNTH_DIR}/stage4.1_numeric_pg"
 STAGE8A="${MLSYNTH_DIR}/stage8a_reconfig_after"
-STAGE8B="${MLSYNTH_DIR}/stage8b_reconfig_before"
 
-mkdir -p "${STAGE4}" "${STAGE4_1}" "${STAGE8A}" "${STAGE8B}"
+mkdir -p "${STAGE4}" "${STAGE4_1}" "${STAGE8A}"
 
 # Activate venv if available
 if [ -f "${SCRIPT_DIR}/../../.venv_megatron/bin/activate" ]; then
@@ -120,13 +117,6 @@ echo "✓ Stage 8a complete: ${STAGE8A}"
 
 echo ""
 echo "================================================================================"
-echo "STAGE 8b: Marking reconfiguration points (before next - no hiding)"
-echo "================================================================================"
-python3 mark_reconfig_before_next.py "${STAGE4_1}" "${STAGE8B}"
-echo "✓ Stage 8b complete: ${STAGE8B}"
-
-echo ""
-echo "================================================================================"
 echo "✓ All stages complete!"
 echo "================================================================================"
 echo ""
@@ -134,20 +124,13 @@ echo "Stage outputs:"
 echo "  Stage 4 (4D involved_dim):     ${STAGE4}"
 echo "  Stage 4.1 (numeric pg_names):  ${STAGE4_1}"
 echo "  Stage 8a (reconfig after):     ${STAGE8A}"
-echo "  Stage 8b (reconfig before):    ${STAGE8B}"
 echo ""
 echo "Final traces for ASTRA-sim:"
 echo ""
-echo "  Latency hiding (reconfig after last comm):"
+echo "  With reconfiguration (use stage8a_reconfig_after/):"
 ls -lh "${STAGE8A}"/*.et 2>/dev/null | head -5
 if [ $(ls "${STAGE8A}"/*.et 2>/dev/null | wc -l) -gt 5 ]; then
     echo "  ... and $(($(ls "${STAGE8A}"/*.et | wc -l) - 5)) more files"
-fi
-echo ""
-echo "  No hiding (reconfig before next comm):"
-ls -lh "${STAGE8B}"/*.et 2>/dev/null | head -5
-if [ $(ls "${STAGE8B}"/*.et 2>/dev/null | wc -l) -gt 5 ]; then
-    echo "  ... and $(($(ls "${STAGE8B}"/*.et | wc -l) - 5)) more files"
 fi
 echo ""
 echo "Comm groups:"

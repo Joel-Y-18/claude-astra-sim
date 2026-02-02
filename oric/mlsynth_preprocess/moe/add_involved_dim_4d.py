@@ -18,6 +18,7 @@ Mapping:
 import sys
 import os
 from pathlib import Path
+from multiprocessing import Pool, cpu_count
 
 # Add Chakra protobuf paths
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent / "extern/graph_frontend/chakra/schema/protobuf"))
@@ -143,8 +144,15 @@ def add_involved_dim_to_et(et_file):
     return nodes_updated, dp_nodes, pp_nodes, tp_nodes, ep_nodes
 
 
-def process_directory(trace_dir):
-    """Process all .et files in a directory."""
+def process_single_file(et_file_path):
+    """Process a single .et file (for multiprocessing)."""
+    et_file = Path(et_file_path)
+    updated, dp, pp, tp, ep = add_involved_dim_to_et(str(et_file))
+    return (et_file.name, updated, dp, pp, tp, ep)
+
+
+def process_directory(trace_dir, num_workers=None):
+    """Process all .et files in a directory using multiprocessing."""
     trace_dir = Path(trace_dir)
     
     if not trace_dir.is_dir():
@@ -157,18 +165,27 @@ def process_directory(trace_dir):
         print(f"No .et files found in {trace_dir}")
         sys.exit(1)
     
+    # Use all CPUs by default
+    if num_workers is None:
+        num_workers = cpu_count()
+    
     print(f"Processing {len(et_files)} trace files in {trace_dir}")
+    print(f"Using {num_workers} parallel workers")
     print("=" * 80)
     
+    # Process files in parallel
+    with Pool(num_workers) as pool:
+        results = pool.map(process_single_file, [str(f) for f in et_files])
+    
+    # Aggregate results
     total_updated = 0
     total_dp = 0
     total_pp = 0
     total_tp = 0
     total_ep = 0
     
-    for et_file in et_files:
-        updated, dp, pp, tp, ep = add_involved_dim_to_et(str(et_file))
-        print(f"  {et_file.name}: added involved_dim to {updated} nodes (DP={dp}, PP={pp}, TP={tp}, EP={ep})")
+    for name, updated, dp, pp, tp, ep in results:
+        print(f"  {name}: added involved_dim to {updated} nodes (DP={dp}, PP={pp}, TP={tp}, EP={ep})")
         total_updated += updated
         total_dp += dp
         total_pp += pp

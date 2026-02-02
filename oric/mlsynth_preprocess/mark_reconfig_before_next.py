@@ -26,6 +26,7 @@ Usage:
 import sys
 import shutil
 from pathlib import Path
+from multiprocessing import Pool, cpu_count
 
 from chakra_utils import (
     read_chakra_trace, write_chakra_trace, get_node_dimension,
@@ -102,24 +103,28 @@ def add_reconfig_attributes(nodes, reconfig_markers):
         attr.int64_val = from_dim * 10 + to_dim  # Encode as: from_dim*10 + to_dim
 
 
-def process_trace_file(input_file, output_file):
-    """Process a single trace file."""
-    print(f"\nProcessing: {input_file}")
+def process_trace_file(args):
+    """Process a single trace file (for multiprocessing)."""
+    input_file, output_file = args
     
     # Read nodes
     nodes = read_chakra_trace(input_file)
-    print(f"  Read {len(nodes)} nodes")
     
     # Find reconfiguration points
     reconfig_markers = find_all_nodes_needing_reconfig(nodes)
-    print(f"  Found {len(reconfig_markers)} nodes needing reconfig_before")
     
-    # Add attributes
-    add_reconfig_attributes(nodes, reconfig_markers)
+    # Add attributes (silently for parallel)
+    node_map = {node.id: node for node in nodes}
+    for node_id, (from_dim, to_dim) in reconfig_markers.items():
+        node = node_map[node_id]
+        attr = node.attr.add()
+        attr.name = "reconfig_before"
+        attr.int64_val = from_dim * 10 + to_dim
     
     # Write modified trace
     write_chakra_trace(output_file, nodes, input_file)
-    print(f"  Wrote: {output_file}")
+    
+    return (Path(input_file).name, len(nodes), len(reconfig_markers))
 
 
 def main():
@@ -137,9 +142,11 @@ def main():
     # Create output directory
     output_dir.mkdir(parents=True, exist_ok=True)
     
+    num_workers = cpu_count()
     print(f"Stage 8b: Marking ALL nodes with reconfig_before")
     print(f"Input:  {input_dir}")
     print(f"Output: {output_dir}")
+    print(f"Using {num_workers} parallel workers")
     
     # Copy comm_groups.json if it exists
     comm_groups_src = input_dir / "comm_groups.json"
@@ -153,11 +160,24 @@ def main():
         print(f"Error: No .et files found in {input_dir}")
         sys.exit(1)
     
-    for input_file in et_files:
-        output_file = output_dir / input_file.name
-        process_trace_file(str(input_file), str(output_file))
+    # Prepare work items
+    work_items = [(str(f), str(output_dir / f.name)) for f in et_files]
+    
+    # Process in parallel
+    print(f"\nProcessing {len(et_files)} trace files...")
+    with Pool(num_workers) as pool:
+        results = pool.map(process_trace_file, work_items)
+    
+    # Print results
+    total_nodes = 0
+    total_markers = 0
+    for name, num_nodes, num_markers in results:
+        print(f"  {name}: {num_nodes} nodes, {num_markers} reconfig markers")
+        total_nodes += num_nodes
+        total_markers += num_markers
     
     print(f"\n✓ Stage 8b complete! Processed {len(et_files)} trace files")
+    print(f"  Total: {total_nodes} nodes, {total_markers} reconfig markers")
     print(f"  Output directory: {output_dir}")
 
 

@@ -17,6 +17,7 @@ import sys
 import os
 import json
 from pathlib import Path
+from multiprocessing import Pool, cpu_count
 
 # Add Chakra protobuf paths
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "extern/graph_frontend/chakra/schema/protobuf"))
@@ -108,8 +109,16 @@ def convert_pg_names_in_et(et_file, pg_name_mapping):
     return pg_names_converted
 
 
-def process_directory(trace_dir):
-    """Process all .et files in a directory."""
+def process_single_file(args):
+    """Process a single .et file (for multiprocessing)."""
+    et_file_path, pg_name_mapping = args
+    et_file = Path(et_file_path)
+    converted = convert_pg_names_in_et(str(et_file), pg_name_mapping)
+    return (et_file.name, converted)
+
+
+def process_directory(trace_dir, num_workers=None):
+    """Process all .et files in a directory using multiprocessing."""
     trace_dir = Path(trace_dir)
     
     if not trace_dir.is_dir():
@@ -134,13 +143,22 @@ def process_directory(trace_dir):
     for old_name, new_id in sorted(pg_name_mapping.items(), key=lambda x: int(x[1])):
         print(f"    {old_name} -> {new_id}")
     
+    # Use all CPUs by default
+    if num_workers is None:
+        num_workers = cpu_count()
+    
     print(f"\nProcessing {len(et_files)} trace files in {trace_dir}")
+    print(f"Using {num_workers} parallel workers")
     print("=" * 80)
     
+    # Process files in parallel
+    work_items = [(str(f), pg_name_mapping) for f in et_files]
+    with Pool(num_workers) as pool:
+        results = pool.map(process_single_file, work_items)
+    
     total_converted = 0
-    for et_file in et_files:
-        converted = convert_pg_names_in_et(str(et_file), pg_name_mapping)
-        print(f"  {et_file.name}: converted {converted} pg_names")
+    for name, converted in results:
+        print(f"  {name}: converted {converted} pg_names")
         total_converted += converted
     
     # Convert comm_groups.json
