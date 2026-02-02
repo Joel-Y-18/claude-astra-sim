@@ -11,7 +11,9 @@ LICENSE file in the root directory of this source tree.
 #include <astra-network-analytical/common/EventQueue.h>
 #include <astra-network-analytical/common/NetworkParser.h>
 #include <astra-network-analytical/congestion_aware/Helper.h>
+#include <astra-network-analytical/congestion_aware/EpExpanderTopology.h>
 #include <remote_memory_backend/analytical/AnalyticalRemoteMemory.hh>
+#include <map>
 
 using namespace AstraSim;
 using namespace Analytical;
@@ -57,6 +59,10 @@ int main(int argc, char* argv[]) {
         cmd_line_parser.get<std::string>("bw-output-file");
     const auto ep_bandwidth =
         cmd_line_parser.get<double>("ep-bandwidth");
+    const auto ep_routes_file =
+        cmd_line_parser.get<std::string>("ep-routes-file");
+    const auto ep_packet_size =
+        cmd_line_parser.get<int>("ep-packet-size");
 
     // Set BW recording flag (before Statistics instances are created)
     AstraSim::Statistics::bw_recording_enabled = !no_bw_recording;
@@ -97,6 +103,102 @@ int main(int argc, char* argv[]) {
     CongestionAwareNetworkApi::set_event_queue(event_queue);
     CongestionAwareNetworkApi::set_topology(topology);
     CongestionAwareNetworkApi::set_ep_bandwidth(ep_bandwidth);
+    CongestionAwareNetworkApi::set_ep_packet_size(ep_packet_size);
+
+    // Set up EP expander topology if routes file is provided
+    // The expander defines ROUTING CONSTRAINTS (which virtual nodes can communicate)
+    // Actual traffic goes through the main FC topology using physical GPU IDs
+    // Each PP stage uses different physical GPUs, so traffic is naturally isolated
+    if (!ep_routes_file.empty() && ep_bandwidth > 0) {
+        std::cout << "[CONFIG] Loading EP expander routes from: " << ep_routes_file << std::endl;
+        
+        // Get TP and PP sizes from network topology dimensions
+        // Dimension ordering: [TP, PP, DP, EP] or similar
+        if (dims_count < 2) {
+            std::cerr << "[ERROR] EP expander routing requires at least 2D topology (TP and PP dimensions)" << std::endl;
+            exit(-1);
+        }
+        
+        int tp_size = npus_count_per_dim[0];  // First dimension is TP
+        int pp_size = npus_count_per_dim[1];  // Second dimension is PP
+        
+        std::cout << "[CONFIG] Using TP size: " << tp_size << " (from network dim 0), PP size: " << pp_size << " (from network dim 1)" << std::endl;
+        
+        // Create a SEPARATE expander topology for EACH PP stage
+        // This ensures complete physical isolation - no contention between PP stages
+        std::vector<std::shared_ptr<EpExpanderTopology>> ep_topologies;
+        int ep_size = 0;
+        
+        for (int pp = 0; pp < pp_size; pp++) {
+            auto ep_topo = std::make_shared<EpExpanderTopology>(
+                ep_routes_file, ep_bandwidth, 0);
+            ep_topologies.push_back(ep_topo);
+            
+            if (pp == 0) {
+                ep_size = ep_topo->get_node_count();
+            }
+        }
+        
+        std::cout << "[CONFIG] Created " << pp_size << " isolated EP expander topologies" << std::endl;
+        
+        int stride = ep_size;
+        
+        // Build GPU to local EP rank mapping and PP stage mapping
+        std::map<int, int> gpu_to_local;
+        std::map<int, int> gpu_to_pp;  // gpu_id -> pp_stage
+        std::map<std::pair<int, int>, int> local_to_gpu;  // (pp_stage, local_id) -> gpu_id
+        
+        for (int i = 0; i < npus_count; ++i) {
+            // Compute local ID within EP group based on layout
+            int local_id = (i / stride) * tp_size + (i % tp_size);
+            gpu_to_local[i] = local_id;
+            
+            // Compute PP stage: pp_stage = (gpu_id / tp_size) % pp_size
+            int pp_stage = (i / tp_size) % pp_size;
+            gpu_to_pp[i] = pp_stage;
+            
+            // Build reverse mapping: (pp_stage, local_id) -> gpu_id
+            local_to_gpu[{pp_stage, local_id}] = i;
+        }
+        
+        CongestionAwareNetworkApi::set_gpu_to_local_map(gpu_to_local);
+        CongestionAwareNetworkApi::set_local_to_gpu_map(local_to_gpu);
+        CongestionAwareNetworkApi::set_ep_expander_topologies(std::move(ep_topologies), gpu_to_pp);
+        
+        // Debug: print a few mappings to verify
+        std::cout << "[CONFIG] EP expander topology: " << ep_size 
+                  << " nodes, " << pp_size << " PP stages (each stage has isolated topology)" << std::endl;
+        std::cout << "[CONFIG] EP bandwidth: " << ep_bandwidth << " GB/s per link" << std::endl;
+        std::cout << "[CONFIG] EP traffic uses ep_topology->send() with 12.5 GB/s links" << std::endl;
+        std::cout << "[CONFIG] Sample GPU->PP mappings:" << std::endl;
+        for (int pp = 0; pp < std::min(2, pp_size); ++pp) {
+            std::cout << "  PP" << pp << " GPUs: ";
+            int count = 0;
+            for (int i = 0; i < npus_count && count < 4; ++i) {
+                if (gpu_to_pp[i] == pp) {
+                    std::cout << i << "(local=" << gpu_to_local[i] << ") ";
+                    count++;
+                }
+            }
+            std::cout << "..." << std::endl;
+        }
+        // Print sample reverse mappings
+        std::cout << "[CONFIG] Sample reverse mappings (pp, local) -> gpu:" << std::endl;
+        for (int pp = 0; pp < std::min(2, pp_size); ++pp) {
+            std::cout << "  PP" << pp << ": ";
+            for (int local = 0; local < std::min(4, ep_size); ++local) {
+                auto it = local_to_gpu.find({pp, local});
+                if (it != local_to_gpu.end()) {
+                    std::cout << "(" << pp << "," << local << ")->" << it->second << " ";
+                }
+            }
+            std::cout << "..." << std::endl;
+        }
+    } else if (ep_bandwidth > 0) {
+        // EP bandwidth specified but no routes file - use direct routing through main topology
+        std::cout << "[CONFIG] EP direct routing enabled (no --ep-routes-file specified)" << std::endl;
+        std::cout << "[CONFIG] EP traffic will use main topology at " << ep_bandwidth << " GB/s" << std::endl;
+    }
 
     // Create ASTRA-sim related resources
     auto network_apis =

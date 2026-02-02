@@ -159,14 +159,14 @@ For 4D parallelism (used in config files):
 | `--network-configuration` | Use `_fc.yml` for fully-connected topology |
 | `--comm-group-configuration` | From `stage8a_reconfig_after/comm_groups.json` |
 | `--bw-output-file` | Output CSV for bandwidth data (required unless `--no-bw-recording`) |
-| `--no-bw-recording` | Disable BW recording for faster simulation (default: false) |
+| `--no-bw-recording` | Disable BW recording for faster simulation (default: true) |
 | `--ep-bandwidth` | **EP P2P bandwidth in GB/s (12.5 = 100Gb/s, 0 = use topology)** |
 | `--enable-reconfiguration` | true/false to enable dimension reconfiguration |
 | `--reconfiguration-config` | JSON file with per-dimension-pair reconfig times |
 
 ## Fast Mode (No BW Recording)
 
-**If the user asks for faster simulation without bandwidth plots**, use `--no-bw-recording=true`:
+**Unless the user asks for bw recording, use faster simulation without bandwidth plots**, use `--no-bw-recording=true`:
 
 ```bash
 cd /home/ori.cohen/astra-sim-pytorch && \

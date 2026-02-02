@@ -1,5 +1,65 @@
 # Expander Switch Graph Generator
 
+This directory contains tools to generate **switchable expander graphs** and compute routing tables for EP (Expert Parallel) communication in MoE workloads.
+
+## Current Configuration
+
+**Currently used**: `routes_16n_8d_min_hops.json`
+
+This routing file uses the **minimum hop** strategy, which finds all shortest paths between each source-destination pair and distributes traffic across them with equal weights.
+
+---
+
+## Route Files
+
+Located in `expander_32n_8d/`:
+
+| File | Strategy | Description |
+|------|----------|-------------|
+| **`routes_16n_8d_min_hops.json`** | Min Hops (Current) | Uses all shortest paths between each pair, equal weights. Best for load balancing. |
+| `routes_16n_8d_direct_neighbors.json` | Direct Only | Only routes to direct neighbors (1-hop). Multi-hop destinations have no routes. |
+| `routes_16n_8d_single_shortest.json` | Single Shortest | Picks one shortest path per pair. Simple but may cause hotspots. |
+| `routes_16n_8d_top3.json` | Top 3 Paths | Uses up to 3 shortest paths per pair. |
+| `routes_16n_8d_top8.json` | Top 8 Paths | Uses up to 8 shortest paths per pair. |
+| `routes_16n_switch.json` | Switch Topology | All-to-all via central switch (2 hops). For comparison baseline. |
+
+## Route Generation Scripts
+
+| Script | Description |
+|--------|-------------|
+| `compute_ep_routes_min_hops.py` | Computes min-hop routes with all shortest paths |
+| `compute_ep_routes_direct_neighbors.py` | Computes direct neighbor routes only |
+| `compute_ep_routes_switch.py` | Generates switch-based routing (all traffic through central switch) |
+
+## Route File Format
+
+```json
+{
+  "metadata": {
+    "node_count": 16,
+    "degree": 8,
+    "ep_nodes": 16
+  },
+  "routes": {
+    "0": {
+      "1": [{"path": [0, 1], "hops": 1, "weight": 1.0}],
+      "5": [
+        {"path": [0, 3, 5], "hops": 2, "weight": 0.5},
+        {"path": [0, 7, 5], "hops": 2, "weight": 0.5}
+      ]
+    }
+  }
+}
+```
+
+- `path`: List of node IDs from source to destination
+- `hops`: Number of hops (path length - 1)
+- `weight`: Traffic fraction for this route (weights sum to 1.0 per src-dst pair)
+
+---
+
+## Graph Generator
+
 This script generates a **switchable expander graph** with `node_count` nodes and degree `degree`.
 The nodes are split into two groups (A and B) of size `node_count / 2`.
 
@@ -43,3 +103,22 @@ The generator guarantees:
 - **Connected Graph**: The full graph is connected.
 - **Split Graph**: Group A is connected, and Group B is connected (no islands within groups).
 - **Regularity**: Every node has exactly `degree` neighbors in both configurations.
+
+---
+
+## Simulation Usage
+
+To run simulation with expander routing:
+
+```bash
+./AstraSim_Analytical_Congestion_Aware \
+    --ep-bandwidth=12.5 \
+    --ep-routes-file=oric/expander_switch_graph/expander_32n_8d/routes_16n_8d_min_hops.json \
+    ...
+```
+
+The simulator will:
+1. Load routes from the JSON file
+2. Create isolated EP topology per PP stage (12.5 GB/s per link)
+3. Route EP traffic through multi-hop paths as specified
+4. Apply per-layer permutation to randomize virtual-to-physical node mapping

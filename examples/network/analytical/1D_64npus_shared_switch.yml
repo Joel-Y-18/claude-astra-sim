@@ -1,0 +1,6 @@
+# Single shared switch for ALL traffic (TP, PP, DP, EP)
+# All 64 GPUs connect to ONE central switch at 100 GB/s
+topology: [ Switch ]
+npus_count: [ 64 ]
+bandwidth: [ 100.0 ]  # GB/s per link to switch
+latency: [ 500.0 ]  # ns

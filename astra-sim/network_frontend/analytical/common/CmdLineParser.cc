@@ -16,7 +16,8 @@ CmdLineParser::CmdLineParser(const char* const argv0) noexcept
 }
 
 void CmdLineParser::define_options() noexcept {
-    options.set_width(70).allow_unrecognised_options().add_options()(
+    // Do NOT allow unrecognised options - fail fast on typos like --ep-routes vs --ep-routes-file
+    options.set_width(70).add_options()(
         "workload-configuration", "Workload configuration file",
         cxxopts::value<std::string>())(
         "comm-group-configuration", "Communicator group configuration fi`le",
@@ -50,7 +51,11 @@ void CmdLineParser::define_options() noexcept {
         "no-bw-recording", "Disable bandwidth recording for faster simulation (skips BW CSV and per-op BW tracking)",
         cxxopts::value<bool>()->default_value("false"))(
         "ep-bandwidth", "Bandwidth for EP P2P communication in GB/s (default: 0 = use topology routing)",
-        cxxopts::value<double>()->default_value("0"));
+        cxxopts::value<double>()->default_value("0"))(
+        "ep-routes-file", "Path to EP routes JSON file for expander routing (empty = direct routing)",
+        cxxopts::value<std::string>()->default_value(""))(
+        "ep-packet-size", "Packet size in KB for EP traffic pipelining (default: 100)",
+        cxxopts::value<int>()->default_value("100"));
 }
 
 void CmdLineParser::parse(int argc, char* argv[]) noexcept {
