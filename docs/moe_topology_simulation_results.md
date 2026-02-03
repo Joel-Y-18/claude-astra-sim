@@ -120,6 +120,38 @@
 
 ---
 
+## Configuration 3: TP=1, DP=16, PP=4, EP=16 - Bandwidth Scaling Study
+
+**Parallelism**: 16×DP, 4×PP, 1×TP, 16×EP = 64 GPUs  
+**Batch Size**: 4x (256)  
+**EP Bandwidths Tested**: 100 Gbps (12.5 GB/s), 200 Gbps (25 GB/s), 400 Gbps (50 GB/s)
+
+### Wall Time by EP Bandwidth (with % slowdown vs Switch)
+
+| Topology | 100 Gbps | 200 Gbps | 400 Gbps |
+|----------|----------|----------|----------|
+| **Switch (baseline)** | **34.97 s** | **26.28 s** | **22.77 s** |
+| Expander | 50.46 s (+44%) | 31.67 s (+20%) | 24.88 s (+9%) |
+| Expander + Reconfig 8ms | 51.62 s (+48%) | 31.17 s (+19%) | 25.92 s (+14%) |
+
+### Speedup from Higher Bandwidth (vs 100 Gbps baseline)
+
+| Topology | 200 Gbps | 400 Gbps |
+|----------|----------|----------|
+| Switch | 1.33x (25% faster) | 1.54x (35% faster) |
+| Expander | 1.59x (37% faster) | **2.03x (51% faster)** |
+| Expander + Reconfig 8ms | 1.66x (40% faster) | 1.99x (50% faster) |
+
+### Analysis (Bandwidth Scaling)
+
+1. **Expander overhead shrinks dramatically with higher BW**: 44% → 20% → 9%
+2. **Expander benefits more from BW increase than switch**: 2.0x vs 1.5x speedup at 400 Gbps
+3. **At 400 Gbps, expander is only 9% slower than switch**: Gap nearly closes
+4. **Reconfig overhead is minimal**: Only 4% difference between expander and expander+reconfig at 400 Gbps
+5. **Switch saturates earlier**: Switch gains only 1.54x at 400 Gbps while expander gains 2.03x
+
+---
+
 ## Notes
 
 - Wall times in seconds (s), layer/dispatch times in milliseconds (ms)
