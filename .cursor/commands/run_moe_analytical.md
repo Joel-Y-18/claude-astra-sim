@@ -36,6 +36,19 @@ docker run ... bash -c "./build/.../AstraSim... \
     ..."
 ```
 
+## IMPORTANT: Symlink Directories in Docker
+
+The `extern/MLSynth/output` directory is a **symlink** to `/data/oric/moe/mlsynth_output`. Docker doesn't follow symlinks, so you **MUST mount both**:
+
+```bash
+docker run ... \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -v "/data/oric/moe/mlsynth_output:/workspace/extern/MLSynth/output" \
+  ...
+```
+
+**Without the second mount**, the container won't see the trace files!
+
 ## IMPORTANT: Running Multiple Simulations in Parallel
 
 When running multiple simulations in parallel:
@@ -124,6 +137,61 @@ docker run --rm -t \
     --comm-scale=1.0 \
     --enable-reconfiguration=true \
     --reconfiguration-config=examples/reconfiguration/uniform_10ms.json" 2>&1 | tee extern/MLSynth/output/qwen2-moe_4dp_4pp_4tp_4ep_64B_4096S_151936V_3584d_2b_100scale/log/fc_reconfig.log
+```
+
+## Example: 1D Single Switch Simulation (Congestion-Aware)
+
+For single switch topology simulation using `stage9_single_switch/` traces:
+
+- Uses **Congestion_Aware** backend (not Unaware)
+- Uses `1D_64npus_shared_switch.yml` network config
+- Uses `1D_64npus.json` system config
+- All traffic goes through dimension 0 (single switch)
+
+```bash
+cd /home/ori.cohen/astra-sim-pytorch && \
+mkdir -p /data/oric/moe/mlsynth_output/<trace_name>/log && \
+docker rm -f astra-sim-switch 2>/dev/null; \
+docker run --rm -t \
+  --name astra-sim-switch \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -v "/data/oric/moe/mlsynth_output:/workspace/extern/MLSynth/output" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=extern/MLSynth/output/<trace_name>/stage9_single_switch/<trace_name> \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/1D_64npus.json \
+    --network-configuration=examples/network/analytical/1D_64npus_shared_switch.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=extern/MLSynth/output/<trace_name>/stage9_single_switch/comm_groups.json \
+    --ep-bandwidth=100.0 \
+    --no-bw-recording=true \
+    --enable-reconfiguration=false" 2>&1 | tee /data/oric/moe/mlsynth_output/<trace_name>/log/switch_1d.log
+```
+
+### Concrete Example: TP1 DP16 4x batch
+
+```bash
+cd /home/ori.cohen/astra-sim-pytorch && \
+mkdir -p /data/oric/moe/mlsynth_output/qwen2-moe-ep16-p2p-file-dist-tp1-dp16-4xbatch_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale/log && \
+docker rm -f astra-sim-switch-tp1-4x 2>/dev/null; \
+docker run --rm -t \
+  --name astra-sim-switch-tp1-4x \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -v "/data/oric/moe/mlsynth_output:/workspace/extern/MLSynth/output" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=extern/MLSynth/output/qwen2-moe-ep16-p2p-file-dist-tp1-dp16-4xbatch_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale/stage9_single_switch/qwen2-moe-ep16-p2p-file-dist-tp1-dp16-4xbatch_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/1D_64npus.json \
+    --network-configuration=examples/network/analytical/1D_64npus_shared_switch.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=extern/MLSynth/output/qwen2-moe-ep16-p2p-file-dist-tp1-dp16-4xbatch_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale/stage9_single_switch/comm_groups.json \
+    --ep-bandwidth=100.0 \
+    --no-bw-recording=true \
+    --enable-reconfiguration=false" 2>&1 | tee /data/oric/moe/mlsynth_output/qwen2-moe-ep16-p2p-file-dist-tp1-dp16-4xbatch_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale/log/switch_tp1_dp16_4x.log
 ```
 
 ## Reconfiguration Config Files

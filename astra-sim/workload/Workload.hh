@@ -116,7 +116,7 @@ class Workload : public Callable {
     static std::map<int, std::set<int>> stage_reconfig_ready_8b;  // stage -> sys ready (reconfig_before)
     static std::map<int, std::set<int>> stage_reconfig_ready_8a;  // stage -> sys ready (reconfig_after)
     
-    // Initialize pipeline stages from physical_dims [DP, PP, TP]
+    // Initialize pipeline stages from physical_dims [TP, PP, DP] (matches network config order)
     static void initialize_pipeline_stages(const std::string& comm_group_filename, int total_ranks, const std::vector<int>& physical_dims);
     
     // Check if all sys in stage are ready for reconfig, and if so, start it

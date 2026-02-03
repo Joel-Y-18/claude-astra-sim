@@ -141,7 +141,9 @@ int main(int argc, char* argv[]) {
         
         std::cout << "[CONFIG] Created " << pp_size << " isolated EP expander topologies" << std::endl;
         
-        int stride = ep_size;
+        // stride = tp_size * pp_size (not ep_size!) based on GPU layout:
+        // gpu_id = tp_rank + tp_size * (pp_stage + pp_size * dp_rank)
+        int stride = tp_size * pp_size;
         
         // Build GPU to local EP rank mapping and PP stage mapping
         std::map<int, int> gpu_to_local;

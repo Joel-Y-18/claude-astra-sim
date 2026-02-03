@@ -195,7 +195,7 @@ int node_dimension(std::shared_ptr<Chakra::FeederV3::ETFeederNode> node) {
 }  // anonymous namespace
 
 // Phase 3: Initialize pipeline stages from comm_groups topology
-// Algorithm: Use physical_dims [DP, PP, TP] from network config to compute PP stage for each rank.
+// Algorithm: Use physical_dims [TP, PP, DP] from network config to compute PP stage for each rank.
 // MLSynth rank formula: npu_id = dp_group * (pp_size * tp_size) + pp_stage * tp_size + tp_shard
 // So pp_stage = (npu_id / tp_size) % pp_size
 void Workload::initialize_pipeline_stages(const std::string& comm_group_filename, int total_ranks, const std::vector<int>& physical_dims) {
@@ -205,17 +205,17 @@ void Workload::initialize_pipeline_stages(const std::string& comm_group_filename
         return;  // Already initialized by another Workload instance
     }
     
-    // Get dimension sizes from physical_dims [DP, PP, TP]
+    // Get dimension sizes from physical_dims [TP, PP, DP] (matches network config order)
     int dp_size = 1, pp_size = 1, tp_size = 1;
     
     if (physical_dims.size() >= 3) {
-        dp_size = physical_dims[0];
-        pp_size = physical_dims[1];
-        tp_size = physical_dims[2];
+        tp_size = physical_dims[0];  // Dim0 = TP
+        pp_size = physical_dims[1];  // Dim1 = PP
+        dp_size = physical_dims[2];  // Dim2 = DP
     }
     
-    std::cout << "[PHASE3] Using physical_dims: DP=" << dp_size << ", PP=" << pp_size 
-              << ", TP=" << tp_size << std::endl;
+    std::cout << "[PHASE3] Using physical_dims: TP=" << tp_size << ", PP=" << pp_size 
+              << ", DP=" << dp_size << std::endl;
             
     // Create PP stages
     for (int stage = 0; stage < pp_size; stage++) {
