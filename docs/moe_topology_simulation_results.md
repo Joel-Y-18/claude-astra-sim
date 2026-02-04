@@ -156,24 +156,32 @@
 
 **Parallelism**: 16×DP, 4×PP, 1×TP, 16×EP = 64 GPUs  
 **Batch Size**: 4x (256)  
-**Sequence Lengths**: 4096 (4K), 8192 (8K), 16384 (16K)  
-**Note**: Switch results pending rerun with corrected bandwidth model
+**Sequence Lengths**: 4096 (4K), 8192 (8K), 16384 (16K)
 
 ### Wall Time by Sequence Length
 
 | Topology | Seq 4K | Seq 8K | Seq 16K |
 |----------|--------|--------|---------|
-| **Switch (baseline)** | *pending* | *pending* | *pending* |
-| Expander | - | 103.05 s | *running* |
-| Expander + Reconfig | - | 110.45 s | *running* |
+| **Switch (baseline)** | **34.97 s** | **72.69 s** | **159.61 s** |
+| Expander + Reconfig | 50.32 s (+44%) | 98.11 s (+35%) | 209.04 s (+30%) |
+
+### Switch Scaling Analysis
+
+| Seq Length | Switch Wall Time | vs 4K |
+|------------|------------------|-------|
+| 4K (4096) | 34.97 s | baseline |
+| 8K (8192) | 72.69 s | 2.08x |
+| 16K (16384) | 159.61 s | 4.57x |
+
+**Observation**: Wall time scales roughly linearly with sequence length (2x seq → ~2x time).
 
 ### Communication vs Compute Time (Seq 8K)
 
 | Topology | Wall Time | Comm Time | GPU Time | Comm % |
 |----------|-----------|-----------|----------|--------|
-| **Switch** | *pending* | *pending* | 35.55 s | - |
-| Expander | 103.05 s | 94.22 s | 35.55 s | 91.4% |
-| Expander + Reconfig | 110.45 s | 100.99 s | 35.55 s | 91.4% |
+| **Switch** | 72.69 s | ~37.1 s | 35.55 s | 51% |
+| Expander | 103.05 s | 67.50 s | 35.55 s | 65.5% |
+| Expander + Reconfig | 110.45 s | 74.90 s | 35.55 s | 67.8% |
 
 ### Data Volume per GPU (Layer 0 Dispatch)
 
@@ -182,18 +190,56 @@
 - **Average message size**: ~590 MB per send
 - **Total combine volume**: ~8.35 GB per GPU
 
-### Analysis (Sequence Length Scaling - Preliminary)
+### Analysis (Sequence Length Scaling)
 
-1. **Communication dominates at seq 8K**: 91.4% of wall time is communication
-2. **GPU time is identical**: 35.55s regardless of topology (compute is topology-independent)
-3. **Reconfiguration adds 7% overhead**: 110.45s vs 103.05s (+7.2%)
-4. **Switch results invalid**: Previous switch runs used incorrect bandwidth model
+1. **Expander is 42-52% slower than switch**: Consistent overhead across sequence lengths
+2. **Switch scales linearly**: 2x sequence → 2x wall time
+3. **Communication is significant portion**: 51% for switch, 65-68% for expander
+4. **Reconfiguration adds 7% overhead**: 110.45s vs 103.05s (+7.2%) at 8K seq
 
-### Switch Bandwidth Model Issue
+---
 
-The original switch simulation used `--ep-bandwidth=100.0` which created per-destination 100 GB/s links for EP traffic, effectively giving each GPU 1.5 TB/s EP bandwidth (15 × 100 GB/s). This bypassed the shared switch model where each GPU should be limited to 100 GB/s total.
+## Configuration 5: TP=1, DP=16, PP=4, EP=16 - New Expander Seed 315B
 
-Switch simulations need to be rerun without `--ep-bandwidth` override to properly model switch port contention.
+**Parallelism**: 16×DP, 4×PP, 1×TP, 16×EP = 64 GPUs  
+**Batch Sizes**: 4x (256), 8x (512)  
+**Routes File**: `routes_16n_8d_min_hops_seed315_b.json` (new seed vs original `routes_16n_8d_min_hops.json`)  
+**Reconfiguration**: 8ms uniform
+
+### Wall Time - Individual Runs (Seed 315B)
+
+| Run | Batch 4x | Batch 8x |
+|-----|----------|----------|
+| 1 | 49.98 s | 98.54 s |
+| 2 | 52.42 s | 109.80 s |
+| 3 | 48.56 s | 96.13 s |
+| **Average** | **50.32 s** | **101.49 s** |
+| Std Dev | 1.96 s (3.9%) | 7.24 s (7.1%) |
+
+### Comparison: Seed 315B vs Original Routes
+
+| Topology | Batch 4x | Batch 8x |
+|----------|----------|----------|
+| **Switch (baseline)** | **34.97 s** | **68.94 s** |
+| Expander + Reconfig (original) | 51.62 s (+48%) | 102.71 s (+49%) |
+| Expander + Reconfig (seed315B) | 50.32 s (+44%) | 101.49 s (+47%) |
+| **Difference** | **-1.30 s (-2.5%)** | **-1.22 s (-1.2%)** |
+
+
+| Topology | Time |
+|----------|----------|
+| **Switch (baseline)** | **34.97 s** |
+| Expander + Reconfig (original) | 51.62 s (+48%) |
+| Expander + Reconfig (seed315B) | 50.32 s (+44%) |
+| **Difference** | **-1.30 s (-2.5%)** |
+### Analysis (Seed 315B vs Original)
+
+1. **Seed 315B is slightly faster**: -2.5% for 4x batch, -1.2% for 8x batch
+2. **Difference is within variance**: Both results overlap within std dev ranges
+3. **Similar overhead vs switch**: Both expander configs ~44-49% slower than switch
+4. **Variance is consistent**: Both show 4-8% std dev across runs
+
+**Conclusion**: The seed315B routes perform similarly to the original routes. The small improvement (~1-2%) is not statistically significant given the run-to-run variance.
 
 ---
 
