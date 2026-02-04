@@ -152,6 +152,51 @@
 
 ---
 
+## Configuration 4: TP=1, DP=16, PP=4, EP=16 - Sequence Length Scaling
+
+**Parallelism**: 16×DP, 4×PP, 1×TP, 16×EP = 64 GPUs  
+**Batch Size**: 4x (256)  
+**Sequence Lengths**: 4096 (4K), 8192 (8K), 16384 (16K)  
+**Note**: Switch results pending rerun with corrected bandwidth model
+
+### Wall Time by Sequence Length
+
+| Topology | Seq 4K | Seq 8K | Seq 16K |
+|----------|--------|--------|---------|
+| **Switch (baseline)** | *pending* | *pending* | *pending* |
+| Expander | - | 103.05 s | *running* |
+| Expander + Reconfig | - | 110.45 s | *running* |
+
+### Communication vs Compute Time (Seq 8K)
+
+| Topology | Wall Time | Comm Time | GPU Time | Comm % |
+|----------|-----------|-----------|----------|--------|
+| **Switch** | *pending* | *pending* | 35.55 s | - |
+| Expander | 103.05 s | 94.22 s | 35.55 s | 91.4% |
+| Expander + Reconfig | 110.45 s | 100.99 s | 35.55 s | 91.4% |
+
+### Data Volume per GPU (Layer 0 Dispatch)
+
+- **15 P2P sends** to other EP members
+- **Total dispatch volume**: ~8.85 GB per GPU
+- **Average message size**: ~590 MB per send
+- **Total combine volume**: ~8.35 GB per GPU
+
+### Analysis (Sequence Length Scaling - Preliminary)
+
+1. **Communication dominates at seq 8K**: 91.4% of wall time is communication
+2. **GPU time is identical**: 35.55s regardless of topology (compute is topology-independent)
+3. **Reconfiguration adds 7% overhead**: 110.45s vs 103.05s (+7.2%)
+4. **Switch results invalid**: Previous switch runs used incorrect bandwidth model
+
+### Switch Bandwidth Model Issue
+
+The original switch simulation used `--ep-bandwidth=100.0` which created per-destination 100 GB/s links for EP traffic, effectively giving each GPU 1.5 TB/s EP bandwidth (15 × 100 GB/s). This bypassed the shared switch model where each GPU should be limited to 100 GB/s total.
+
+Switch simulations need to be rerun without `--ep-bandwidth` override to properly model switch port contention.
+
+---
+
 ## Notes
 
 - Wall times in seconds (s), layer/dispatch times in milliseconds (ms)
