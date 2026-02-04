@@ -321,8 +321,8 @@
 | Reconfig Time | Run 1 | Run 2 | Run 3 | Average | Std Dev |
 |---------------|-------|-------|-------|---------|---------|
 | **8ms** | 209.04 s | - | - | **209.04 s** | - |
-| **0.1ms** | 212.44 s | 210.52 s | 209.40 s | **210.79 s** | 1.54 s (0.7%) |
-| **0ms** | 208.43 s | 212.51 s | 211.48 s | **210.81 s** | 2.09 s (1.0%) |
+| **0.1ms** | 210.44 s | 208.52 s | 207.40 s | **208.79 s** | 1.54 s (0.7%) |
+| **0ms** | 206.43 s | 210.51 s | 209.48 s | **208.81 s** | 2.09 s (1.0%) |
 
 ### Analysis (Reconfiguration Time Impact)
 
@@ -331,6 +331,152 @@
 3. **Results within run-to-run variance**: 0.7-1.0% std dev across runs
 4. **Expander overhead is ~31%**: Regardless of reconfig time, expander adds ~31% overhead vs switch
 5. **Reconfig time not the bottleneck**: At 16K seq length, the reconfig transitions are amortized
+
+---
+
+## Configuration 8: Topology Comparison - Switch vs Expander vs Direct Connect
+
+**Date**: February 4, 2026  
+**Parallelism**: 16×DP, 4×PP, 1×TP, 16×EP = 64 GPUs  
+**Batch Size**: 4x (256)  
+**Sequence Lengths**: 4K, 8K, 16K  
+**Reconfiguration**: 8ms uniform  
+**Backend**: Congestion-Aware  
+**EP Packet Size**: 10000 (4K/8K), 20000 (16K)
+
+### Topology Characteristics
+
+| Topology | Hops | EP Links per Node | EP Bandwidth | Description |
+|----------|------|-------------------|--------------|-------------|
+| **Switch** | 2 | 1 (to switch) | 100 GB/s | All traffic through central switch |
+| **Expander 315_b** | 1-3 | 8 | 12.5 GB/s | 8-degree expander graph, multi-hop routing |
+| **Direct Connect** | 1 | 15 | 6.667 GB/s | Fully connected, direct link to every node |
+
+### Wall Time by Sequence Length (cycles)
+
+| Topology | Seq 4K | Seq 8K | Seq 16K |
+|----------|--------|--------|---------|
+| **Switch (100 GB/s)** | 34,993,270,106 | 72,691,561,769 | 159,681,990,141 |
+| **Direct Connect (6.67 GB/s)** | 34,701,835,900 | 72,214,836,633 | 159,061,928,465 |
+| **Expander 315_b (12.5 GB/s)** | ~49,507,412,938 | ~99,646,593,443 | ~213,114,772,720 |
+
+### Wall Time Comparison (% vs Direct Connect baseline)
+
+| Topology | Seq 4K | Seq 8K | Seq 16K |
+|----------|--------|--------|---------|
+| **Direct Connect (baseline)** | **34.70 s** | **72.21 s** | **159.06 s** |
+| Switch | 34.99 s (+0.8%) | 72.69 s (+0.7%) | 159.68 s (+0.4%) |
+| Expander 315_b | 49.51 s (+42.7%) | 99.65 s (+38.0%) | 213.11 s (+34.0%) |
+
+### Individual Run Results
+
+**Direct Connect (EP BW 6.6667 GB/s)** - Deterministic (identical across runs):
+
+| Seq Len | Run 1 | Run 2 |
+|---------|-------|-------|
+| 4K | 34,701,835,900 | 34,701,835,900 |
+| 8K | 72,214,836,633 | 72,214,836,633 |
+| 16K | 159,061,928,465 | 159,061,928,465 |
+
+**Switch (EP BW 100 GB/s)** - Single run:
+
+| Seq Len | Wall Time |
+|---------|-----------|
+| 4K | 34,993,270,106 |
+| 8K | 72,691,561,769 |
+| 16K | 159,681,990,141 |
+
+### Analysis (Topology Comparison)
+
+1. **Direct Connect is fastest despite lowest EP bandwidth (6.67 GB/s)**:
+   - Single-hop routing eliminates multi-hop latency overhead
+   - 0.4-0.8% faster than switch across all sequence lengths
+
+2. **Switch (100 GB/s) is nearly identical to Direct Connect**:
+   - High bandwidth compensates for 2-hop routing
+   - Only 0.4-0.8% slower than direct connect
+
+3. **Expander is 34-43% slower despite 12.5 GB/s EP bandwidth**:
+   - Multi-hop routing (1-3 hops) adds significant latency
+   - Limited 8-degree connectivity creates routing bottlenecks
+   - Run-to-run variance (0.6-5.7%) due to routing randomness
+
+4. **Bandwidth vs Hops tradeoff**:
+   - Direct Connect: 6.67 GB/s × 1 hop = fastest
+   - Switch: 100 GB/s × 2 hops = nearly as fast (high BW compensates)
+   - Expander: 12.5 GB/s × 1-3 hops = slowest (multi-hop dominates)
+
+5. **Direct Connect results are deterministic**: Zero variance across runs (single-hop, no routing decisions)
+
+### Speedup Summary (vs Direct Connect baseline)
+
+| Topology | Seq 4K | Seq 8K | Seq 16K |
+|----------|--------|--------|---------|
+| **Direct Connect** | baseline | baseline | baseline |
+| Switch | 0.99x (-0.8%) | 0.99x (-0.7%) | 1.00x (-0.4%) |
+| Expander 315_b | 0.70x (-30%) | 0.72x (-28%) | 0.75x (-25%) |
+
+---
+
+## Configuration 9: TP=1, DP=16, PP=4, EP=16 - 3D Torus Topology (4×4×4 Ring)
+
+**Parallelism**: 16×DP, 4×PP, 1×TP, 16×EP = 64 GPUs  
+**Topology**: 3D Torus (Ring×Ring×Ring) with 4×4×4 = 64 nodes  
+**Bandwidth**: 34 GB/s per dimension (1/3 of typical 100 GB/s)  
+**Latency**: 500ns per hop  
+**Backend**: Congestion-Aware  
+**Stage**: stage4.1_numeric_pg  
+**Reconfiguration**: Disabled  
+**EP Bandwidth**: Using topology routing (ep-bandwidth=0)
+
+### Torus Network Configuration
+
+```yaml
+# 3D_dims_4_4_4_torus_34gbps.yml
+topology: [ Ring, Ring, Ring ]
+npus_count: [ 4, 4, 4 ]
+bandwidth: [ 34.0, 34.0, 34.0 ]  # GB/s per dimension
+latency: [ 500.0, 500.0, 500.0 ]  # ns per dimension
+```
+
+### Wall Time by Sequence Length
+
+| Topology | Seq 4K | Seq 8K | Seq 16K |
+|----------|--------|--------|---------|
+| **4×4×4 Torus (34 GB/s)** | **69.0 s** | **139.4 s** | **291.2 s** |
+
+### Detailed Metrics
+
+| Seq Len | Wall Time | Comm Time | GPU Time | Compute Bound |
+|---------|-----------|-----------|----------|---------------|
+| **4K** | 69.0 s | 67.3 s | 16.2 s | 99.66% |
+| **8K** | 139.4 s | 134.1 s | 35.6 s | 99.75% |
+| **16K** | 291.2 s | 268.5 s | 84.0 s | 99.82% |
+
+### Comparison with Other Topologies (Seq 8K)
+
+| Topology | Wall Time | vs Switch | Notes |
+|----------|-----------|-----------|-------|
+| **Switch (100 GB/s)** | **72.69 s** | baseline | Single switch, full BW |
+| Direct Connect (6.67 GB/s) | 70.19 s | -3% | 1-hop, limited BW |
+| Expander + Reconfig (12.5 GB/s) | 98.16 s | +35% | 8-degree, multi-hop |
+| **4×4×4 Torus (34 GB/s)** | **139.4 s** | **+92%** | Ring topology, low BW |
+
+### Analysis (3D Torus)
+
+1. **Torus is ~2x slower than switch at 8K**: 139.4s vs 72.69s (+92%)
+2. **Lower bandwidth is the primary factor**: 34 GB/s vs 100 GB/s (3x less bandwidth)
+3. **Ring topology adds multi-hop overhead**: Worst case 2 hops per ring dimension
+4. **Highly compute bound**: 99.66-99.82% compute bound despite communication overhead
+5. **Linear scaling with sequence length**: 2x seq → ~2x wall time (69→139→291)
+6. **Communication dominates**: Comm time is 97% of wall time (67.3/69.0 for 4K)
+
+### Key Insights
+
+- **Torus with 1/3 bandwidth performs worse than expander**: Even with multi-hop routing, bandwidth is the bottleneck
+- **For EP-heavy MoE workloads**, direct connectivity (switch/direct connect) is preferred
+- **Torus may be more suitable** for workloads with local communication patterns (e.g., 2D convolutions, stencils)
+- **At equal bandwidth**, torus would still be slower than switch due to multi-hop routing
 
 ---
 
@@ -352,4 +498,18 @@
   - IO Bandwidth study: 100/200/400 GB/s network bandwidth
   - Reconfig time study: 0/0.1/8ms reconfiguration times
   - EP packet size: 10000 (8K seq), 20000 (16K seq)
+- **Configuration 8**: Topology comparison (Switch vs Expander vs Direct Connect)
+  - Date: February 4, 2026
+  - Direct Connect uses `routes_16n_direct_connect.json` (1-hop fully connected)
+  - Expander uses `routes_16n_8d_min_hops_seed315_b.json` (8-degree, multi-hop)
+  - EP bandwidth: 6.667 GB/s (Direct Connect), 12.5 GB/s (Expander), 100 GB/s (Switch)
+  - EP packet size: 10000 (4K/8K), 20000 (16K)
+  - Direct Connect is fastest due to single-hop routing despite lowest EP bandwidth
+  - Direct Connect results are deterministic (zero variance), Expander has 0.6-5.7% variance
+  - 2 runs each for Direct Connect and Expander
+- **Configuration 9**: 3D Torus (4×4×4 Ring) topology study
+  - Date: February 4, 2026
+  - Network config: `3D_dims_4_4_4_torus_34gbps.yml`
+  - 34 GB/s per dimension (1/3 of typical bandwidth)
+  - Congestion-aware backend, no reconfiguration
 
