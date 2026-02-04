@@ -1,0 +1,11 @@
+{
+  "dimensions-count": 1,
+  "all-reduce-implementation": ["ring"],
+  "reduce-scatter-implementation": ["ring"],
+  "all-gather-implementation": ["ring"],
+  "all-to-all-implementation": ["ring"],
+  "roofline-enabled": [true],
+  "npus-count": [256],
+  "bandwidth": [100.0],
+  "latency": [500.0]
+}
