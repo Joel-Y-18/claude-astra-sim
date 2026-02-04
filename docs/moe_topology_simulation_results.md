@@ -243,6 +243,97 @@
 
 ---
 
+## Configuration 6: TP=1, DP=16, PP=4, EP=16 - IO Bandwidth Study (Expander Seed 315B)
+
+**Parallelism**: 16×DP, 4×PP, 1×TP, 16×EP = 64 GPUs  
+**Sequence Lengths**: 8K (8192), 16K (16384)  
+**Network Bandwidths**: 100 GB/s, 200 GB/s, 400 GB/s  
+**Reconfiguration**: 8ms uniform  
+**Routes File**: `routes_16n_8d_min_hops_seed315_b.json`  
+**EP Packet Size**: 10000 (8K), 20000 (16K)
+
+### Wall Time by Network Bandwidth - Seq 8K (% slowdown vs Switch)
+
+| Topology | 100 GB/s | 200 GB/s | 400 GB/s |
+|----------|----------|----------|----------|
+| **Switch (baseline)** | **72.69 s** | **55.41 s** | **48.78 s** |
+| Expander + Reconfig 8ms | 98.16 s (+35%) | 64.66 s (+17%) | 53.00 s (+9%) |
+
+**Individual Runs (Expander + Reconfig 8ms):**
+
+| Bandwidth (EP BW) | Run 1 | Run 2 | Average | Std Dev |
+|-------------------|-------|-------|---------|---------|
+| **100 GB/s (12.5)** | 98.15 s | 97.98 s | **98.16 s** | 0.12 s (0.1%) |
+| **200 GB/s (25)** | 64.75 s | 64.58 s | **64.66 s** | 0.12 s (0.2%) |
+| **400 GB/s (50)** | 53.07 s | 52.93 s | **53.00 s** | 0.10 s (0.2%) |
+
+### Wall Time by Network Bandwidth - Seq 16K (% slowdown vs Switch)
+
+| Topology | 100 GB/s | 200 GB/s | 400 GB/s |
+|----------|----------|----------|----------|
+| **Switch (baseline)** | **159.61 s** | **125.73 s** | **112.64 s** |
+| Expander + Reconfig 8ms | 209.04 s (+31%) | 143.45 s (+14%) | 120.68 s (+7%) |
+
+**Individual Runs (Expander + Reconfig 8ms):**
+
+| Bandwidth (EP BW) | Run 1 | Run 2 | Average | Std Dev |
+|-------------------|-------|-------|---------|---------|
+| **100 GB/s (12.5)** | 209.04 s | - | **209.04 s** | - |
+| **200 GB/s (25)** | 144.22 s | 142.68 s | **143.45 s** | 1.09 s (0.8%) |
+| **400 GB/s (50)** | 120.71 s | 120.66 s | **120.68 s** | 0.04 s (0.0%) |
+
+### Analysis (IO Bandwidth Scaling)
+
+1. **Both expander and switch benefit from higher bandwidth**:
+   - Switch 8K: 72.69 s → 55.41 s → 48.78 s (1.31x → 1.49x speedup)
+   - Switch 16K: 159.61 s → 125.73 s → 112.64 s (1.27x → 1.42x speedup)
+   - Expander 8K: 98.16 s → 64.66 s → 53.00 s (1.52x → 1.85x speedup)
+   - Expander 16K: 209.04 s → 143.45 s → 120.68 s (1.46x → 1.73x speedup)
+2. **Expander overhead shrinks with higher bandwidth**:
+   - At 100 GB/s: +31-35% slower than switch
+   - At 200 GB/s: +14-17% slower than switch
+   - At 400 GB/s: **+7-9% slower than switch**
+3. **Expander scales better than switch**: Expander gets 1.7-1.9x speedup vs switch's 1.4-1.5x at 400 GB/s
+4. **At 400 GB/s, expander nearly matches switch**: Only 7-9% overhead with multi-hop routing
+
+---
+
+## Configuration 7: TP=1, DP=16, PP=4, EP=16 - Reconfiguration Time Study (Expander Seed 315B)
+
+**Parallelism**: 16×DP, 4×PP, 1×TP, 16×EP = 64 GPUs  
+**Sequence Length**: 16K (16384)  
+**Network Bandwidth**: 100 GB/s (base network)  
+**Reconfiguration Times**: 0ms, 0.1ms, 8ms  
+**Routes File**: `routes_16n_8d_min_hops_seed315_b.json`  
+**EP Packet Size**: 20000
+
+### Wall Time by Reconfiguration Time (% slowdown vs Switch)
+
+| Topology | Wall Time | vs Switch |
+|----------|-----------|-----------|
+| **Switch (baseline)** | **159.61 s** | **baseline** |
+| Expander + 0ms reconfig | 208.81 s | **+30.8%** |
+| Expander + 0.1ms reconfig | 208.79 s | **+30.8%** |
+| Expander + 8ms reconfig | 209.04 s | **+30.9%** |
+
+**Individual Runs:**
+
+| Reconfig Time | Run 1 | Run 2 | Run 3 | Average | Std Dev |
+|---------------|-------|-------|-------|---------|---------|
+| **8ms** | 209.04 s | - | - | **209.04 s** | - |
+| **0.1ms** | 212.44 s | 210.52 s | 209.40 s | **210.79 s** | 1.54 s (0.7%) |
+| **0ms** | 208.43 s | 212.51 s | 211.48 s | **210.81 s** | 2.09 s (1.0%) |
+
+### Analysis (Reconfiguration Time Impact)
+
+1. **Switch is 31-32% faster than all expander configs**: Multi-hop routing overhead dominates
+2. **Reconfiguration time has minimal impact**: 0ms, 0.1ms, 8ms all give ~209-211 s
+3. **Results within run-to-run variance**: 0.7-1.0% std dev across runs
+4. **Expander overhead is ~31%**: Regardless of reconfig time, expander adds ~31% overhead vs switch
+5. **Reconfig time not the bottleneck**: At 16K seq length, the reconfig transitions are amortized
+
+---
+
 ## Notes
 
 - Wall times in seconds (s), layer/dispatch times in milliseconds (ms)
@@ -257,4 +348,8 @@
 - **TP=1 results averaged over multiple runs** due to observed variance (4-8% std dev)
   - 4x batch: 5 runs
   - 8x batch: 3 runs
+- **Configuration 6 & 7**: Date February 4, 2026, using seed315B routes
+  - IO Bandwidth study: 100/200/400 GB/s network bandwidth
+  - Reconfig time study: 0/0.1/8ms reconfiguration times
+  - EP packet size: 10000 (8K seq), 20000 (16K seq)
 
