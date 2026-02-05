@@ -502,9 +502,9 @@ latency: [ 500.0, 500.0, 500.0 ]  # ns per dimension
 - MoE intermediate size: 8192
 - Token distribution: File-based (extrapolated 128-expert distribution)
 - Expander: 32-node, 8-degree, seed 315, min-hop routing
-- Reconfiguration: 8ms uniform
+- Reconfiguration: 8ms or 0.1ms uniform
 
-### Wall Time Comparison
+### Wall Time Comparison @ 100 GB/s
 
 | Topology | Wall Time | Comm Time | GPU Time | vs Switch |
 |----------|-----------|-----------|----------|-----------|
@@ -512,19 +512,47 @@ latency: [ 500.0, 500.0, 500.0 ]  # ns per dimension
 | Expander + 0.1ms Reconfig | 111.1 s | 63.22 s | 47.99 s | **+5.0%** |
 | Expander + 8ms Reconfig | 111.94 s | 63.52 s | 47.99 s | **+5.8%** |
 
+### Wall Time by Bandwidth - Full Topology Comparison
+
+| Bandwidth | Switch | Expander 8ms | Slowdown | Expander 0.1ms | Slowdown | Torus | Slowdown |
+|-----------|--------|--------------|----------|----------------|----------|-------|----------|
+| **100 GB/s** | **105.76 s** | 111.94 s | **+5.8%** | 111.1 s | **+5.0%** | 143.99 s | **+36.1%** |
+| **200 GB/s** | **88.04 s** | 88.67 s | **+0.7%** | 87.99 s | **~0%** | 106.97 s | **+21.5%** |
+| **400 GB/s** | **79.18 s** | 79.74 s | **+0.7%** | 79.04 s | **~0%** | 88.60 s | **+11.9%** |
+
+### Torus Configuration
+
+Torus uses 3D Ring topology (TP=8, PP=8, DP=16 = 1024 GPUs) with bandwidth split per dimension:
+- **33 GB/s** per dim corresponds to ~100 GB/s total
+- **67 GB/s** per dim corresponds to ~200 GB/s total
+- **133 GB/s** per dim corresponds to ~400 GB/s total
+
+Network configs: `3D_tp8_pp8_dp16_torus_33gbps.yml`, `3D_tp8_pp8_dp16_torus_67gbps.yml`, `3D_tp8_pp8_dp16_torus_133gbps.yml`
+
+### Speedup from Higher Bandwidth (vs 100 GB/s baseline)
+
+| Topology | 200 GB/s | 400 GB/s |
+|----------|----------|----------|
+| Switch | 1.20x (17% faster) | 1.34x (25% faster) |
+| Expander 8ms | 1.26x (21% faster) | 1.40x (29% faster) |
+| Torus | 1.35x (26% faster) | 1.62x (38% faster) |
+
 ### Analysis (Llama 4 Maverick 1024 GPU)
 
-1. **Expander is only 5.8% slower than switch**: Much lower overhead than Qwen2 64-GPU experiments (44-49%)
-2. **Communication overhead is 8.3%**: 63.52s vs 58.64s comm time
-3. **GPU time identical**: 47.99s (compute is not affected by topology)
-4. **Larger scale benefits expander**: The overhead shrinks from ~44% (64 GPU) to ~6% (1024 GPU)
-5. **High compute-bound workload**: 99.79% compute bound, communication overhead well hidden
+1. **Expander is only 5.8% slower than switch at 100 GB/s**: Much lower overhead than Qwen2 64-GPU experiments (44-49%)
+2. **At 200-400 GB/s, expander matches switch**: Only 0.7% overhead, essentially identical performance
+3. **Torus overhead shrinks dramatically with bandwidth**: 36% → 22% → 12% as bandwidth increases
+4. **GPU time identical across topologies**: 47.99s (compute is not affected by topology)
+5. **Larger scale benefits all topologies**: The overhead shrinks from ~44% (64 GPU Qwen2) to ~6% (1024 GPU Llama4)
+6. **Torus benefits most from higher bandwidth**: 1.62x speedup at 400 GB/s vs 1.34x for switch
 
 ### Key Insights
 
-- **Scale matters**: At 1024 GPUs with Llama 4 Maverick's compute-heavy workload, the expander overhead is minimal
+- **Scale matters**: At 1024 GPUs with Llama 4 Maverick's compute-heavy workload, topology overhead is minimal
 - **Top-1 routing reduces EP traffic**: 128 experts with top-1 vs top-8 routing means less all-to-all traffic
 - **Interleaved architecture amortizes overhead**: Alternating Dense/MoE layers hide some communication latency
+- **Bandwidth is critical for torus**: Torus needs higher per-link bandwidth to compensate for multi-hop routing
+- **At high bandwidth, all topologies converge**: Expander matches switch at 200+ GB/s; torus reaches 12% overhead at 400 GB/s
 
 ---
 
@@ -567,5 +595,13 @@ latency: [ 500.0, 500.0, 500.0 ]  # ns per dimension
   - 128 experts, top-1 routing
   - Token distribution: File-based (extrapolated 128-expert)
   - Expander: 32-node, 8-degree, seed 315
-  - Expander slowdown vs switch: **+5.8%** (significantly lower than 64-GPU Qwen2 experiments)
+  - Topologies tested: Switch, Expander (8ms/0.1ms reconfig), 3D Torus
+  - Bandwidths tested: 100, 200, 400 GB/s
+  - Torus configs: `3D_tp8_pp8_dp16_torus_33gbps.yml` (33/67/133 GB/s per dim)
+  - Key findings:
+    - Expander @ 100 GB/s: **+5.8%** slowdown vs switch
+    - Expander @ 200-400 GB/s: **<1%** slowdown (matches switch)
+    - Torus @ 100 GB/s: **+36%** slowdown vs switch
+    - Torus @ 400 GB/s: **+12%** slowdown vs switch
+  - Logs: `/data/oric/moe/mlsynth_output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/log/`
 

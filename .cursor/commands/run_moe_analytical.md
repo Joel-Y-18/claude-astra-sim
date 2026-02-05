@@ -194,6 +194,108 @@ docker run --rm -t \
     --enable-reconfiguration=false" 2>&1 | tee /data/oric/moe/mlsynth_output/qwen2-moe-ep16-p2p-file-dist-tp1-dp16-4xbatch_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale/log/switch_tp1_dp16_4x.log
 ```
 
+## Example: 3D Torus Topology (1024 GPUs: TP=8, PP=8, DP=16)
+
+For 3D torus topology simulation using `stage4.1_numeric_pg/` traces:
+
+- Uses **Congestion_Aware** backend
+- Uses Ring topology in each dimension (torus = ring per dim)
+- Bandwidth is split between dimensions in a torus
+- Uses `3D_ring_dims_8_8_16.json` system config
+- Uses `3D_tp8_pp8_dp16_torus_*.yml` network configs
+
+### Available Torus Network Configs
+
+| Config File | Bandwidth per Dim |
+|-------------|-------------------|
+| `3D_tp8_pp8_dp16_torus_33gbps.yml` | 33.3 GB/s |
+| `3D_tp8_pp8_dp16_torus_67gbps.yml` | 66.7 GB/s |
+| `3D_tp8_pp8_dp16_torus_133gbps.yml` | 133.3 GB/s |
+
+### Template Command
+
+```bash
+docker run --rm -t \
+  --name astra-sim-torus_<BW>gb \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -v "/data/oric/moe/mlsynth_output:/workspace/extern/MLSynth/output" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=extern/MLSynth/output/<trace_name>/stage4.1_numeric_pg/<trace_name> \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_8_8_16.json \
+    --network-configuration=examples/network/analytical/3D_tp8_pp8_dp16_torus_<BW>gbps.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=extern/MLSynth/output/<trace_name>/stage4.1_numeric_pg/comm_groups.json \
+    --no-bw-recording=true \
+    --enable-reconfiguration=false 2>&1 > /data/oric/moe/mlsynth_output/<trace_name>/log/torus_1024gpu_<BW>.log
+"
+```
+
+### Concrete Example: Llama4 1024-GPU Torus at 33 GB/s
+
+```bash
+docker run --rm -t \
+  --name astra-sim-torus_33gb \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -v "/data/oric/moe/mlsynth_output:/workspace/extern/MLSynth/output" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=extern/MLSynth/output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/stage4.1_numeric_pg/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_8_8_16.json \
+    --network-configuration=examples/network/analytical/3D_tp8_pp8_dp16_torus_33gbps.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=extern/MLSynth/output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/stage4.1_numeric_pg/comm_groups.json \
+    --no-bw-recording=true \
+    --enable-reconfiguration=false 2>&1 > /data/oric/moe/mlsynth_output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/log/torus_1024gpu_33.log
+"
+```
+
+### Concrete Example: Llama4 1024-GPU Torus at 67 GB/s
+
+```bash
+docker run --rm -t \
+  --name astra-sim-torus_67gb \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -v "/data/oric/moe/mlsynth_output:/workspace/extern/MLSynth/output" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=extern/MLSynth/output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/stage4.1_numeric_pg/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_8_8_16.json \
+    --network-configuration=examples/network/analytical/3D_tp8_pp8_dp16_torus_67gbps.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=extern/MLSynth/output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/stage4.1_numeric_pg/comm_groups.json \
+    --no-bw-recording=true \
+    --enable-reconfiguration=false 2>&1 > /data/oric/moe/mlsynth_output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/log/torus_1024gpu_67.log
+"
+```
+
+### Concrete Example: Llama4 1024-GPU Torus at 133 GB/s
+
+```bash
+docker run --rm -t \
+  --name astra-sim-torus_133gb \
+  --shm-size=8g \
+  -v "/home/ori.cohen/astra-sim-pytorch:/workspace" \
+  -v "/data/oric/moe/mlsynth_output:/workspace/extern/MLSynth/output" \
+  -w /workspace \
+  astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=extern/MLSynth/output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/stage4.1_numeric_pg/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_8_8_16.json \
+    --network-configuration=examples/network/analytical/3D_tp8_pp8_dp16_torus_133gbps.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=extern/MLSynth/output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/stage4.1_numeric_pg/comm_groups.json \
+    --no-bw-recording=true \
+    --enable-reconfiguration=false 2>&1 > /data/oric/moe/mlsynth_output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/log/torus_1024gpu_133.log
+"
+```
+
 ## Reconfiguration Config Files
 
 Available in `examples/reconfiguration/`:
