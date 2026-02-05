@@ -107,8 +107,8 @@ int main(int argc, char* argv[]) {
 
     // Set up EP expander topology if routes file is provided
     // The expander defines ROUTING CONSTRAINTS (which virtual nodes can communicate)
-    // Actual traffic goes through the main FC topology using physical GPU IDs
-    // Each PP stage uses different physical GPUs, so traffic is naturally isolated
+    // Each EP group (32 GPUs doing all-to-all) needs its own isolated expander topology
+    // Total expanders = pp_size * ep_groups_per_pp (one per EP group)
     if (!ep_routes_file.empty() && ep_bandwidth > 0) {
         std::cout << "[CONFIG] Loading EP expander routes from: " << ep_routes_file << std::endl;
         
@@ -124,77 +124,85 @@ int main(int argc, char* argv[]) {
         
         std::cout << "[CONFIG] Using TP size: " << tp_size << " (from network dim 0), PP size: " << pp_size << " (from network dim 1)" << std::endl;
         
-        // Create a SEPARATE expander topology for EACH PP stage
-        // This ensures complete physical isolation - no contention between PP stages
-        std::vector<std::shared_ptr<EpExpanderTopology>> ep_topologies;
-        int ep_size = 0;
+        // First, load one topology to get ep_size (number of nodes in expander)
+        auto first_topo = std::make_shared<EpExpanderTopology>(ep_routes_file, ep_bandwidth, 0);
+        int ep_size = first_topo->get_node_count();
         
-        for (int pp = 0; pp < pp_size; pp++) {
+        // Calculate number of EP groups per PP stage
+        // Each PP stage has (total_gpus / pp_size) GPUs
+        // Each EP group has ep_size GPUs
+        int gpus_per_pp = npus_count / pp_size;
+        int ep_groups_per_pp = gpus_per_pp / ep_size;
+        int total_ep_groups = pp_size * ep_groups_per_pp;
+        
+        std::cout << "[CONFIG] EP group size: " << ep_size << " GPUs" << std::endl;
+        std::cout << "[CONFIG] GPUs per PP stage: " << gpus_per_pp << std::endl;
+        std::cout << "[CONFIG] EP groups per PP stage: " << ep_groups_per_pp << std::endl;
+        
+        // Create a SEPARATE expander topology for EACH EP group
+        // Total = pp_size * ep_groups_per_pp expanders
+        std::vector<std::shared_ptr<EpExpanderTopology>> ep_topologies;
+        ep_topologies.push_back(first_topo);  // Reuse the first one we created
+        
+        for (int i = 1; i < total_ep_groups; i++) {
             auto ep_topo = std::make_shared<EpExpanderTopology>(
                 ep_routes_file, ep_bandwidth, 0);
             ep_topologies.push_back(ep_topo);
-            
-            if (pp == 0) {
-                ep_size = ep_topo->get_node_count();
-            }
         }
         
-        std::cout << "[CONFIG] Created " << pp_size << " isolated EP expander topologies" << std::endl;
+        std::cout << "[CONFIG] Created " << total_ep_groups << " isolated EP expander topologies" << std::endl;
         
-        // stride = tp_size * pp_size (not ep_size!) based on GPU layout:
-        // gpu_id = tp_rank + tp_size * (pp_stage + pp_size * dp_rank)
-        int stride = tp_size * pp_size;
+        // GPU layout: gpu_id = dp_rank * (pp_size * tp_size) + pp_stage * tp_size + tp_shard
+        int stride = tp_size * pp_size;  // = dp_rank stride
         
-        // Build GPU to local EP rank mapping and PP stage mapping
+        // Build GPU to local EP rank mapping and expander index mapping
         std::map<int, int> gpu_to_local;
-        std::map<int, int> gpu_to_pp;  // gpu_id -> pp_stage
-        std::map<std::pair<int, int>, int> local_to_gpu;  // (pp_stage, local_id) -> gpu_id
+        std::map<int, int> gpu_to_expander;  // gpu_id -> expander_index (replaces gpu_to_pp)
+        std::map<std::pair<int, int>, int> local_to_gpu;  // (expander_idx, local_id) -> gpu_id
         
         for (int i = 0; i < npus_count; ++i) {
-            // Compute local ID within EP group based on layout
-            int local_id = (i / stride) * tp_size + (i % tp_size);
-            gpu_to_local[i] = local_id;
-            
             // Compute PP stage: pp_stage = (gpu_id / tp_size) % pp_size
             int pp_stage = (i / tp_size) % pp_size;
-            gpu_to_pp[i] = pp_stage;
             
-            // Build reverse mapping: (pp_stage, local_id) -> gpu_id
-            local_to_gpu[{pp_stage, local_id}] = i;
+            // Compute position within PP stage's sorted GPU list
+            // sorted position = dp_rank * tp_size + tp_shard
+            int dp_rank = i / stride;
+            int tp_shard = i % tp_size;
+            int position_in_pp = dp_rank * tp_size + tp_shard;
+            
+            // Compute which EP group within this PP stage
+            int ep_group_in_pp = position_in_pp / ep_size;
+            
+            // Compute local rank within EP group (0 to ep_size-1)
+            int local_id = position_in_pp % ep_size;
+            
+            // Compute global expander index
+            int expander_idx = pp_stage * ep_groups_per_pp + ep_group_in_pp;
+            
+            gpu_to_local[i] = local_id;
+            gpu_to_expander[i] = expander_idx;
+            
+            // Build reverse mapping: (expander_idx, local_id) -> gpu_id
+            local_to_gpu[{expander_idx, local_id}] = i;
         }
         
         CongestionAwareNetworkApi::set_gpu_to_local_map(gpu_to_local);
         CongestionAwareNetworkApi::set_local_to_gpu_map(local_to_gpu);
-        CongestionAwareNetworkApi::set_ep_expander_topologies(std::move(ep_topologies), gpu_to_pp);
+        CongestionAwareNetworkApi::set_ep_expander_topologies(std::move(ep_topologies), gpu_to_expander);
         
-        // Debug: print a few mappings to verify
+        // Debug: print mappings to verify
         std::cout << "[CONFIG] EP expander topology: " << ep_size 
-                  << " nodes, " << pp_size << " PP stages (each stage has isolated topology)" << std::endl;
+                  << " nodes per group, " << total_ep_groups << " total expanders" << std::endl;
         std::cout << "[CONFIG] EP bandwidth: " << ep_bandwidth << " GB/s per link" << std::endl;
-        std::cout << "[CONFIG] EP traffic uses ep_topology->send() with 12.5 GB/s links" << std::endl;
-        std::cout << "[CONFIG] Sample GPU->PP mappings:" << std::endl;
-        for (int pp = 0; pp < std::min(2, pp_size); ++pp) {
-            std::cout << "  PP" << pp << " GPUs: ";
-            int count = 0;
-            for (int i = 0; i < npus_count && count < 4; ++i) {
-                if (gpu_to_pp[i] == pp) {
-                    std::cout << i << "(local=" << gpu_to_local[i] << ") ";
-                    count++;
-                }
+        std::cout << "[CONFIG] Sample GPU -> (expander, local) mappings:" << std::endl;
+        
+        // Print sample for first few GPUs in different EP groups
+        std::vector<int> sample_gpus = {0, 7, 64, 199, 256, 257, 320, 512, 768};
+        for (int gpu : sample_gpus) {
+            if (gpu < npus_count) {
+                std::cout << "  GPU " << gpu << " -> expander " << gpu_to_expander[gpu] 
+                          << ", local " << gpu_to_local[gpu] << std::endl;
             }
-            std::cout << "..." << std::endl;
-        }
-        // Print sample reverse mappings
-        std::cout << "[CONFIG] Sample reverse mappings (pp, local) -> gpu:" << std::endl;
-        for (int pp = 0; pp < std::min(2, pp_size); ++pp) {
-            std::cout << "  PP" << pp << ": ";
-            for (int local = 0; local < std::min(4, ep_size); ++local) {
-                auto it = local_to_gpu.find({pp, local});
-                if (it != local_to_gpu.end()) {
-                    std::cout << "(" << pp << "," << local << ")->" << it->second << " ";
-                }
-            }
-            std::cout << "..." << std::endl;
         }
     } else if (ep_bandwidth > 0) {
         // EP bandwidth specified but no routes file - use direct routing through main topology
