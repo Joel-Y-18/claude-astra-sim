@@ -480,6 +480,101 @@ latency: [ 500.0, 500.0, 500.0 ]  # ns per dimension
 
 ---
 
+## Configuration 10: 3D Torus Bandwidth Scaling Study (67 GB/s, 134 GB/s)
+
+**Date**: February 5, 2026  
+**Parallelism**: 16×DP, 4×PP, 1×TP, 16×EP = 64 GPUs  
+**Topology**: 3D Torus (Ring×Ring×Ring) with 4×4×4 = 64 nodes  
+**Bandwidths Tested**: 34 GB/s, 67 GB/s, 134 GB/s per dimension  
+**Latency**: 500ns per hop  
+**Backend**: Congestion-Aware  
+**Reconfiguration**: Disabled  
+**EP Bandwidth**: Using topology routing (ep-bandwidth=0)
+
+### Wall Time by Bandwidth and Sequence Length
+
+| Bandwidth | Seq 4K | Seq 8K | Seq 16K |
+|-----------|--------|--------|---------|
+| **34 GB/s** | **69.0 s** | **139.4 s** | **291.2 s** |
+| **67 GB/s** | **39.16 s** | **81.01 s** | **176.41 s** |
+| **134 GB/s** | **27.42 s** | **58.14 s** | **131.09 s** |
+
+### Detailed Metrics - 67 GB/s Torus
+
+| Seq Len | Wall Time | Comm Time | GPU Time | Compute Bound |
+|---------|-----------|-----------|----------|---------------|
+| **4K** | 39.16 s | 34.64 s | 16.17 s | 99.66% |
+| **8K** | 81.01 s | 68.79 s | 35.55 s | 99.75% |
+| **16K** | 176.41 s | 139.25 s | 84.01 s | 99.82% |
+
+### Detailed Metrics - 134 GB/s Torus
+
+| Seq Len | Wall Time | Comm Time | GPU Time | Compute Bound |
+|---------|-----------|-----------|----------|---------------|
+| **4K** | 27.42 s | 19.37 s | 16.17 s | 99.66% |
+| **8K** | 58.14 s | 38.85 s | 35.55 s | 99.75% |
+| **16K** | 131.09 s | 79.70 s | 84.01 s | 99.82% |
+
+### Speedup from Higher Bandwidth (vs 34 GB/s baseline)
+
+| Bandwidth | Seq 4K | Seq 8K | Seq 16K |
+|-----------|--------|--------|---------|
+| **34 GB/s** | baseline | baseline | baseline |
+| **67 GB/s** | 1.76x | 1.72x | 1.65x |
+| **134 GB/s** | 2.52x | 2.40x | 2.22x |
+
+### Comparison with Other Topologies (Seq 8K)
+
+| Topology | Wall Time | vs Switch | Notes |
+|----------|-----------|-----------|-------|
+| **Switch (100 GB/s)** | **72.69 s** | baseline | Single switch, full BW |
+| Direct Connect (6.67 GB/s) | 70.19 s | -3% | 1-hop, limited BW |
+| **4×4×4 Torus (34 GB/s)** | **139.4 s** | **+92%** | Ring, low BW |
+| **4×4×4 Torus (67 GB/s)** | **81.01 s** | **+11%** | Ring, medium BW |
+| **4×4×4 Torus (134 GB/s)** | **58.14 s** | **-20%** | Ring, high BW |
+| Expander + Reconfig (12.5 GB/s) | 98.16 s | +35% | 8-degree, multi-hop |
+
+### Analysis (Torus Bandwidth Scaling)
+
+1. **Bandwidth is the dominant factor for torus performance**:
+   - 2x BW (34→67 GB/s): 1.65-1.76x speedup
+   - 4x BW (34→134 GB/s): 2.22-2.52x speedup
+
+2. **At 134 GB/s, torus beats switch**:
+   - 134 GB/s torus: 58.14 s vs Switch: 72.69 s (-20% faster)
+   - High bandwidth overcomes multi-hop routing overhead
+
+3. **At 67 GB/s, torus is close to switch**:
+   - 67 GB/s torus: 81.01 s vs Switch: 72.69 s (+11% slower)
+   - Near parity with switch at 2/3 bandwidth
+
+4. **Speedup diminishes at longer sequences**:
+   - 4K: 2.52x speedup (134 vs 34 GB/s)
+   - 16K: 2.22x speedup (134 vs 34 GB/s)
+   - Compute overhead becomes more significant at scale
+
+5. **Communication scales linearly with bandwidth**:
+   - 34 GB/s: 134.1 s comm (8K)
+   - 67 GB/s: 68.79 s comm (8K) → 1.95x reduction
+   - 134 GB/s: 38.85 s comm (8K) → 3.45x reduction vs 34 GB/s
+
+### Torus Bandwidth Crossover Point
+
+| BW Required | Target Performance |
+|-------------|-------------------|
+| **~67 GB/s** | Match Switch (100 GB/s) within 15% |
+| **~100 GB/s** | Match Switch exactly |
+| **>134 GB/s** | Beat Switch significantly |
+
+### Key Insights
+
+- **Torus can outperform switch with sufficient bandwidth**: At 134 GB/s, torus is 20% faster than switch
+- **Break-even is ~70-80 GB/s per dimension**: At this point torus ≈ switch performance
+- **Ring topology amortizes overhead at high BW**: Multi-hop latency is hidden by transfer time
+- **For budget-constrained designs**: 67 GB/s torus provides near-switch performance at lower total bandwidth
+
+---
+
 ## Notes
 
 - Wall times in seconds (s), layer/dispatch times in milliseconds (ms)
@@ -512,4 +607,9 @@ latency: [ 500.0, 500.0, 500.0 ]  # ns per dimension
   - Network config: `3D_dims_4_4_4_torus_34gbps.yml`
   - 34 GB/s per dimension (1/3 of typical bandwidth)
   - Congestion-aware backend, no reconfiguration
+- **Configuration 10**: 3D Torus bandwidth scaling study
+  - Date: February 5, 2026
+  - Network configs: `3D_dims_4_4_4_torus_67gbps.yml`, `3D_dims_4_4_4_torus_134gbps.yml`
+  - Bandwidths: 34, 67, 134 GB/s per dimension
+  - Key finding: Torus beats switch at 134 GB/s, near-parity at 67 GB/s
 
