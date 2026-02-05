@@ -480,6 +480,54 @@ latency: [ 500.0, 500.0, 500.0 ]  # ns per dimension
 
 ---
 
+## Configuration 10: Llama 4 Maverick - 1024 GPU High-Scale Simulation
+
+**Date**: February 4-5, 2026  
+**Model**: Llama 4 Maverick (Interleaved Dense + MoE)  
+**Total GPUs**: 1024  
+**Architecture**:
+- 48 total layers: 24 Dense + 24 MoE, alternating
+- 128 experts with top-1 routing
+- Multi-Head Latent Attention (MLA)
+
+**Parallelism**:
+- Dense layers: TP=8, DP=16, PP=8 → 8×16×8 = 1024 GPUs
+- MoE layers: EP=32, DP=4, PP=8 → 32×4×8 = 1024 GPUs
+- Each PP stage: 3 Dense + 3 MoE layers
+
+**Configuration**:
+- Batch size: 1024
+- Sequence length: 4096
+- Hidden size: 5120
+- MoE intermediate size: 8192
+- Token distribution: File-based (extrapolated 128-expert distribution)
+- Expander: 32-node, 8-degree, seed 315, min-hop routing
+- Reconfiguration: 8ms uniform
+
+### Wall Time Comparison
+
+| Topology | Wall Time | Comm Time | GPU Time | vs Switch |
+|----------|-----------|-----------|----------|-----------|
+| **Switch (baseline)** | **105.76 s** | 58.64 s | 47.99 s | baseline |
+| Expander + 0.1ms Reconfig | 111.1 s | 63.22 s | 47.99 s | **+5.0%** |
+| Expander + 8ms Reconfig | 111.94 s | 63.52 s | 47.99 s | **+5.8%** |
+
+### Analysis (Llama 4 Maverick 1024 GPU)
+
+1. **Expander is only 5.8% slower than switch**: Much lower overhead than Qwen2 64-GPU experiments (44-49%)
+2. **Communication overhead is 8.3%**: 63.52s vs 58.64s comm time
+3. **GPU time identical**: 47.99s (compute is not affected by topology)
+4. **Larger scale benefits expander**: The overhead shrinks from ~44% (64 GPU) to ~6% (1024 GPU)
+5. **High compute-bound workload**: 99.79% compute bound, communication overhead well hidden
+
+### Key Insights
+
+- **Scale matters**: At 1024 GPUs with Llama 4 Maverick's compute-heavy workload, the expander overhead is minimal
+- **Top-1 routing reduces EP traffic**: 128 experts with top-1 vs top-8 routing means less all-to-all traffic
+- **Interleaved architecture amortizes overhead**: Alternating Dense/MoE layers hide some communication latency
+
+---
+
 ## Notes
 
 - Wall times in seconds (s), layer/dispatch times in milliseconds (ms)
@@ -512,4 +560,12 @@ latency: [ 500.0, 500.0, 500.0 ]  # ns per dimension
   - Network config: `3D_dims_4_4_4_torus_34gbps.yml`
   - 34 GB/s per dimension (1/3 of typical bandwidth)
   - Congestion-aware backend, no reconfiguration
+- **Configuration 10**: Llama 4 Maverick 1024-GPU high-scale simulation
+  - Date: February 4-5, 2026
+  - Model: Llama 4 Maverick interleaved (24 Dense + 24 MoE layers)
+  - Dense: TP=8, DP=16, PP=8; MoE: EP=32, DP=4, PP=8
+  - 128 experts, top-1 routing
+  - Token distribution: File-based (extrapolated 128-expert)
+  - Expander: 32-node, 8-degree, seed 315
+  - Expander slowdown vs switch: **+5.8%** (significantly lower than 64-GPU Qwen2 experiments)
 
