@@ -7,6 +7,7 @@
 #   Stage 4.1: Convert string pg_names to numeric IDs for ASTRA-sim
 #   Stage 8a:  Mark reconfiguration points after last comm (latency hiding)
 #   Stage 8b:  Mark reconfiguration points before next comm (no hiding)
+#   Stage 9:   Set all traffic to dimension 0 (single switch mode)
 #
 # Usage:
 #   ./process_mlsynth_traces.sh <mlsynth_output_dir>
@@ -29,7 +30,8 @@
 #   ├── stage4_involved_dim/           (after add_involved_dim.py)
 #   ├── stage4.1_numeric_pg/           (after convert_pg_names.py)
 #   ├── stage8a_reconfig_after/        (latency hiding - FINAL for hiding tests)
-#   └── stage8b_reconfig_before/       (no hiding - FINAL for no-hiding tests)
+#   ├── stage8b_reconfig_before/       (no hiding - FINAL for no-hiding tests)
+#   └── stage9_single_switch/          (single switch mode - all traffic dim 0)
 #
 
 set -e
@@ -45,6 +47,7 @@ if [ $# -eq 0 ]; then
     echo "  - stage4.1_numeric_pg"
     echo "  - stage8a_reconfig_after (latency hiding)"
     echo "  - stage8b_reconfig_before (no hiding)"
+    echo "  - stage9_single_switch (single switch mode)"
     exit 1
 fi
 
@@ -83,8 +86,9 @@ STAGE4="${MLSYNTH_DIR}/stage4_involved_dim"
 STAGE4_1="${MLSYNTH_DIR}/stage4.1_numeric_pg"
 STAGE8A="${MLSYNTH_DIR}/stage8a_reconfig_after"
 STAGE8B="${MLSYNTH_DIR}/stage8b_reconfig_before"
+STAGE9="${MLSYNTH_DIR}/stage9_single_switch"
 
-mkdir -p "${STAGE4}" "${STAGE4_1}" "${STAGE8A}" "${STAGE8B}"
+mkdir -p "${STAGE4}" "${STAGE4_1}" "${STAGE8A}" "${STAGE8B}" "${STAGE9}"
 
 # Activate venv if available
 if [ -f "${SCRIPT_DIR}/../../.venv_megatron/bin/activate" ]; then
@@ -144,6 +148,18 @@ echo "✓ Stage 8b complete: ${STAGE8B}"
 
 echo ""
 echo "================================================================================"
+echo "STAGE 9: Setting single switch mode (all traffic -> dimension 0)"
+echo "================================================================================"
+# Copy from stage8a to stage9
+cp "${STAGE8A}"/*.et "${STAGE9}/"
+if [ -f "${STAGE8A}/comm_groups.json" ]; then
+    cp "${STAGE8A}/comm_groups.json" "${STAGE9}/"
+fi
+python3 set_single_switch.py "${STAGE9}"
+echo "✓ Stage 9 complete: ${STAGE9}"
+
+echo ""
+echo "================================================================================"
 echo "✓ All stages complete!"
 echo "================================================================================"
 echo ""
@@ -152,6 +168,7 @@ echo "  Stage 4 (involved_dim):        ${STAGE4}"
 echo "  Stage 4.1 (numeric pg_names):  ${STAGE4_1}"
 echo "  Stage 8a (reconfig after):     ${STAGE8A}"
 echo "  Stage 8b (reconfig before):    ${STAGE8B}"
+echo "  Stage 9 (single switch):      ${STAGE9}"
 echo ""
 echo "Final traces for ASTRA-sim:"
 echo ""
@@ -165,6 +182,12 @@ echo "  No hiding (reconfig before next comm):"
 ls -lh "${STAGE8B}"/*.et 2>/dev/null | head -5
 if [ $(ls "${STAGE8B}"/*.et 2>/dev/null | wc -l) -gt 5 ]; then
     echo "  ... and $(($(ls "${STAGE8B}"/*.et | wc -l) - 5)) more files"
+fi
+echo ""
+echo "  Single switch mode (all traffic -> dimension 0):"
+ls -lh "${STAGE9}"/*.et 2>/dev/null | head -5
+if [ $(ls "${STAGE9}"/*.et 2>/dev/null | wc -l) -gt 5 ]; then
+    echo "  ... and $(($(ls "${STAGE9}"/*.et | wc -l) - 5)) more files"
 fi
 echo ""
 echo "Comm groups:"
