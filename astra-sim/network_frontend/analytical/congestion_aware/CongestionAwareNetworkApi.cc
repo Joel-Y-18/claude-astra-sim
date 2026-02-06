@@ -46,6 +46,7 @@ std::map<int, int> CongestionAwareNetworkApi::gpu_to_local_map;
 std::map<int, int> CongestionAwareNetworkApi::gpu_to_pp_stage_map;
 std::map<std::pair<int, int>, int> CongestionAwareNetworkApi::local_to_gpu_map;
 uint64_t CongestionAwareNetworkApi::ep_packet_size = 100 * 1024;  // Default 100KB
+bool CongestionAwareNetworkApi::ep_main_topo_split_enabled = false;  // Default disabled
 
 void CongestionAwareNetworkApi::set_topology(
     std::shared_ptr<Topology> topology_ptr) noexcept {
@@ -111,6 +112,15 @@ void CongestionAwareNetworkApi::set_ep_packet_size(int packet_size_kb) noexcept 
     ep_packet_size = static_cast<uint64_t>(packet_size_kb) * 1024;
     std::cout << "[CONFIG] EP packet size: " << packet_size_kb << " KB (" 
               << ep_packet_size << " bytes)" << std::endl;
+}
+
+void CongestionAwareNetworkApi::set_ep_main_topo_split(bool enabled) noexcept {
+    ep_main_topo_split_enabled = enabled;
+    if (enabled) {
+        std::cout << "[CONFIG] EP main topology packet splitting: ENABLED" << std::endl;
+    } else {
+        std::cout << "[CONFIG] EP main topology packet splitting: disabled" << std::endl;
+    }
 }
 
 // Debug counter for multi-chunk arrivals
@@ -493,10 +503,53 @@ int CongestionAwareNetworkApi::sim_send(void* const buffer,
                 debug_log("EP_via_main_topo src=" + std::to_string(src) + " dst=" + std::to_string(dst) + " route_hops=" + std::to_string(route.size()-1), "H1");
             }
             // #endregion
-            auto chunk = std::make_unique<Chunk>(
-                count, route, CongestionAwareNetworkApi::process_chunk_arrival,
-                arg_ptr);
-            topology->send(std::move(chunk));
+            
+            if (ep_main_topo_split_enabled) {
+                // Packet splitting enabled - split into packets for pipelining
+                const uint64_t PACKET_SIZE = ep_packet_size;
+                uint64_t num_packets = (count + PACKET_SIZE - 1) / PACKET_SIZE;
+                if (num_packets == 0) num_packets = 1;
+                
+                // Log first few splits to verify feature is working
+                static int split_log_count = 0;
+                if (split_log_count < 10 && num_packets > 1) {
+                    std::cout << "[EP_SPLIT] src=" << src << " dst=" << dst 
+                              << " bytes=" << count << " packets=" << num_packets 
+                              << " pkt_size=" << PACKET_SIZE << std::endl;
+                    split_log_count++;
+                }
+                
+                if (num_packets == 1) {
+                    // Small message - send as single chunk
+                    auto chunk = std::make_unique<Chunk>(
+                        count, route, CongestionAwareNetworkApi::process_chunk_arrival,
+                        arg_ptr);
+                    topology->send(std::move(chunk));
+                } else {
+                    // Split into packets for pipelining
+                    auto* ctx = new MultiChunkContext{
+                        static_cast<int>(num_packets), {0}, nullptr, arg_ptr
+                    };
+                    
+                    uint64_t bytes_remaining = count;
+                    for (uint64_t p = 0; p < num_packets; p++) {
+                        uint64_t pkt_size = std::min(PACKET_SIZE, bytes_remaining);
+                        bytes_remaining -= pkt_size;
+                        
+                        auto chunk = std::make_unique<Chunk>(
+                            pkt_size, route,
+                            CongestionAwareNetworkApi::process_multi_chunk_arrival,
+                            static_cast<void*>(ctx));
+                        topology->send(std::move(chunk));
+                    }
+                }
+            } else {
+                // Packet splitting disabled - send as single chunk (original behavior)
+                auto chunk = std::make_unique<Chunk>(
+                    count, route, CongestionAwareNetworkApi::process_chunk_arrival,
+                    arg_ptr);
+                topology->send(std::move(chunk));
+            }
         }
     } else {
         // #region agent log

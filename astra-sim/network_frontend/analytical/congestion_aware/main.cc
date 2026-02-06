@@ -12,6 +12,7 @@ LICENSE file in the root directory of this source tree.
 #include <astra-network-analytical/common/NetworkParser.h>
 #include <astra-network-analytical/congestion_aware/Helper.h>
 #include <astra-network-analytical/congestion_aware/EpExpanderTopology.h>
+#include <astra-network-analytical/congestion_aware/Link.h>
 #include <remote_memory_backend/analytical/AnalyticalRemoteMemory.hh>
 #include <map>
 
@@ -63,6 +64,10 @@ int main(int argc, char* argv[]) {
         cmd_line_parser.get<std::string>("ep-routes-file");
     const auto ep_packet_size =
         cmd_line_parser.get<int>("ep-packet-size");
+    const auto ep_main_topo_split =
+        cmd_line_parser.get<bool>("ep-main-topo-split");
+    const auto link_random_queue =
+        cmd_line_parser.get<bool>("link-random-queue");
 
     // Set BW recording flag (before Statistics instances are created)
     AstraSim::Statistics::bw_recording_enabled = !no_bw_recording;
@@ -104,6 +109,8 @@ int main(int argc, char* argv[]) {
     CongestionAwareNetworkApi::set_topology(topology);
     CongestionAwareNetworkApi::set_ep_bandwidth(ep_bandwidth);
     CongestionAwareNetworkApi::set_ep_packet_size(ep_packet_size);
+    CongestionAwareNetworkApi::set_ep_main_topo_split(ep_main_topo_split);
+    Link::set_random_queue(link_random_queue);
 
     // Set up EP expander topology if routes file is provided
     // The expander defines ROUTING CONSTRAINTS (which virtual nodes can communicate)

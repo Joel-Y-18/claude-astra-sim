@@ -651,6 +651,79 @@ Network configs: `3D_tp8_pp8_dp16_torus_33gbps.yml`, `3D_tp8_pp8_dp16_torus_67gb
 
 ---
 
+## Configuration 12: Mixtral 8x7B and 22B - 64 GPU Topology Comparison
+
+**Date**: February 5, 2026  
+**Models**: Mixtral 8x7B (4096 hidden), Mixtral 22B (5120 hidden)  
+**Total GPUs**: 64  
+**Parallelism**: 16×DP, 4×PP, 1×TP, 8×EP = 64 GPUs  
+**Batch Size**: 256  
+**Sequence Length**: 8192  
+**Token Distribution**: File-based (8-expert distribution)  
+**Backend**: Congestion-Aware  
+**EP Packet Size**: 10000
+
+### Topology Configurations
+
+| Topology | EP Bandwidth | Notes |
+|----------|--------------|-------|
+| **Switch** | 100/200/400 GB/s | Single switch, 2-hop |
+| **3D Torus (4×4×4)** | 34/67/134 GB/s per dim | Ring×Ring×Ring, multi-hop |
+| **FC Expander (1×4×16)** | 14.3/28.6/57.1 GB/s | 8-node direct connect, 1-hop EP |
+
+### Mixtral 8x7B Wall Time Results
+
+| Topology | 100 GB/s | 200 GB/s | 400 GB/s |
+|----------|----------|----------|----------|
+| **Switch (baseline)** | **38.77 s** | **30.94 s** | **26.97 s** |
+| Expander 8ms | 40.51 s (+4.5%) | 31.92 s (+3.2%) | 27.63 s (+2.4%) |
+| Expander 0.1ms | 40.24 s (+3.8%) | 31.65 s (+2.3%) | 27.36 s (+1.4%) |
+| Torus (34/67/134 GB/s) | 62.02 s (+60%) | 42.93 s (+39%) | 32.98 s (+22%) |
+
+### Mixtral 22B Wall Time Results
+
+| Topology | 100 GB/s | 200 GB/s | 400 GB/s |
+|----------|----------|----------|----------|
+| **Switch (baseline)** | **58.66 s** | **48.68 s** | **43.70 s** |
+| Expander 8ms | 60.78 s (+3.6%) | 49.89 s (+2.5%) | 44.46 s (+1.7%) |
+| Expander 0.1ms | 60.51 s (+3.2%) | 49.62 s (+1.9%) | 44.19 s (+1.1%) |
+| Torus (34/67/134 GB/s) | 87.88 s (+50%) | 63.82 s (+31%) | 51.27 s (+17%) |
+
+### Analysis (Mixtral 8x7B and 22B)
+
+1. **Switch is fastest, followed closely by Expander**:
+   - 8x7B: Expander is 1.4-4.5% slower than switch
+   - 22B: Expander is 1.1-3.6% slower than switch
+   - Overhead decreases at higher bandwidths
+
+2. **Torus is significantly slower than both Switch and Expander**:
+   - At 100 GB/s equivalent: +50-60% slower than switch
+   - At 400 GB/s equivalent: +17-22% slower than switch
+   - Multi-hop ring routing adds latency overhead
+
+3. **Reconfiguration time impact is minimal**:
+   - 8ms vs 0.1ms: Only ~0.7-1% difference
+   - Reconfiguration overhead is amortized over the workload
+
+4. **Bandwidth scaling benefits all topologies**:
+   - Switch: 1.25x (8x7B) / 1.20x (22B) speedup from 100→200 GB/s
+   - Expander: 1.27x (8x7B) / 1.22x (22B) speedup from 100→200 GB/s
+   - Torus: 1.45x (8x7B) / 1.38x (22B) speedup from 34→67 GB/s
+
+5. **Expander gap to Switch narrows at higher bandwidth**:
+   - At 100 GB/s: 3.6-4.5% overhead
+   - At 400 GB/s: 1.1-2.4% overhead
+   - At very high bandwidths, Expander approaches Switch performance
+
+### Key Insights
+
+- **Switch topology provides best performance** for EP=8 Mixtral workloads
+- **Expander is within 2-5% of Switch** and narrows the gap at higher bandwidths
+- **Torus needs 134+ GB/s per dimension to approach Switch 100 GB/s performance**
+- **Reconfiguration overhead is negligible** for these workloads
+
+---
+
 ## Notes
 
 - Wall times in seconds (s), layer/dispatch times in milliseconds (ms)
@@ -704,4 +777,19 @@ Network configs: `3D_tp8_pp8_dp16_torus_33gbps.yml`, `3D_tp8_pp8_dp16_torus_67gb
     - Torus @ 100 GB/s: **+36%** slowdown vs switch
     - Torus @ 400 GB/s: **+12%** slowdown vs switch
   - Logs: `/data/oric/moe/mlsynth_output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/log/`
+- **Configuration 12**: Mixtral 8x7B and 22B 64-GPU topology comparison
+  - Date: February 5, 2026
+  - Models: Mixtral 8x7B (4096 hidden), Mixtral 22B (5120 hidden)
+  - Parallelism: 16×DP, 4×PP, 1×TP, 8×EP = 64 GPUs
+  - Batch size: 256, Sequence length: 8192
+  - Token distribution: File-based (8-expert)
+  - Topologies: Switch, 3D Torus (4×4×4), FC Expander (1×4×16 with 8-node direct connect)
+  - Bandwidths: 100/200/400 GB/s (Switch/Expander), 34/67/134 GB/s (Torus)
+  - Reconfiguration: 8ms and 0.1ms (Expander only)
+  - Key findings:
+    - Switch is fastest; Expander is 1-5% slower
+    - Torus is 17-60% slower than switch (multi-hop overhead)
+    - Reconfiguration time has minimal impact (~0.7-1%)
+    - Expander gap narrows at higher bandwidths (1-2% at 400 GB/s)
+  - Logs: `extern/MLSynth/output/mixtral-moe_*/log/`, `extern/MLSynth/output/mixtral-22b-moe_*/log/`
 

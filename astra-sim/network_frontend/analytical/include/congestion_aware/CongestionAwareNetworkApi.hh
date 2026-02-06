@@ -81,6 +81,15 @@ class CongestionAwareNetworkApi final : public CommonNetworkApi {
     static void set_ep_packet_size(int packet_size_kb) noexcept;
 
     /**
+     * Enable/disable packet splitting for EP traffic through main topology.
+     * When enabled, EP traffic going through the main topology (e.g., Switch)
+     * will be split into smaller packets for pipelining.
+     *
+     * @param enabled true to enable packet splitting
+     */
+    static void set_ep_main_topo_split(bool enabled) noexcept;
+
+    /**
      * Constructor.
      *
      * @param rank id of the API
@@ -126,6 +135,9 @@ class CongestionAwareNetworkApi final : public CommonNetworkApi {
 
     /// Packet size for EP traffic pipelining (in bytes)
     static uint64_t ep_packet_size;
+
+    /// Whether to split packets for EP traffic through main topology
+    static bool ep_main_topo_split_enabled;
 };
 
 }  // namespace AstraSimAnalyticalCongestionAware

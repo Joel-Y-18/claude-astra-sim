@@ -55,7 +55,11 @@ void CmdLineParser::define_options() noexcept {
         "ep-routes-file", "Path to EP routes JSON file for expander routing (empty = direct routing)",
         cxxopts::value<std::string>()->default_value(""))(
         "ep-packet-size", "Packet size in KB for EP traffic pipelining (default: 100)",
-        cxxopts::value<int>()->default_value("100"));
+        cxxopts::value<int>()->default_value("100"))(
+        "ep-main-topo-split", "Enable packet splitting for EP traffic through main topology (default: false)",
+        cxxopts::value<bool>()->default_value("false"))(
+        "link-random-queue", "Enable random ordering of pending chunks at links (default: false)",
+        cxxopts::value<bool>()->default_value("false"));
 }
 
 void CmdLineParser::parse(int argc, char* argv[]) noexcept {

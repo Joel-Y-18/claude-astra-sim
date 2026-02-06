@@ -167,7 +167,10 @@ docker run --rm -t \
     --comm-group-configuration=extern/MLSynth/output/<trace_name>/stage9_single_switch/comm_groups.json \
     --ep-bandwidth=100.0 \
     --no-bw-recording=true \
-    --enable-reconfiguration=false" 2>&1 | tee /data/oric/moe/mlsynth_output/<trace_name>/log/switch_1d.log
+    --enable-reconfiguration=false \
+    --ep-main-topo-split=true \
+    --ep-packet-size=10000 \
+    --link-random-queue=true" 2>&1 | tee /data/oric/moe/mlsynth_output/<trace_name>/log/switch_1d.log
 ```
 
 ### Concrete Example: TP1 DP16 4x batch
@@ -191,7 +194,10 @@ docker run --rm -t \
     --comm-group-configuration=extern/MLSynth/output/qwen2-moe-ep16-p2p-file-dist-tp1-dp16-4xbatch_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale/stage9_single_switch/comm_groups.json \
     --ep-bandwidth=100.0 \
     --no-bw-recording=true \
-    --enable-reconfiguration=false" 2>&1 | tee /data/oric/moe/mlsynth_output/qwen2-moe-ep16-p2p-file-dist-tp1-dp16-4xbatch_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale/log/switch_tp1_dp16_4x.log
+    --enable-reconfiguration=false \
+    --ep-main-topo-split=true \
+    --ep-packet-size=10000 \
+    --link-random-queue=true" 2>&1 | tee /data/oric/moe/mlsynth_output/qwen2-moe-ep16-p2p-file-dist-tp1-dp16-4xbatch_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale/log/switch_tp1_dp16_4x.log
 ```
 
 ## Example: 3D Torus Topology (1024 GPUs: TP=8, PP=8, DP=16)
@@ -229,8 +235,10 @@ docker run --rm -t \
     --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
     --comm-group-configuration=extern/MLSynth/output/<trace_name>/stage4.1_numeric_pg/comm_groups.json \
     --no-bw-recording=true \
-    --enable-reconfiguration=false 2>&1 > /data/oric/moe/mlsynth_output/<trace_name>/log/torus_1024gpu_<BW>.log
-"
+    --enable-reconfiguration=false \
+    --ep-main-topo-split=true \
+    --ep-packet-size=10000 \
+    --link-random-queue=true" 2>&1 > /data/oric/moe/mlsynth_output/<trace_name>/log/torus_1024gpu_<BW>.log
 ```
 
 ### Concrete Example: Llama4 1024-GPU Torus at 33 GB/s
@@ -250,8 +258,10 @@ docker run --rm -t \
     --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
     --comm-group-configuration=extern/MLSynth/output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/stage4.1_numeric_pg/comm_groups.json \
     --no-bw-recording=true \
-    --enable-reconfiguration=false 2>&1 > /data/oric/moe/mlsynth_output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/log/torus_1024gpu_33.log
-"
+    --enable-reconfiguration=false \
+    --ep-main-topo-split=true \
+    --ep-packet-size=10000 \
+    --link-random-queue=true" 2>&1 > /data/oric/moe/mlsynth_output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/log/torus_1024gpu_33.log
 ```
 
 ### Concrete Example: Llama4 1024-GPU Torus at 67 GB/s
@@ -271,8 +281,10 @@ docker run --rm -t \
     --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
     --comm-group-configuration=extern/MLSynth/output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/stage4.1_numeric_pg/comm_groups.json \
     --no-bw-recording=true \
-    --enable-reconfiguration=false 2>&1 > /data/oric/moe/mlsynth_output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/log/torus_1024gpu_67.log
-"
+    --enable-reconfiguration=false \
+    --ep-main-topo-split=true \
+    --ep-packet-size=10000 \
+    --link-random-queue=true" 2>&1 > /data/oric/moe/mlsynth_output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/log/torus_1024gpu_67.log
 ```
 
 ### Concrete Example: Llama4 1024-GPU Torus at 133 GB/s
@@ -292,8 +304,10 @@ docker run --rm -t \
     --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
     --comm-group-configuration=extern/MLSynth/output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/stage4.1_numeric_pg/comm_groups.json \
     --no-bw-recording=true \
-    --enable-reconfiguration=false 2>&1 > /data/oric/moe/mlsynth_output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/log/torus_1024gpu_133.log
-"
+    --enable-reconfiguration=false \
+    --ep-main-topo-split=true \
+    --ep-packet-size=10000 \
+    --link-random-queue=true" 2>&1 > /data/oric/moe/mlsynth_output/llama4-maverick-file-dist_16ddp_4mdp_8pp_8tp_32ep_1024B_4096S_202048V_5120d_2b_100scale/log/torus_1024gpu_133.log
 ```
 
 ## Reconfiguration Config Files
@@ -333,6 +347,23 @@ For 4D parallelism (used in config files):
 | `--ep-bandwidth` | **EP P2P bandwidth in GB/s (12.5 = 100Gb/s, 0 = use topology)** |
 | `--enable-reconfiguration` | true/false to enable dimension reconfiguration |
 | `--reconfiguration-config` | JSON file with per-dimension-pair reconfig times |
+
+## EP Traffic Splitting & Shuffling (Congestion-Aware Only)
+
+For improved congestion modeling with EP traffic, use these flags with **Congestion_Aware** backend only:
+
+| Parameter | Description |
+|-----------|-------------|
+| `--ep-main-topo-split=true` | Split EP transfers into smaller packets (default: false) |
+| `--ep-packet-size=10000` | Packet size in KB for splitting (10000 = 10MB packets) |
+| `--link-random-queue=true` | Shuffle packet ordering at links for better interleaving (default: false) |
+
+**When to use:**
+- Use `--ep-main-topo-split=true` + `--ep-packet-size=10000` to split large EP transfers into 10MB packets
+- Use `--link-random-queue=true` to interleave packets from different sources at congested links
+- Both flags together provide more realistic congestion modeling for EP all-to-all traffic
+
+**Note:** These flags only work with `AstraSim_Analytical_Congestion_Aware`, not the Unaware backend.
 
 ## Fast Mode (No BW Recording)
 
