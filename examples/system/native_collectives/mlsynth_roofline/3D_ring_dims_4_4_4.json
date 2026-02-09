@@ -1,7 +1,7 @@
 {
     "scheduling-policy": "LIFO",
     "endpoint-delay": 10,
-    "active-chunks-per-dimension": 1,
+    "active-chunks-per-dimension": 64,
     "preferred-dataset-splits": 4,
     "all-reduce-implementation": ["ring", "ring", "ring"],
     "all-gather-implementation": ["ring", "ring", "ring"],
