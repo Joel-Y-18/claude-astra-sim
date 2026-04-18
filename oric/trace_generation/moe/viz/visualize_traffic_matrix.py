@@ -20,8 +20,9 @@ Usage:
         <trace_dir> --visualize --all-buckets
 
 Output files:
-    With --num-layers:  traffic_matrix_per_iteration.json (iteration_1, iteration_2, ..., all_iterations)
-    Without:            traffic_matrix.json (step_1, steps_1_5, steps_1_100, all_steps)
+    With --num-layers:           traffic_matrix_per_iteration.json (iteration_1, ..., all_iterations)
+    With --num-layers --per-layer: also traffic_matrix_per_layer.json (iteration/layer nested)
+    Without:                     traffic_matrix.json (step_1, steps_1_5, steps_1_100, all_steps)
 """
 import argparse
 import json
@@ -32,7 +33,7 @@ import numpy as np
 
 
 def extract_traffic_matrix(traffic_dir: str, output_dir: str, num_experts_per_rank: int = None, 
-                           num_layers: int = None):
+                           num_layers: int = None, per_layer: bool = False):
     """
     Extract traffic matrix from .pt files showing source->destination token counts.
     
@@ -123,6 +124,11 @@ def extract_traffic_matrix(traffic_dir: str, output_dir: str, num_experts_per_ra
     traffic_matrices = {name: np.zeros((num_ranks, num_experts), dtype=np.int64) 
                        for name in buckets}
     
+    # Per-layer matrices: one matrix per individual step
+    per_layer_matrices = None
+    if per_layer and num_layers is not None:
+        per_layer_matrices = np.zeros((num_steps, num_ranks, num_experts), dtype=np.int64)
+    
     # Process each rank file
     for f in sorted(rank_files):
         print(f"  Processing {f}...", flush=True)
@@ -146,10 +152,19 @@ def extract_traffic_matrix(traffic_dir: str, output_dir: str, num_experts_per_ra
             counts = np.bincount(valid_indices, minlength=num_experts)
             traffic_matrices[bucket_name][rank, :] += counts
         
+        # Per-layer: compute matrix for each individual step
+        if per_layer_matrices is not None:
+            for step_idx in range(min(num_steps, len(indices))):
+                step_indices = indices[step_idx].flatten()
+                valid_mask = (step_indices >= 0) & (step_indices < num_experts)
+                valid_indices = step_indices[valid_mask]
+                counts = np.bincount(valid_indices, minlength=num_experts)
+                per_layer_matrices[step_idx, rank, :] += counts
+        
         del data, indices  # Free memory
         print(f"    Done with {f}", flush=True)
     
-    # Save to JSON
+    # Save per-iteration JSON (same as before)
     result = {
         'num_ranks': num_ranks,
         'num_experts': num_experts,
@@ -161,7 +176,6 @@ def extract_traffic_matrix(traffic_dir: str, output_dir: str, num_experts_per_ra
         'description': 'traffic_matrices[bucket][src_rank][dst_expert] = token count',
     }
     
-    # Add iteration metadata if in per-iteration mode
     if num_layers is not None:
         result['num_layers'] = num_layers
         result['num_iterations'] = num_iterations
@@ -177,7 +191,90 @@ def extract_traffic_matrix(traffic_dir: str, output_dir: str, num_experts_per_ra
     for name, matrix in traffic_matrices.items():
         print(f"  {name}: total={matrix.sum():,}, mean={matrix.mean():.1f}")
     
+    # Save per-layer JSON
+    if per_layer_matrices is not None:
+        _save_per_layer_json(per_layer_matrices, traffic_matrices, num_ranks, num_experts,
+                             num_experts_per_rank, num_steps, num_layers, num_iterations,
+                             output_dir)
+    
     return result
+
+
+def _save_per_layer_json(per_layer_matrices, traffic_matrices, num_ranks, num_experts,
+                         num_experts_per_rank, num_steps, num_layers, num_iterations,
+                         output_dir):
+    """
+    Save a per-layer JSON with nested iteration/layer structure.
+    
+    Output structure:
+        traffic_matrices:
+            iteration_1:
+                layer_1: [src_rank x dst_expert]
+                layer_2: ...
+                all_layers: [summed across layers in this iteration]
+            iteration_2: ...
+            all_iterations:
+                layer_1: [layer 1 summed across all iterations]
+                layer_2: ...
+                all_layers: [grand total]
+    """
+    nested = {}
+
+    # Build per-iteration, per-layer matrices
+    for iter_idx in range(num_iterations):
+        iter_key = f'iteration_{iter_idx + 1}'
+        nested[iter_key] = {}
+        start_step = iter_idx * num_layers
+        end_step = min((iter_idx + 1) * num_layers, num_steps)
+        layers_in_iter = end_step - start_step
+
+        for layer_offset in range(layers_in_iter):
+            step_idx = start_step + layer_offset
+            layer_key = f'layer_{layer_offset + 1}'
+            nested[iter_key][layer_key] = per_layer_matrices[step_idx].tolist()
+
+        nested[iter_key]['all_layers'] = traffic_matrices[iter_key].tolist()
+
+    # Aggregate per-layer across all iterations
+    all_iters = {}
+    for layer_offset in range(num_layers):
+        layer_key = f'layer_{layer_offset + 1}'
+        layer_sum = np.zeros((num_ranks, num_experts), dtype=np.int64)
+        for iter_idx in range(num_iterations):
+            step_idx = iter_idx * num_layers + layer_offset
+            if step_idx < num_steps:
+                layer_sum += per_layer_matrices[step_idx]
+        all_iters[layer_key] = layer_sum.tolist()
+
+    all_iters['all_layers'] = traffic_matrices['all_iterations'].tolist()
+    nested['all_iterations'] = all_iters
+
+    result = {
+        'num_ranks': num_ranks,
+        'num_experts': num_experts,
+        'num_experts_per_rank': num_experts_per_rank,
+        'total_steps': num_steps,
+        'num_layers_per_iteration': num_layers,
+        'num_iterations': num_iterations,
+        'traffic_matrices': nested,
+        'description': (
+            'traffic_matrices[iteration][layer][src_rank][dst_expert] = token count. '
+            'layer keys are layer_1..layer_N within each iteration. '
+            'all_layers aggregates across layers, all_iterations aggregates across iterations.'
+        ),
+    }
+
+    output_path = os.path.join(output_dir, 'traffic_matrix_per_layer.json')
+    with open(output_path, 'w') as f:
+        json.dump(result, f, indent=2)
+
+    print(f"Saved per-layer traffic matrix to: {output_path}")
+
+    # Print per-layer summary for all_iterations
+    for layer_offset in range(num_layers):
+        layer_key = f'layer_{layer_offset + 1}'
+        m = np.array(all_iters[layer_key])
+        print(f"  all_iterations/{layer_key}: total={m.sum():,}, mean={m.mean():.1f}")
 
 
 def visualize_traffic_matrix(json_path: str, bucket: str, output_path: str = None, grid_size: int = 16):
@@ -312,17 +409,25 @@ def main():
     parser.add_argument('--all-buckets', action='store_true', help='Generate SVGs for all buckets')
     parser.add_argument('--num-layers', type=int, default=None,
                        help='Number of MoE layers per iteration (enables per-iteration extraction)')
+    parser.add_argument('--per-layer', action='store_true',
+                       help='Also produce traffic_matrix_per_layer.json with per-layer breakdown '
+                            '(requires --num-layers)')
     
     args = parser.parse_args()
     
     if args.extract:
+        if args.per_layer and args.num_layers is None:
+            print("Error: --per-layer requires --num-layers")
+            sys.exit(1)
+        
         # Determine output directory
         trace_dir = args.input_path.rstrip('/')
         if trace_dir.endswith('/traffic'):
             trace_dir = os.path.dirname(trace_dir)
         output_dir = os.path.join(trace_dir, 'viz')
         
-        extract_traffic_matrix(args.input_path, output_dir, num_layers=args.num_layers)
+        extract_traffic_matrix(args.input_path, output_dir, num_layers=args.num_layers,
+                               per_layer=args.per_layer)
         
     elif args.visualize:
         json_path = args.input_path
