@@ -52,6 +52,29 @@ def aggregate_link_bytes_piggyback(source_sends, piggyback_forwards, neighbors):
     return total
 
 
+def aggregate_link_bytes_combine_reduce(source_sends, piggyback_forwards, neighbors):
+    """FWD combine with in-network reduction.
+
+    On the combine direction, `source_sends[root][mid]` already includes the
+    `(1 - f_pig)` residual that rides on the mid->root link; the leaf->mid
+    hop costs `D_share` per flow (same as dispatch's mid->leaf forward).
+    This matches `_generate_ep_p2p_combine_reduce` exactly.
+    """
+    total = 0
+    for root, mids in source_sends.items():
+        for mid, bytes_ in mids.items():
+            if root == mid or bytes_ <= 0:
+                continue
+            if mid in neighbors.get(root, set()):
+                total += bytes_         # mid -> root, 1 link (fused)
+            else:
+                total += 2 * bytes_     # fallback multi-hop
+    for mid, flows in piggyback_forwards.items():
+        for _, bytes_ in flows.items():
+            total += bytes_             # leaf -> mid, 1 link
+    return total
+
+
 def main():
     # qwen2-57B numbers
     num_experts = 64
@@ -136,8 +159,31 @@ def main():
     print(f"piggyback flow count (D,(A,C)) triples: {pig_flow_count}")
     assert pig_flow_count > 0, "no piggyback forwards generated"
 
+    # --- Combine-reduce check ---------------------------------------------
+    # FWD combine baseline (plain multi-hop) has the SAME link-byte cost as
+    # dispatch baseline (bytes just flow in reverse, through the same 1-hop
+    # or 2-hop paths on the same graph). Combine-reduce saves on the
+    # mid->root leg for each multi-hop pair: f_pig * D_share.
+    combine_baseline_links = aggregate_link_bytes_baseline(baseline, neighbors)
+    combine_reduce_links = aggregate_link_bytes_combine_reduce(
+        source_sends, piggyback_forwards, neighbors)
+    combine_saved = combine_baseline_links - combine_reduce_links
+    combine_pct = 100.0 * combine_saved / combine_baseline_links
+
+    print()
+    print(f"combine baseline link-bytes:  {combine_baseline_links:,}")
+    print(f"combine reduce link-bytes:    {combine_reduce_links:,}")
+    print(f"combine saved:                {combine_saved:,}  ({combine_pct:.2f}% reduction)")
+
+    # By transpose: combine-reduce savings should equal dispatch piggyback
+    # savings within rounding (same f_pig, same bytes). Accept <= 1% delta.
+    assert abs(combine_saved - saved) <= max(1e-6 * baseline_links, 1024), \
+        (f"combine-reduce savings {combine_saved:,} differ from dispatch "
+         f"piggyback savings {saved:,} by more than tolerance")
+
     print()
     print("OK: direct_piggyback routing matches Monte Carlo within tolerance.")
+    print("OK: combine-reduce savings match dispatch piggyback savings (transpose).")
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ Switch and expander runs are **not** interchangeable on a single trace:
 |---|---|---|
 | 1D switch baseline | plain `direct` MLSynth trace | The switch has no multi-hop penalty, so it should carry only the natural EP bytes. A piggyback trace carries extra `(1 − f_pig) · S_multi_hop` residual bytes on A→D links — this is expander overhead that wouldn't exist on a real shared switch. |
 | Expander + piggyback | `direct_piggyback` MLSynth trace | **Asymmetric**: MLSynth pre-decomposes multi-hop pairs only for DISPATCH-direction phases (FWD dispatch + BWD grad_combine). COMBINE-direction phases (FWD combine + BWD grad_dispatch) emit plain multi-hop sends that the simulator resolves via the min-hops routes file. The simulator therefore needs a routes file that supports **both** 1-hop and 2-hop pairs (e.g. `routes_16n_8d_min_hops_seed315_b.json`). |
+| Expander + piggyback **+ FWD-combine in-network reduce** | `direct_piggyback` + `ep_fwd_combine_reduce: true` MLSynth trace | Same dispatch decomposition as above, **plus** FWD combine now also decomposes multi-hop pairs: each leaf C sends its scaled expert output to the mid D (1-hop), and D fuses it into D's own direct D→A send (one scaled-vector-add per token, **no extra wire bytes** for the `f_pig` portion; the `(1 − f_pig)` residual is billed on D→A, exactly mirroring dispatch). BWD grad_dispatch stays plain multi-hop (can't fuse: the gating root needs each `o_i` separately to compute `dL/dr_i = dL/dy · o_i`). Simulator uses the same min-hops routes file (the 1-hop entries carry the decomposed FWD combine sends; the 2-hop entries still cover BWD grad_dispatch). |
 
 So phase 1+2 runs twice (once per config); phase 3 has one command per topology.
 
@@ -43,18 +44,20 @@ So phase 1+2 runs twice (once per config); phase 3 has one command per topology.
 - **Parallelism**: TP=1, PP=4, DP=16, EP=16, global batch=256. All 16 GPUs in
   each PP stage form one EP group.
 - **EP comm**: P2P sends/receives at 100 Gb/s (`--ep-bandwidth=12.5`).
-- **Two configs** (both need to be generated/preprocessed):
+- **Three configs** (each needs to be generated/preprocessed when you want its mode):
 
-  | Purpose | Config path | `ep_routing` |
+  | Purpose | Config path | `ep_routing` / flags |
   |---|---|---|
   | Switch baseline | `extern/MLSynth/configs/qwen2_57b_moe_64gpu_ep16_p2p_file_dist_tp1_dp16_4x_batch.yaml` | `direct` (default, no piggyback) |
-  | Expander runs  | `extern/MLSynth/configs/qwen2_57b_moe_64gpu_ep16_p2p_expander_piggyback.yaml`        | `direct_piggyback` (MLSynth full decomposition) |
+  | Expander, dispatch-only piggyback | `extern/MLSynth/configs/qwen2_57b_moe_64gpu_ep16_p2p_expander_piggyback.yaml`           | `direct_piggyback` |
+  | Expander, dispatch + FWD-combine reduce | `extern/MLSynth/configs/qwen2_57b_moe_64gpu_ep16_p2p_expander_piggyback_fwdreduce.yaml` | `direct_piggyback` + `ep_fwd_combine_reduce: true` |
 
-- **Trace names produced** (referenced below as `$SWITCH_NAME` / `$EXP_NAME`):
+- **Trace names produced** (referenced below as `$SWITCH_NAME` / `$EXP_NAME` / `$EXP_FR_NAME`):
 
   ```
   SWITCH_NAME=qwen2-moe-ep16-p2p-file-dist-tp1-dp16-4xbatch_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale
   EXP_NAME=qwen2-moe-ep16-p2p-expander-piggyback-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale
+  EXP_FR_NAME=qwen2-moe-ep16-p2p-expander-piggyback-fwdreduce-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale
   ```
 
 ### Phase 1 + 2: Generate and preprocess both traces
@@ -181,6 +184,58 @@ Notes:
   slower than no-piggyback. The flag is applied automatically; no CLI knob.
 - `3D_ring_dims_1_4_16.json` encodes [TP=1, PP=4, EP=16] to match this config.
 
+### Phase 3b': Simulate on expander + piggyback **with FWD-combine in-network reduction**
+
+Same recipe as Phase 3b but uses the `fwdreduce` trace. The in-network
+reduction only activates on FWD combine; dispatch decomposition is unchanged
+(f_pig savings stack on both directions). BWD grad_dispatch still travels
+plain multi-hop for the reason above.
+
+```bash
+TRACE_BASE=extern/MLSynth/output/qwen2-moe-ep16-p2p-expander-piggyback-fwdreduce-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale
+TRACE_NAME=qwen2-moe-ep16-p2p-expander-piggyback-fwdreduce-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale
+ROUTES_FILE=oric/expander_switch_graph/expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json
+
+docker rm -f astra-qwen-expander-fwdreduce 2>/dev/null || true
+docker run --rm --name astra-qwen-expander-fwdreduce --shm-size=8g \
+  -v /Users/oric/assignments/astra-sim-pytorch:/workspace -w /workspace astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=$TRACE_BASE/stage4.1_numeric_pg/$TRACE_NAME \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_1_4_16.json \
+    --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc_100gbps.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=$TRACE_BASE/stage4.1_numeric_pg/comm_groups.json \
+    --ep-bandwidth=12.5 --ep-routes-file=$ROUTES_FILE \
+    --ep-packet-size=10000 --num-queues-per-dim=2 \
+    --no-bw-recording=true --enable-reconfiguration=false" \
+  > $TRACE_BASE/log/run_bpfr_1x.log 2>&1
+```
+
+How the combine-reduce trace differs from the plain piggyback trace on the
+wire (per multi-hop pair root=A, mid=D, leaf=C):
+
+| Phase | Plain piggyback (dispatch only) | + FWD combine-reduce |
+|---|---|---|
+| FWD dispatch | A→D direct (`S_AD + (1−f_pig)·D_share`), D→C fwd (`D_share`) | same |
+| FWD combine  | D→A direct (`S_DA`), plus simulator resolves C→D→A (`D_share` on each of the 2 hops) | **C→D fwd (`D_share`), D→A direct _fused_ (`S_DA + (1−f_pig)·D_share`)** |
+| BWD grad_combine | A→D direct + D→C fwd (mirror of FWD dispatch) | same |
+| BWD grad_dispatch | plain multi-hop | plain multi-hop (can't fuse — router gradient needs each `o_i` separately) |
+
+MLSynth flags every C→D leaf send and every D→A fused send with
+`ep_direct_route=true`, so the simulator takes the 1-hop entry straight from
+the routes file (no per-layer permutation / packet-spray on the decomposed
+sends). The fused D→A send carries a `data_deps` edge on the matching C→D
+recv — the reduce is expressed purely as that dependency, no explicit
+compute node (the per-token scaled-add is a work transfer from root A to
+mid D, not new work).
+
+The implementation is in
+`extern/MLSynth/Layer/TransformerMoeLayer.py::_generate_ep_p2p_combine_reduce`
+and smoke-tested by
+`oric/expander_switch_graph/smoke_test_piggyback_impl.py` (asserts the
+combine-reduce aggregate link-byte reduction equals the dispatch piggyback
+reduction — 27.87% on this expander + uniform dist).
+
 ### Phase 3c: Simulate on expander **without piggyback** (research-only baseline)
 
 Purpose: show what the expander costs when MLSynth does *not* pre-decompose
@@ -303,30 +358,39 @@ print(f'{len(walls)} ranks  min={min(walls)/1e6:.1f}ms  max={max(walls)/1e6:.1f}
 Indicative numbers on this box (Qwen2-57B, 64 GPU, EP=16, batch=256, max wall
 across 64 ranks, no reconfig, **with** bidirectional-ring fix from Phase 3b):
 
-| Link BW | switch | expander + piggyback | expander, no piggyback | piggy vs switch | nopig vs switch |
-|---|---:|---:|---:|---:|---:|
-| 1x (100 GB/s) | 3994 ms | 4621 ms | 4978 ms | +15.7% | +24.6% |
-| 2x (200 GB/s) | 2957 ms | 3146 ms | 3308 ms | +6.4%  | +11.9% |
-| 4x (400 GB/s) | 2502 ms | 2599 ms | 2652 ms | +3.9%  | +6.0%  |
+| Link BW | switch | bp (dispatch) | bp + FWD-combine-reduce | no piggyback | bp vs switch | bp+fr vs switch | bp+fr vs bp |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1x (100 GB/s) | 3994 ms | 4621 ms | **4343 ms** | 4978 ms | +15.7% | +8.7% | −6.0% |
+| 2x (200 GB/s) | 2957 ms | 3146 ms | **3041 ms** | 3308 ms | +6.4%  | +2.8% | −3.3% |
+| 4x (400 GB/s) | 2502 ms | 2599 ms | **2547 ms** | 2652 ms | +3.9%  | +1.8% | −2.0% |
 
-For reference, the pre-fix numbers (unidirectional DP ring) were significantly
-worse: 1x switch/bp/nonpb = 3994/5139/5514 ms (+28.7%/+38.1%). The ~500 ms
-reduction comes entirely from DP all-reduce: per-rank DP drops from ~1118 ms
-to ~560 ms (matches switch's 570 ms).
+For reference, the pre-bidirectional-fix numbers were significantly worse:
+1x switch/bp/nopb = 3994/5139/5514 ms (+28.7%/+38.1%). The ~500 ms reduction
+comes entirely from DP all-reduce: per-rank DP drops from ~1118 ms to ~560
+ms (matches switch's 570 ms).
 
-Expander-with-piggyback is always faster than no-piggyback and always a bit
-slower than the switch upper bound. The gap is the `(1 − f_pig)` residual
-bytes paid for on the direct A→D links during dispatch, plus the 2-hop
-multi-hop traffic on the combine side (which is not decomposed — see the
-asymmetric piggyback note in Phase 3b). Expander-without-piggyback is slower
-because ~8 of every 15 EP pairs per source traverse 2-hop paths with packet
-spraying on BOTH dispatch and combine.
+Ordering at all bandwidths is consistent:
+`switch  <  bp+FWD-combine-reduce  <  bp (dispatch only)  <  no piggyback`.
+- `no piggyback → bp`: removes packet-sprayed 2-hop dispatch traffic
+  (f_pig savings on A→D).
+- `bp → bp+fr`: also removes 2-hop FWD combine traffic (f_pig savings on D→A,
+  the transpose). BWD grad_dispatch still pays the 2-hop cost because
+  reduction isn't feasible there.
+- `bp+fr → switch`: residual `(1 − f_pig)` bytes on the decomposed paths and
+  the undecomposed BWD grad_dispatch multi-hop.
+
+The absolute improvement from `bp+fr` over `bp` shrinks with bandwidth
+(278 / 105 / 52 ms at 1x / 2x / 4x) because the combine direction becomes a
+smaller fraction of the critical path as the communication cost drops.
 
 ### Bandwidth-sweep runner
 
-`oric/trace_slicing/run_full_sims_bw_sweep.sh` runs all three topologies at
-1x / 2x / 4x sequentially and writes logs under
-`extern/MLSynth/output/.../log/run_full_{switch,nonpb,bp}_{1x,2x,4x}.log`.
+`oric/trace_slicing/run_full_sims_bw_sweep.sh` runs the three baseline
+topologies (`switch`, `bp`, `nonpb`) at 1x / 2x / 4x sequentially and writes
+logs under `extern/MLSynth/output/.../log/run_full_{switch,nonpb,bp}_{1x,2x,4x}.log`.
+The FWD-combine-reduce mode (Phase 3b') is not yet wired into this script;
+run it manually using the Phase 3b' recipe with `--network-configuration` /
+`--ep-bandwidth` swapped per the BW row in the mapping below.
 The script passes `--num-queues-per-dim=2` to every expander run and relies on
 the `collective-optimization: baseline` / `active-chunks-per-dimension: 2`
 settings in `3D_ring_dims_1_4_16.json` (see Phase 3b bidirectional-ring note).
@@ -387,9 +451,11 @@ rule described in the Phase 3b note.
 
 For each new workload, add a section with:
 
-1. Two config paths — one plain `direct` for the switch baseline, one
-   `direct_piggyback` for the expander. Both must share the same parallelism,
-   batch size, and model hyperparameters so the comparison is apples-to-apples.
+1. Up to three config paths — one plain `direct` for the switch baseline,
+   one `direct_piggyback` for the dispatch-only expander path, and
+   optionally one `direct_piggyback` + `ep_fwd_combine_reduce: true` for the
+   FWD-combine-reduce variant. All must share the same parallelism, batch
+   size, and model hyperparameters so the comparison is apples-to-apples.
 2. Parallelism summary (TP/PP/DP/EP + global batch).
 3. Phase 1+2 block — generate + preprocess both traces.
 4. Phase 3a — switch baseline (plain-direct trace + `stage9_single_switch/` +
