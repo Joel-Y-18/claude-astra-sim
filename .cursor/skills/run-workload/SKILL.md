@@ -23,7 +23,7 @@ Switch and expander runs are **not** interchangeable on a single trace:
 | Topology | Trace needed | Why |
 |---|---|---|
 | 1D switch baseline | plain `direct` MLSynth trace | The switch has no multi-hop penalty, so it should carry only the natural EP bytes. A piggyback trace carries extra `(1 − f_pig) · S_multi_hop` residual bytes on A→D links — this is expander overhead that wouldn't exist on a real shared switch. |
-| Expander + piggyback | `direct_piggyback` MLSynth trace | MLSynth pre-decomposes every multi-hop pair into A→D (direct + residual extra bytes) + D→C (forward), so the simulator only needs direct 1-hop routes. |
+| Expander + piggyback | `direct_piggyback` MLSynth trace | **Asymmetric**: MLSynth pre-decomposes multi-hop pairs only for DISPATCH-direction phases (FWD dispatch + BWD grad_combine). COMBINE-direction phases (FWD combine + BWD grad_dispatch) emit plain multi-hop sends that the simulator resolves via the min-hops routes file. The simulator therefore needs a routes file that supports **both** 1-hop and 2-hop pairs (e.g. `routes_16n_8d_min_hops_seed315_b.json`). |
 
 So phase 1+2 runs twice (once per config); phase 3 has one command per topology.
 
@@ -115,13 +115,17 @@ Notes:
 ### Phase 3b: Simulate on expander + piggyback, no reconfiguration
 
 Uses the **expander trace** (`$EXP_NAME`) + `stage4.1_numeric_pg/`. MLSynth has
-already converted every multi-hop EP pair into direct 1-hop sends, so the
-simulator must load a direct-only routes file (one 1-hop path per pair).
+decomposed dispatch-direction multi-hop pairs into direct 1-hop sends, but
+combine-direction phases still emit plain A→C sends for non-neighbor pairs.
+The simulator therefore needs a routes file that provides both a 1-hop path
+for each neighbor pair (used by decomposed dispatch sends) and a 2-hop path
+for each non-neighbor pair (used by undecomposed combine sends) — the
+`routes_16n_8d_min_hops_seed315_b.json` file does exactly that.
 
 ```bash
 TRACE_BASE=extern/MLSynth/output/qwen2-moe-ep16-p2p-expander-piggyback-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale
 TRACE_NAME=qwen2-moe-ep16-p2p-expander-piggyback-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale
-ROUTES_FILE=oric/expander_switch_graph/expander_32n_8d/routes_16n_direct_connect.json
+ROUTES_FILE=oric/expander_switch_graph/expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json
 
 docker rm -f astra-qwen-expander 2>/dev/null || true
 docker run --rm --name astra-qwen-expander --shm-size=8g \
@@ -129,21 +133,52 @@ docker run --rm --name astra-qwen-expander --shm-size=8g \
   bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
     --workload-configuration=$TRACE_BASE/stage4.1_numeric_pg/$TRACE_NAME \
     --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_1_4_16.json \
-    --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc.yml \
+    --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc_100gbps.yml \
     --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
     --comm-group-configuration=$TRACE_BASE/stage4.1_numeric_pg/comm_groups.json \
     --ep-bandwidth=12.5 --ep-routes-file=$ROUTES_FILE \
-    --ep-packet-size=10000 \
+    --ep-packet-size=10000 --num-queues-per-dim=2 \
     --no-bw-recording=true --enable-reconfiguration=false" \
   > $TRACE_BASE/log/run_expander_piggyback.log 2>&1
 ```
 
 Notes:
 - `--ep-bandwidth=12.5` = 100 Gb/s per EP link (one of the 8 expander uplinks).
-- `--ep-routes-file=...routes_16n_direct_connect.json` — direct-only routes, 16
-  nodes, every pair is a single 1-hop path. **Using the multi-hop
-  `routes_16n_8d_min_hops_seed315_b.json` here would double-route bytes** (see
-  [Pitfalls](#pitfalls)).
+- **Bidirectional ring for DP all-reduce** — `--num-queues-per-dim=2` combined
+  with the `3D_ring_dims_1_4_16.json` settings (`active-chunks-per-dimension: 2`,
+  `collective-optimization: baseline`) makes each rank's DP all-reduce actually
+  use both directions of the 16-rank ring. Without this, single-dimension
+  all-reduce under `localBWAware` always calls `get_next_queue_at_level_first()`
+  which is clockwise-only (see `astra-sim/system/QueueLevelHandler.cc`), so the
+  ring operates at half its aggregate bandwidth and DP all-reduce takes ~2×
+  longer (1118 ms vs 560 ms on the 1x configuration). Details:
+  - `num-queues-per-dim=2` creates a CW queue (id 0) and an ACW queue (id 1).
+  - `active-chunks-per-dimension=2` lets two of the four dataset-split chunks
+    run concurrently per dim, so one goes CW and one goes ACW.
+  - `collective-optimization: baseline` is the one that steers
+    `Sys::generate_collective` into the branch that actually calls the
+    alternating `get_next_queue_at_level()` for AllReduce. With the default
+    `localBWAware`, single-dim AllReduce forces the CW-only `_first()` path.
+  All three flags are load-bearing together — dropping any one reverts DP to
+  the unidirectional ~1118 ms.
+- `--ep-routes-file=...routes_16n_8d_min_hops_seed315_b.json` — min-hops routes:
+  1 hop for direct neighbors (used by dispatch), 2 hops for non-neighbors
+  (used by combine). Using `routes_16n_direct_connect.json` here would make
+  the simulator treat every non-neighbor combine send as a 1-hop link, which
+  is physically impossible on the expander.
+- **Ring-halved fc bandwidth.** `3D_dims_1_4_16_fc_100gbps.yml` sets
+  `bandwidth: [50, 50, 50]` GB/s/dim (not 100). The 3D fc dims represent
+  rings where the fwd and bwd flows share one physical link, so the
+  per-direction budget is half the "nominal" link rate. Do **not** use
+  `3D_dims_1_4_16_fc.yml` (which has 100 GB/s/dim) as the 1x baseline — it
+  is effectively a 2x-bandwidth run.
+- MLSynth tags every piggyback-decomposed send with an `ep_direct_route=true`
+  Chakra attribute. The simulator reads that attribute and bypasses the
+  per-layer random permutation + packet-spraying, routing the send through
+  the single 1-hop path in the routes file. Without the flag, the simulator
+  re-permutes local ranks at every layer and MLSynth's fixed-adjacency
+  decomposition is shuffled into random 2-hop pairs — piggyback ends up
+  slower than no-piggyback. The flag is applied automatically; no CLI knob.
 - `3D_ring_dims_1_4_16.json` encodes [TP=1, PP=4, EP=16] to match this config.
 
 ### Phase 3c: Simulate on expander **without piggyback** (research-only baseline)
@@ -170,11 +205,11 @@ docker run --rm --name astra-qwen-expander-nopig --shm-size=8g \
   bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
     --workload-configuration=$TRACE_BASE/stage4.1_numeric_pg/$TRACE_NAME \
     --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_1_4_16.json \
-    --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc.yml \
+    --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc_100gbps.yml \
     --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
     --comm-group-configuration=$TRACE_BASE/stage4.1_numeric_pg/comm_groups.json \
     --ep-bandwidth=12.5 --ep-routes-file=$ROUTES_MULTIHOP \
-    --ep-packet-size=10000 \
+    --ep-packet-size=10000 --num-queues-per-dim=2 \
     --no-bw-recording=true --enable-reconfiguration=false" \
   > $TRACE_BASE/log/run_expander_nopiggyback.log 2>&1
 
@@ -187,11 +222,11 @@ docker run --rm --name astra-qwen-expander-nopig-reconfig --shm-size=8g \
   bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
     --workload-configuration=$TRACE_BASE/stage8a_reconfig_after/$TRACE_NAME \
     --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_1_4_16.json \
-    --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc.yml \
+    --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc_100gbps.yml \
     --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
     --comm-group-configuration=$TRACE_BASE/stage8a_reconfig_after/comm_groups.json \
     --ep-bandwidth=12.5 --ep-routes-file=$ROUTES_MULTIHOP \
-    --ep-packet-size=10000 \
+    --ep-packet-size=10000 --num-queues-per-dim=2 \
     --no-bw-recording=true \
     --enable-reconfiguration=true \
     --reconfiguration-config=$RECONFIG" \
@@ -219,7 +254,7 @@ parallelism dimensions (DP ↔ PP ↔ TP ↔ EP).
 ```bash
 TRACE_BASE=extern/MLSynth/output/qwen2-moe-ep16-p2p-expander-piggyback-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale
 TRACE_NAME=qwen2-moe-ep16-p2p-expander-piggyback-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale
-ROUTES_FILE=oric/expander_switch_graph/expander_32n_8d/routes_16n_direct_connect.json
+ROUTES_FILE=oric/expander_switch_graph/expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json
 RECONFIG=examples/reconfiguration/uniform_8ms.json   # pick any file under examples/reconfiguration/
 
 docker rm -f astra-qwen-expander-reconfig 2>/dev/null || true
@@ -228,11 +263,11 @@ docker run --rm --name astra-qwen-expander-reconfig --shm-size=8g \
   bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
     --workload-configuration=$TRACE_BASE/stage8a_reconfig_after/$TRACE_NAME \
     --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_1_4_16.json \
-    --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc.yml \
+    --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc_100gbps.yml \
     --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
     --comm-group-configuration=$TRACE_BASE/stage8a_reconfig_after/comm_groups.json \
     --ep-bandwidth=12.5 --ep-routes-file=$ROUTES_FILE \
-    --ep-packet-size=10000 \
+    --ep-packet-size=10000 --num-queues-per-dim=2 \
     --no-bw-recording=true \
     --enable-reconfiguration=true \
     --reconfiguration-config=$RECONFIG" \
@@ -265,30 +300,73 @@ print(f'{len(walls)} ranks  min={min(walls)/1e6:.1f}ms  max={max(walls)/1e6:.1f}
 " "$TRACE_BASE/log/run_switch.log"   # swap log path per run
 ```
 
-Indicative numbers on this box (Qwen2-57B, 64 GPU, EP=16, batch=256):
+Indicative numbers on this box (Qwen2-57B, 64 GPU, EP=16, batch=256, max wall
+across 64 ranks, no reconfig, **with** bidirectional-ring fix from Phase 3b):
 
-| Run | Trace | Stage | Routes | max wall time |
-|---|---|---|---|---:|
-| 1D switch baseline                       | plain `direct`     | `stage9_single_switch`  | (none, switch)           | ~4.1 s *(rerun for exact number)* |
-| Expander, **no piggyback**, no reconfig  | plain `direct`     | `stage4.1_numeric_pg`   | `routes_16n_8d_min_hops_seed315_b.json` | slowest — 2-hop congestion |
-| Expander, **no piggyback**, reconfig     | plain `direct`     | `stage8a_reconfig_after`| `routes_16n_8d_min_hops_seed315_b.json` | slowest + reconfig cost |
-| Expander + piggyback, no reconfig        | `direct_piggyback` | `stage4.1_numeric_pg`   | `routes_16n_direct_connect.json`        | ~4.55 s |
-| Expander + piggyback, 8 ms reconfig      | `direct_piggyback` | `stage8a_reconfig_after`| `routes_16n_direct_connect.json`        | rerun to measure |
+| Link BW | switch | expander + piggyback | expander, no piggyback | piggy vs switch | nopig vs switch |
+|---|---:|---:|---:|---:|---:|
+| 1x (100 GB/s) | 3994 ms | 4621 ms | 4978 ms | +15.7% | +24.6% |
+| 2x (200 GB/s) | 2957 ms | 3146 ms | 3308 ms | +6.4%  | +11.9% |
+| 4x (400 GB/s) | 2502 ms | 2599 ms | 2652 ms | +3.9%  | +6.0%  |
 
-Expander-with-piggyback is a few percent slower than the switch upper bound —
-the gap is the `(1 − f_pig)` residual bytes being paid for on the direct A→D
-links. Expander-without-piggyback is significantly slower because ~8 of every
-15 EP pairs per source traverse 2-hop paths with packet spraying.
+For reference, the pre-fix numbers (unidirectional DP ring) were significantly
+worse: 1x switch/bp/nonpb = 3994/5139/5514 ms (+28.7%/+38.1%). The ~500 ms
+reduction comes entirely from DP all-reduce: per-rank DP drops from ~1118 ms
+to ~560 ms (matches switch's 570 ms).
+
+Expander-with-piggyback is always faster than no-piggyback and always a bit
+slower than the switch upper bound. The gap is the `(1 − f_pig)` residual
+bytes paid for on the direct A→D links during dispatch, plus the 2-hop
+multi-hop traffic on the combine side (which is not decomposed — see the
+asymmetric piggyback note in Phase 3b). Expander-without-piggyback is slower
+because ~8 of every 15 EP pairs per source traverse 2-hop paths with packet
+spraying on BOTH dispatch and combine.
+
+### Bandwidth-sweep runner
+
+`oric/trace_slicing/run_full_sims_bw_sweep.sh` runs all three topologies at
+1x / 2x / 4x sequentially and writes logs under
+`extern/MLSynth/output/.../log/run_full_{switch,nonpb,bp}_{1x,2x,4x}.log`.
+The script passes `--num-queues-per-dim=2` to every expander run and relies on
+the `collective-optimization: baseline` / `active-chunks-per-dimension: 2`
+settings in `3D_ring_dims_1_4_16.json` (see Phase 3b bidirectional-ring note).
+The bandwidth mapping it uses:
+
+| tag | switch net | fc (expander) net                              | ep-bandwidth |
+|---|---|---|---|
+| 1x | `1D_64npus_shared_switch.yml` (100 GB/s)       | `3D_dims_1_4_16_fc_100gbps.yml` (50 GB/s/dim)  | 12.5 |
+| 2x | `1D_64npus_shared_switch_200gbps.yml` (200)    | `3D_dims_1_4_16_fc_200gbps.yml` (100 GB/s/dim) | 25   |
+| 4x | `1D_64npus_shared_switch_400gbps.yml` (400)    | `3D_dims_1_4_16_fc_400gbps.yml` (200 GB/s/dim) | 50   |
+
+The fc values are half the nominal link bandwidth because of the ring-halving
+rule described in the Phase 3b note.
 
 ### Pitfalls
 
-- **Never run the expander with `routes_16n_8d_min_hops_seed315_b.json` when
-  using `direct_piggyback`.** MLSynth already decomposed multi-hop traffic
-  into 1-hop sends; giving the simulator a multi-hop routes file will cause
-  it to packet-spray those "direct" sends over 2-hop paths again, doubling
-  the bytes on those links and inflating latencies ~2×. Symptom: half of the
-  8 direct sends per dispatch wave finish in ~1.6 ms (correct), the other
-  half take ~3.3–3.5 ms (wrong). Use `routes_16n_direct_connect.json` instead.
+- **Unidirectional DP ring by default.** If you run the expander with the
+  out-of-the-box `3D_ring_dims_1_4_16.json` (`collective-optimization:
+  localBWAware`, `active-chunks-per-dimension: 1`) and no `--num-queues-per-dim`
+  flag, the 16-rank DP all-reduce runs clockwise only and takes ~2× the
+  expected time (~1118 ms/rank instead of ~560 ms/rank at 1x). The `_first`
+  queue-allocator path used by single-dim all-reduce under `localBWAware` is
+  wired to clockwise only; switching to `baseline` + 2 queues + 2 active
+  chunks is what unlocks the ACW queue. See the Phase 3b note for the
+  code-path reasoning.
+- **`direct_piggyback` now requires the min-hops routes file, not
+  direct-connect.** MLSynth decomposes dispatch-direction traffic into 1-hop
+  sends but leaves combine-direction multi-hop sends untouched, so the
+  simulator must be able to resolve both. Using
+  `routes_16n_direct_connect.json` would make non-neighbor combine sends
+  look like 1-hop links (physically impossible on the expander) and
+  under-count congestion. Use
+  `routes_16n_8d_min_hops_seed315_b.json` — the 1-hop entries cover the
+  decomposed dispatch sends; the 2-hop entries cover the combine sends.
+- **Ring-halving on the 3D fc network.** Use `3D_dims_1_4_16_fc_100gbps.yml`
+  (bandwidth `[50, 50, 50]` GB/s/dim) as the 1x baseline for expander runs.
+  `3D_dims_1_4_16_fc.yml` has `[100, 100, 100]` and is **already a 2x run**;
+  mixing it with a 1x switch would make the expander look artificially fast.
+  The bandwidth in fc configs is per-direction; the nominal link carries the
+  fwd and bwd flows sharing that one link.
 - **Never reuse the piggyback trace for the switch run.** The piggyback trace
   has extra A→D residual bytes that only exist to compensate for expander
   multi-hop, so feeding it to the switch would inflate switch wall time by
@@ -318,13 +396,18 @@ For each new workload, add a section with:
    `1D_64npus` configs).
 5. Phase 3b — expander + piggyback, no reconfig (piggyback trace +
    `stage4.1_numeric_pg/` + matching `3D_ring_dims_<TP>_<PP>_<EP>`
-   system/network configs + **direct-connect** routes).
+   system/network configs (use the `_100gbps` variant for a 1x baseline —
+   bandwidth is halved to represent per-direction ring bandwidth) +
+   **min-hops** routes — the same file the switch uses here for non-piggyback
+   expander runs). Pass `--num-queues-per-dim=2` and set
+   `active-chunks-per-dimension: 2`, `collective-optimization: baseline`
+   in the ring JSON to enable bidirectional DP all-reduce.
 6. Phase 3c — expander **without** piggyback (research-only): **plain-direct
    trace** (same as the switch), `stage4.1_numeric_pg/` or
    `stage8a_reconfig_after/`, + matching 3D configs + **multi-hop** routes
    file (`routes_16n_8d_min_hops_seed<seed>_<a|b>.json`).
 7. Phase 3d — expander + piggyback **with** reconfiguration (piggyback trace +
-   `stage8a_reconfig_after/` + same 3D configs + direct-connect routes + a
+   `stage8a_reconfig_after/` + same 3D configs + min-hops routes + a
    reconfig JSON).
 8. Any workload-specific pitfalls (unusual EP shape, torus vs FC, etc.).
 

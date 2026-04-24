@@ -890,12 +890,25 @@ void Workload::issue_send_comm(
         }
     }
 
+    // Opt-out of per-layer permutation + packet spraying for this EP send.
+    // MLSynth sets this flag on piggyback-decomposed sends, where (src, dst)
+    // is already guaranteed to be a 1-hop neighbor pair in the expander and
+    // applying the sim's permutation would re-map it to a non-neighbor pair.
+    bool ep_direct_route = false;
+    if (node->has_attr("ep_direct_route")) {
+        try {
+            ep_direct_route = node->get_attr<bool>("ep_direct_route");
+        } catch (...) {
+        }
+    }
+
     // Track dimension usage
     num_using_dimension++;
     
     std::cout << "[P2P_SEND] sys[" << sys->id << "] node #" << node->id()
               << " src=" << src << " dst=" << dst << " tag=" << tag
               << " size=" << size << " is_ep=" << is_ep_comm
+              << " ep_direct=" << ep_direct_route
               << " num_using_dim=" << num_using_dimension
               << " at tick " << Sys::boostedTick() << std::endl;
 
@@ -904,6 +917,7 @@ void Workload::issue_send_comm(
     snd_req.dstRank = dst;
     snd_req.reqType = UINT8;
     snd_req.is_ep_comm = is_ep_comm;  // Pass EP flag for bandwidth selection
+    snd_req.ep_direct_route = ep_direct_route;
     SendPacketEventHandlerData* sehd = new SendPacketEventHandlerData;
     sehd->callable = this;
     sehd->wlhd = new WorkloadLayerHandlerData;
@@ -936,17 +950,27 @@ void Workload::issue_recv_comm(
         }
     }
 
+    bool ep_direct_route = false;
+    if (node->has_attr("ep_direct_route")) {
+        try {
+            ep_direct_route = node->get_attr<bool>("ep_direct_route");
+        } catch (...) {
+        }
+    }
+
     // Track dimension usage
     num_using_dimension++;
     
     std::cout << "[P2P_RECV] sys[" << sys->id << "] node #" << node->id()
               << " src=" << src << " dst=" << dst << " tag=" << tag
               << " size=" << size << " is_ep=" << is_ep_comm
+              << " ep_direct=" << ep_direct_route
               << " num_using_dim=" << num_using_dimension
               << " at tick " << Sys::boostedTick() << std::endl;
 
     sim_request rcv_req;
     rcv_req.is_ep_comm = is_ep_comm;  // Pass EP flag for bandwidth selection
+    rcv_req.ep_direct_route = ep_direct_route;
     RecvPacketEventHandlerData* rcehd = new RecvPacketEventHandlerData;
     rcehd->wlhd = new WorkloadLayerHandlerData;
     rcehd->wlhd->node_id = node->id();

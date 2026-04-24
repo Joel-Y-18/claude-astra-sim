@@ -302,10 +302,20 @@ int CongestionAwareNetworkApi::sim_send(void* const buffer,
                     // Get layer ID for per-layer permutation (from request)
                     int layer_id = request->layerNum;
                     
-                    // Get ALL routes for packet spraying from THIS PP stage's expander
-                    // Each PP stage has its own isolated expander topology
-                    auto all_routes = ep_topology->get_all_routes_with_permutation(
-                        src_local, dst_local, layer_id);
+                    std::vector<Route> all_routes;
+                    if (request->ep_direct_route) {
+                        // MLSynth-side piggyback decomposition: caller guarantees
+                        // (src_local, dst_local) is a 1-hop neighbor pair in the
+                        // unpermuted routes file. Skip the per-layer permutation
+                        // and packet spraying so we actually route 1-hop, instead
+                        // of whatever pair the layer permutation re-maps to.
+                        all_routes.push_back(ep_topology->route(src_local, dst_local));
+                    } else {
+                        // Get ALL routes for packet spraying from THIS PP stage's expander
+                        // Each PP stage has its own isolated expander topology
+                        all_routes = ep_topology->get_all_routes_with_permutation(
+                            src_local, dst_local, layer_id);
+                    }
                     
                     int num_routes = static_cast<int>(all_routes.size());
                     

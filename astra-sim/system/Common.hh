@@ -34,6 +34,7 @@ struct sim_request {
     uint32_t vnet;
     uint32_t layerNum;
     bool is_ep_comm = false;  // Flag to indicate EP P2P communication (uses flat EP bandwidth)
+    bool ep_direct_route = false;  // If true, use single 1-hop route (no permutation, no spray) for this EP send.
 };
 
 class MetaData {

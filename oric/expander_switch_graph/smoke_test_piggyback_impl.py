@@ -103,8 +103,9 @@ def main():
     # (piggyback mode wraps it, so we can call it directly for a clean baseline).
     layer_seed = 0xdeadbeef
     baseline, _ = layer._compute_ep_routing(ep_group, ep_comm_size, layer_seed)
-    source_sends, piggyback_forwards = layer._compute_ep_routing_direct_piggyback(
-        ep_group, ep_comm_size, layer_seed)
+    source_sends, _source_sends_original, piggyback_forwards = \
+        layer._compute_ep_routing_direct_piggyback(
+            ep_group, ep_comm_size, layer_seed)
 
     neighbors = layer.ep_adjacency
 
