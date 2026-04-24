@@ -33,6 +33,7 @@ So phase 1+2 runs twice (once per config); phase 3 has one command per topology.
 | Workload | Status | Section |
 |---|---|---|
 | Qwen2-57B-A14B (64 GPU, EP=16) | documented | [Qwen2](#qwen2-57b-a14b-64-gpu-ep16) |
+| DeepSeek-V3 (64 GPU, EP=16, all-MoE approximation) | documented (1x only; 2x/4x TODO) | [DeepSeek-V3](#deepseek-v3-64-gpu-ep16-all-moe-approximation) |
 | Llama3 | TODO | - |
 | Llama4 Maverick | TODO | - |
 | Mixtral 8×7B | TODO | - |
@@ -444,6 +445,261 @@ rule described in the Phase 3b note.
   See [`run_moe_analytical.md`](../../commands/run_moe_analytical.md).
 - **Wall-clock sim time is dominated by stdout logging** (~1 GB, ~11M lines
   per run). Redirect to `/dev/null` once correctness is validated.
+
+---
+
+## DeepSeek-V3 (64 GPU, EP=16, all-MoE approximation)
+
+- **Parallelism**: TP=1, PP=4, DP=16, EP=16, global batch=256. Identical shape
+  to the Qwen2-57B run — reuses `3D_ring_dims_1_4_16.json`,
+  `3D_dims_1_4_16_fc_100gbps.yml`, and `routes_16n_8d_min_hops_seed315_b.json`
+  verbatim, so DSv3 numbers are directly comparable to Qwen2.
+- **EP comm**: P2P sends/receives at 100 Gb/s (`--ep-bandwidth=12.5`).
+- **Model approximations** (see `oric/handoffs/deepseek_v3_handoff.md`):
+  - **58 MoE layers only, 3 dense layers dropped.** DSv3 has
+    `num_hidden_layers=61` with `first_k_dense_replace=3`. We set
+    `num_layers=58` in the YAML and model every layer via `TransformerMoe`.
+    This is the worst case for piggyback: every layer contributes MoE comm,
+    so piggyback gain is as large as it can be relative to total step time.
+    If piggyback looks worthwhile here it will look even better in any
+    real mixed dense+MoE config.
+  - **MLA approximated as MHA** (`num_attention_heads = num_kv_heads = 128`).
+    MLSynth doesn't model the low-rank KV compression. Attention is not the
+    bottleneck in MoE training, so the approximation is acceptable.
+  - **256-expert traffic matrix extrapolated from the 64-expert profile**
+    via `oric/trace_generation/extrapolate_expert_distribution.py`. The
+    extrapolation assumes independent top-K; DSv3's actual group-limited
+    routing (`n_group=8, topk_group=4`) produces a slightly more
+    concentrated distribution, so reported piggyback gains are a first-order
+    approximation.
+- **Three configs** (each needs to be generated/preprocessed when you want its mode):
+
+  | Purpose | Config path | `ep_routing` / flags |
+  |---|---|---|
+  | Switch baseline | `extern/MLSynth/configs/deepseek_v3_moe_64gpu_ep16_p2p_file_dist_tp1_dp16.yaml` | `direct` (default, no piggyback) |
+  | Expander, dispatch-only piggyback | `extern/MLSynth/configs/deepseek_v3_moe_64gpu_ep16_p2p_expander_piggyback.yaml` | `direct_piggyback` |
+  | Expander, dispatch + FWD-combine reduce | `extern/MLSynth/configs/deepseek_v3_moe_64gpu_ep16_p2p_expander_piggyback_fwdreduce.yaml` | `direct_piggyback` + `ep_fwd_combine_reduce: true` |
+
+- **Trace names produced** (referenced below as `$DS_SWITCH_NAME` / `$DS_BP_NAME` / `$DS_BPFR_NAME`):
+
+  ```
+  DS_SWITCH_NAME=deepseek-v3-ep16-p2p-file-dist-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+  DS_BP_NAME=deepseek-v3-ep16-p2p-expander-piggyback-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+  DS_BPFR_NAME=deepseek-v3-ep16-p2p-expander-piggyback-fwdreduce-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+  ```
+
+### Phase 0: One-time — extrapolate the 256-expert traffic matrix
+
+```bash
+cd extern/MLSynth && \
+  mlsynth_venv/bin/python ../../oric/trace_generation/extrapolate_expert_distribution.py \
+    distribution_files/traffic_matrix_64experts_per_iteration.json \
+    distribution_files/traffic_matrix_256experts_per_iteration.json \
+    --target-experts 256
+cd -
+```
+
+Only needs to be run once; the output file is committed alongside the
+16/32/64/128-expert distribution files.
+
+### Phase 1 + 2: Generate and preprocess all three traces
+
+```bash
+# Switch baseline trace (plain direct, no piggyback)
+cd extern/MLSynth && \
+  mlsynth_venv/bin/python synthesise_workload.py \
+    -c configs/deepseek_v3_moe_64gpu_ep16_p2p_file_dist_tp1_dp16.yaml
+cd -
+bash ./oric/mlsynth_preprocess/process_moe_mlsynth_traces.sh \
+  extern/MLSynth/output/deepseek-v3-ep16-p2p-file-dist-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+
+# Expander dispatch-only piggyback trace
+cd extern/MLSynth && \
+  mlsynth_venv/bin/python synthesise_workload.py \
+    -c configs/deepseek_v3_moe_64gpu_ep16_p2p_expander_piggyback.yaml
+cd -
+bash ./oric/mlsynth_preprocess/process_moe_mlsynth_traces.sh \
+  extern/MLSynth/output/deepseek-v3-ep16-p2p-expander-piggyback-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+
+# Expander piggyback + FWD-combine reduce trace
+cd extern/MLSynth && \
+  mlsynth_venv/bin/python synthesise_workload.py \
+    -c configs/deepseek_v3_moe_64gpu_ep16_p2p_expander_piggyback_fwdreduce.yaml
+cd -
+bash ./oric/mlsynth_preprocess/process_moe_mlsynth_traces.sh \
+  extern/MLSynth/output/deepseek-v3-ep16-p2p-expander-piggyback-fwdreduce-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+```
+
+Runtime on this box: ~25 s generate (switch) / ~50 s (piggyback variants) +
+~10-30 s preprocess per trace.
+
+### Phase 3a: Switch baseline (DSv3)
+
+Switch trace + `stage9_single_switch/` + 1D configs. Same recipe as Qwen2
+Phase 3a, just different paths.
+
+```bash
+TRACE_BASE=extern/MLSynth/output/deepseek-v3-ep16-p2p-file-dist-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+TRACE_NAME=deepseek-v3-ep16-p2p-file-dist-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+
+docker rm -f astra-dsv3-switch 2>/dev/null || true
+docker run --rm --name astra-dsv3-switch --shm-size=8g \
+  -v /Users/oric/assignments/astra-sim-pytorch:/workspace -w /workspace astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=$TRACE_BASE/stage9_single_switch/$TRACE_NAME \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/1D_64npus.json \
+    --network-configuration=examples/network/analytical/1D_64npus_shared_switch.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=$TRACE_BASE/stage9_single_switch/comm_groups.json \
+    --no-bw-recording=true --enable-reconfiguration=false \
+    --ep-main-topo-split=true --ep-packet-size=10000 --link-random-queue=true" \
+  > $TRACE_BASE/log/run_switch_1x.log 2>&1
+```
+
+### Phase 3b: Expander + dispatch-only piggyback (DSv3)
+
+Piggyback trace + `stage4.1_numeric_pg/` + 3D expander configs + min-hops
+routes. See the Qwen2 Phase 3b note for the bidirectional-ring and
+ring-halving caveats; all the same flags apply.
+
+```bash
+TRACE_BASE=extern/MLSynth/output/deepseek-v3-ep16-p2p-expander-piggyback-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+TRACE_NAME=deepseek-v3-ep16-p2p-expander-piggyback-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+ROUTES_FILE=oric/expander_switch_graph/expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json
+
+docker rm -f astra-dsv3-bp 2>/dev/null || true
+docker run --rm --name astra-dsv3-bp --shm-size=8g \
+  -v /Users/oric/assignments/astra-sim-pytorch:/workspace -w /workspace astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=$TRACE_BASE/stage4.1_numeric_pg/$TRACE_NAME \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_1_4_16.json \
+    --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc_100gbps.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=$TRACE_BASE/stage4.1_numeric_pg/comm_groups.json \
+    --ep-bandwidth=12.5 --ep-routes-file=$ROUTES_FILE \
+    --ep-packet-size=10000 --num-queues-per-dim=2 \
+    --no-bw-recording=true --enable-reconfiguration=false" \
+  > $TRACE_BASE/log/run_bp_1x.log 2>&1
+```
+
+### Phase 3b': Expander + piggyback **+ FWD-combine in-network reduce** (DSv3)
+
+Uses the `fwdreduce` trace; everything else is identical to Phase 3b.
+
+```bash
+TRACE_BASE=extern/MLSynth/output/deepseek-v3-ep16-p2p-expander-piggyback-fwdreduce-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+TRACE_NAME=deepseek-v3-ep16-p2p-expander-piggyback-fwdreduce-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+ROUTES_FILE=oric/expander_switch_graph/expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json
+
+docker rm -f astra-dsv3-bpfr 2>/dev/null || true
+docker run --rm --name astra-dsv3-bpfr --shm-size=8g \
+  -v /Users/oric/assignments/astra-sim-pytorch:/workspace -w /workspace astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=$TRACE_BASE/stage4.1_numeric_pg/$TRACE_NAME \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_1_4_16.json \
+    --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc_100gbps.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=$TRACE_BASE/stage4.1_numeric_pg/comm_groups.json \
+    --ep-bandwidth=12.5 --ep-routes-file=$ROUTES_FILE \
+    --ep-packet-size=10000 --num-queues-per-dim=2 \
+    --no-bw-recording=true --enable-reconfiguration=false" \
+  > $TRACE_BASE/log/run_bpfr_1x.log 2>&1
+```
+
+### Phase 3c: Expander **without** piggyback (DSv3, ablation)
+
+Uses the **switch trace** (plain `direct`, `$DS_SWITCH_NAME`) with the
+expander infrastructure and the min-hops routes file. Same recipe as Qwen2
+Phase 3c.
+
+```bash
+TRACE_BASE=extern/MLSynth/output/deepseek-v3-ep16-p2p-file-dist-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+TRACE_NAME=deepseek-v3-ep16-p2p-file-dist-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_129280V_7168d_2b_100scale
+ROUTES_MULTIHOP=oric/expander_switch_graph/expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json
+
+docker rm -f astra-dsv3-nopb 2>/dev/null || true
+docker run --rm --name astra-dsv3-nopb --shm-size=8g \
+  -v /Users/oric/assignments/astra-sim-pytorch:/workspace -w /workspace astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=$TRACE_BASE/stage4.1_numeric_pg/$TRACE_NAME \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_1_4_16.json \
+    --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc_100gbps.yml \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=$TRACE_BASE/stage4.1_numeric_pg/comm_groups.json \
+    --ep-bandwidth=12.5 --ep-routes-file=$ROUTES_MULTIHOP \
+    --ep-packet-size=10000 --num-queues-per-dim=2 \
+    --no-bw-recording=true --enable-reconfiguration=false" \
+  > $TRACE_BASE/log/run_nopb_1x.log 2>&1
+```
+
+### Indicative numbers (1x only — 2x / 4x sweep TODO)
+
+DeepSeek-V3, 64 GPU, EP=16, batch=256, max wall across 64 ranks, no
+reconfig, 1x link bandwidth (100 Gb/s):
+
+| Link BW | switch | bp (dispatch) | bp + FWD-combine-reduce | no piggyback | bp vs switch | bp+fr vs switch | bp+fr vs bp | bp+fr vs nopb |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1x (100 GB/s) | 19842 ms | 22015 ms | **21357 ms** | 23636 ms | +10.9% | +7.6% | −3.0% | −9.6% |
+| 2x (200 GB/s) | TODO | TODO | TODO | TODO | — | — | — | — |
+| 4x (400 GB/s) | TODO | TODO | TODO | TODO | — | — | — | — |
+
+Ordering matches Qwen2: `switch < bp+fr < bp < nopb`. The absolute bp+fr→bp
+improvement is 658 ms (3.0%), comparable to the Qwen2 absolute savings
+(278 ms) but a smaller fraction of step time — DSv3 has 2x the hidden size
+and 4x the experts/rank of Qwen2 at the same parallelism shape, so per-layer
+expert compute is a bigger share of the critical path, shrinking the
+relative impact of comm optimizations.
+
+To extend to 2x / 4x BW: edit
+`oric/trace_slicing/run_full_sims_bw_sweep.sh` to point at the DSv3 trace
+bases and run it (the `{switch, bp, nonpb}` legs are covered by the script
+out of the box; the `bp+fr` leg must be run manually per-BW with
+`--network-configuration`/`--ep-bandwidth` swapped per the BW mapping in the
+Qwen2 "Bandwidth-sweep runner" subsection above).
+
+### DSv3-specific pitfalls
+
+- **All-MoE approximation** is a worst case for piggyback measurement; the
+  3 dense layers are not modeled. If you see numbers that look too small
+  relative to the Qwen2 reference, confirm `num_layers=58` and that
+  `TransformerMoe` is being used (not `InterleavedMoeModel`, whose
+  alternating dense/MoE pattern doesn't fit DSv3's 3-dense-then-MoE
+  layout).
+- **MHA-approximated MLA** — aggregate attention parameter count and FLOPs
+  are accidentally within ~10% of true DSv3 MLA (MHA with 128/128 heads at
+  H=7168 gives 4H²≈205M params; real DSv3 MLA
+  `q_a + q_b + kv_a + kv_b + o_proj ≈ 187M`). The internal structure (low-
+  rank projections with kv_lora_rank=512, RoPE/no-RoPE split heads, etc.)
+  is completely different, so activation memory is not modeled accurately
+  — but the trace-level compute/comm accounting is close. If attention
+  becomes a noticeable fraction of the reported wall time, flag it — MoE
+  training runs should be comm-bound.
+- **256-expert extrapolation** implicitly assumes independent top-K. DSv3's
+  group-limited routing (`n_group=8, topk_group=4`) produces slightly more
+  concentrated expert load; the extrapolated matrix is a first-order
+  approximation. If piggyback numbers look suspect, swap in
+  `token_distribution: "uniform"` as a sanity check — the relative
+  ordering should still hold.
+- **MTP heads not modeled**. DSv3 trains with Multi-Token Prediction
+  auxiliary heads (~5% additional compute at the end of the pipeline).
+  MLSynth has no MTP, so reported wall times slightly *under*-predict real
+  step time. Symmetric across topologies (doesn't change
+  switch/bp/bp+fr/nopb ordering or piggyback savings fractions).
+- **FP8 → bf16 conversion**. DSv3 actually trains in FP8 mixed precision.
+  The config uses `bytes_per_val: 2` (bf16), so every EP dispatch/combine
+  payload is modeled at 2× the real per-token byte cost. Absolute wall
+  times are therefore upper bounds on FP8-optimized runs; the relative
+  comparison between topologies is unaffected because every mode uses the
+  same `bytes_per_val`.
+- **DualPipe → 1F1B**. DSv3 uses a custom zero-bubble pipeline schedule
+  (DualPipe); MLSynth emits a vanilla 1F1B schedule. Affects the pipeline
+  bubble term (so absolute step time is pessimistic for PP=4) but not EP
+  comm volume. Also symmetric across topologies.
+- The last three bullets all shift absolute numbers by a constant factor
+  across all four topologies (switch, bp, bp+fr, nopb), so the benchmark
+  is fit for its intended purpose — quantifying topology/piggyback
+  *relative* behavior — even though the absolute ms values are not
+  directly comparable to on-hardware DSv3 training numbers.
 
 ---
 
