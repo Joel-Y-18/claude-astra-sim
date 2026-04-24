@@ -33,7 +33,7 @@ So phase 1+2 runs twice (once per config); phase 3 has one command per topology.
 | Workload | Status | Section |
 |---|---|---|
 | Qwen2-57B-A14B (64 GPU, EP=16) | documented | [Qwen2](#qwen2-57b-a14b-64-gpu-ep16) |
-| DeepSeek-V3 (64 GPU, EP=16, all-MoE approximation) | documented (1x only; 2x/4x TODO) | [DeepSeek-V3](#deepseek-v3-64-gpu-ep16-all-moe-approximation) |
+| DeepSeek-V3 (64 GPU, EP=16, all-MoE approximation) | documented | [DeepSeek-V3](#deepseek-v3-64-gpu-ep16-all-moe-approximation) |
 | Llama3 | TODO | - |
 | Llama4 Maverick | TODO | - |
 | Mixtral 8×7B | TODO | - |
@@ -632,30 +632,39 @@ docker run --rm --name astra-dsv3-nopb --shm-size=8g \
   > $TRACE_BASE/log/run_nopb_1x.log 2>&1
 ```
 
-### Indicative numbers (1x only — 2x / 4x sweep TODO)
+### Indicative numbers
 
 DeepSeek-V3, 64 GPU, EP=16, batch=256, max wall across 64 ranks, no
-reconfig, 1x link bandwidth (100 Gb/s):
+reconfig:
 
 | Link BW | switch | bp (dispatch) | bp + FWD-combine-reduce | no piggyback | bp vs switch | bp+fr vs switch | bp+fr vs bp | bp+fr vs nopb |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1x (100 GB/s) | 19842 ms | 22015 ms | **21357 ms** | 23636 ms | +10.9% | +7.6% | −3.0% | −9.6% |
-| 2x (200 GB/s) | TODO | TODO | TODO | TODO | — | — | — | — |
-| 4x (400 GB/s) | TODO | TODO | TODO | TODO | — | — | — | — |
+| 2x (200 GB/s) | 12322 ms | 13775 ms | **13483 ms** | 14542 ms | +11.8% | +9.4% | −2.1% | −7.3% |
+| 4x (400 GB/s) |  8727 ms |  9645 ms |  **9470 ms** | 10043 ms | +10.5% | +8.5% | −1.8% | −5.7% |
 
-Ordering matches Qwen2: `switch < bp+fr < bp < nopb`. The absolute bp+fr→bp
-improvement is 658 ms (3.0%), comparable to the Qwen2 absolute savings
-(278 ms) but a smaller fraction of step time — DSv3 has 2x the hidden size
-and 4x the experts/rank of Qwen2 at the same parallelism shape, so per-layer
-expert compute is a bigger share of the critical path, shrinking the
-relative impact of comm optimizations.
+Ordering matches Qwen2 at every BW: `switch < bp+fr < bp < nopb`. The
+absolute bp+fr→bp improvement (658 / 292 / 175 ms at 1x / 2x / 4x) shrinks
+with bandwidth, same pattern as Qwen2 — the combine-direction savings
+become a smaller fraction of the critical path as comm cost drops.
 
-To extend to 2x / 4x BW: edit
-`oric/trace_slicing/run_full_sims_bw_sweep.sh` to point at the DSv3 trace
-bases and run it (the `{switch, bp, nonpb}` legs are covered by the script
-out of the box; the `bp+fr` leg must be run manually per-BW with
-`--network-configuration`/`--ep-bandwidth` swapped per the BW mapping in the
-Qwen2 "Bandwidth-sweep runner" subsection above).
+DSv3-vs-Qwen2 observation: unlike Qwen2 where `bp vs switch` collapses
+quickly with bandwidth (+15.7% → +6.4% → +3.9%), DSv3's `bp vs switch`
+gap stays roughly constant (+10.9% → +11.8% → +10.5%). DSv3 has 2x the
+hidden size and 4x the experts/rank of Qwen2 at the same parallelism
+shape, so per-layer expert compute is a bigger share of the critical path
+and the expander's multi-hop residual cost remains a consistent tax at
+every BW point rather than fading out.
+
+To rerun the full sweep after a code change: the 12 runs above can be
+reproduced with three docker invocations per BW for `{switch, bp, nopb}`
+and the Phase-3b' recipe for `bp+fr`. The Qwen2 sweep script
+`oric/trace_slicing/run_full_sims_bw_sweep.sh` covers the
+`{switch, bp, nopb}` legs out of the box and can be edited to point at
+the DSv3 trace bases; the `bp+fr` leg must be run manually per-BW per the
+Phase 3b' recipe above, swapping `--network-configuration` /
+`--ep-bandwidth` per the BW mapping in the Qwen2 "Bandwidth-sweep runner"
+subsection.
 
 ### DSv3-specific pitfalls
 
