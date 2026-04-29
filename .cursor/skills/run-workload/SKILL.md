@@ -36,7 +36,7 @@ So phase 1+2 runs twice (once per config); phase 3 has one command per topology.
 | DeepSeek-V3 (64 GPU, EP=16, all-MoE approximation) | documented | [DeepSeek-V3](#deepseek-v3-64-gpu-ep16-all-moe-approximation) |
 | Llama3 | TODO | - |
 | Llama4 Maverick | TODO | - |
-| Mixtral 8×7B | TODO | - |
+| Mixtral 8×7B and 8×22B (64 GPU, EP=8, no piggyback) | documented | [Mixtral](#mixtral-8x7b--8x22b-64-gpu-ep8-no-piggyback) |
 
 ---
 
@@ -709,6 +709,295 @@ subsection.
   is fit for its intended purpose — quantifying topology/piggyback
   *relative* behavior — even though the absolute ms values are not
   directly comparable to on-hardware DSv3 training numbers.
+
+---
+
+## Mixtral 8x7B / 8x22B (64 GPU, EP=8, no piggyback)
+
+- **Parallelism**: TP=1, PP=4, DP=16, **EP=8**, global batch=256. Each PP
+  stage's 16 DP ranks form 2 EP groups of 8 (= 8 EP groups across the
+  4-stage pipeline).
+- **EP comm**: P2P sends/receives. On the direct-connect-8n expander,
+  each rank has 7 direct neighbors and the per-NIC bandwidth is split
+  evenly across them: `--ep-bandwidth = nominal_link / 7` (≈14.3 at 1x).
+  Compare to Qwen2/DSv3 which use `--ep-bandwidth=12.5` because their
+  16-node degree-8 expander gives each rank 8 direct edges (`100/8`).
+- **Why no piggyback for Mixtral.** Mixtral has only 8 routed experts,
+  forcing EP ≤ 8. The only 8-node routes file in the repo
+  (`oric/expander_switch_graph/direct_connect_8n/routes_8n_direct.json`)
+  is fully meshed: each rank has 7 direct neighbors and **zero** multi-hop
+  peers. Piggyback's whole value is decomposing multi-hop sends through a
+  mid; with no multi-hop pairs there is nothing to decompose, and the
+  `bp` / `bp+fr` / `nopb` traces would be byte-for-byte identical to the
+  switch trace. The Mixtral benchmark therefore compares two topologies
+  only: **single-switch baseline vs direct-connect-8 expander**.
+- **Six configs** (one per model × seqlen combo; all share the same
+  parallelism, batch, and EP routing — only attention/MoE arch and
+  sequence length differ):
+
+  | Purpose | Config path | Notes |
+  |---|---|---|
+  | Mixtral 8x7B, 4k seq | `extern/MLSynth/configs/mixtral_8x7b_moe_64gpu_4k.yaml` | hidden=4096, GQA 32/8, ffn=14336 |
+  | Mixtral 8x7B, 8k seq | `extern/MLSynth/configs/mixtral_8x7b_moe_64gpu_8k.yaml` | same as 4k with `sequence_len=8192` |
+  | Mixtral 8x7B, 16k seq | `extern/MLSynth/configs/mixtral_8x7b_moe_64gpu_16k.yaml` | same as 4k with `sequence_len=16384` |
+  | Mixtral 8x22B, 4k seq | `extern/MLSynth/configs/mixtral_22b_moe_64gpu_4k.yaml` | **sim-approx, NOT HF-canonical**: hidden=5120, MHA 40/40, ffn=17920, layers=32. Real Mixtral-8x22B-v0.1 is 6144/16384 MoE FFN, GQA 48/8, 56 layers. The existing config is fine for first-pass topology comparison but should be edited if you need apples-to-apples Mixtral-8x22B numbers. |
+  | Mixtral 8x22B, 8k seq | `extern/MLSynth/configs/mixtral_22b_moe_64gpu_8k.yaml` | same as 4k with `sequence_len=8192` |
+  | Mixtral 8x22B, 16k seq | `extern/MLSynth/configs/mixtral_22b_moe_64gpu_16k.yaml` | same as 4k with `sequence_len=16384` |
+
+  All four use `ep: 8`, `num_experts_per_tok: 2`, `num_shared_experts: 0`,
+  and inherit the default `ep_routing: direct` (no piggyback decomposition).
+
+- **Trace names produced**:
+
+  ```
+  mixtral-8x7b-moe_16dp_4pp_1tp_8ep_256B_4096S_32000V_4096d_2b_100scale     # 8x7B 4k
+  mixtral-8x7b-moe_16dp_4pp_1tp_8ep_256B_8192S_32000V_4096d_2b_100scale     # 8x7B 8k
+  mixtral-8x7b-moe_16dp_4pp_1tp_8ep_256B_16384S_32000V_4096d_2b_100scale    # 8x7B 16k
+  mixtral-22b-moe_16dp_4pp_1tp_8ep_256B_4096S_32000V_5120d_2b_100scale      # 8x22B 4k (sim-approx)
+  mixtral-22b-moe_16dp_4pp_1tp_8ep_256B_8192S_32000V_5120d_2b_100scale      # 8x22B 8k (sim-approx)
+  mixtral-22b-moe_16dp_4pp_1tp_8ep_256B_16384S_32000V_5120d_2b_100scale     # 8x22B 16k (sim-approx)
+  ```
+
+- **Token distribution**: all four configs reference
+  `distribution_files/traffic_matrix_8experts_per_iteration.json` (8 ranks
+  × 8 experts × 84 steps). This file lives on the MLSynth `mixtral`
+  branch; if it is missing on the currently checked-out submodule branch,
+  copy it over before generating:
+  `git -C extern/MLSynth show mixtral:distribution_files/traffic_matrix_8experts_per_iteration.json > extern/MLSynth/distribution_files/traffic_matrix_8experts_per_iteration.json`.
+  Without it MLSynth silently falls back to a uniform per-iteration
+  distribution and the resulting trace will not reflect Mixtral's actual
+  token-routing imbalance.
+
+### Phase 1 + 2: Generate and preprocess (per chosen config)
+
+Same one-trace-per-workload flow as Qwen2/DSv3 Phase 1+2, but only one
+config per workload (no separate piggyback / fwdreduce traces, since
+neither mode applies).
+
+```bash
+# Example: Mixtral 8x7B 4k. Repeat for 16k / 8x22B by swapping the YAML
+# and the trace dir name.
+cd extern/MLSynth && \
+  mlsynth_venv/bin/python synthesise_workload.py \
+    -c configs/mixtral_8x7b_moe_64gpu_4k.yaml
+cd -
+bash ./oric/mlsynth_preprocess/process_moe_mlsynth_traces.sh \
+  extern/MLSynth/output/mixtral-8x7b-moe_16dp_4pp_1tp_8ep_256B_4096S_32000V_4096d_2b_100scale
+```
+
+Both topologies use the **same trace** — `stage9_single_switch/` for
+the switch run and `stage4.1_numeric_pg/` of the same trace for the
+expander run. The "two different traces per workload" caveat in the
+header of this skill applies only when piggyback is in play; without
+piggyback, one trace covers both modes.
+
+Runtime on this box: ~4 s generate + ~4 s preprocess per config.
+
+### Phase 3a: Switch baseline (Mixtral)
+
+```bash
+TRACE_BASE=extern/MLSynth/output/mixtral-8x7b-moe_16dp_4pp_1tp_8ep_256B_8192S_32000V_4096d_2b_100scale
+TRACE_NAME=mixtral-8x7b-moe_16dp_4pp_1tp_8ep_256B_8192S_32000V_4096d_2b_100scale
+SWITCH_NET=examples/network/analytical/1D_64npus_shared_switch.yml         # 1x; swap for _200gbps / _400gbps at 2x / 4x
+BW_TAG=1x
+
+docker rm -f astra-mixtral-switch 2>/dev/null || true
+docker run --rm --name astra-mixtral-switch --shm-size=8g \
+  -v /Users/oric/assignments/astra-sim-pytorch:/workspace -w /workspace astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=$TRACE_BASE/stage9_single_switch/$TRACE_NAME \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/1D_64npus.json \
+    --network-configuration=$SWITCH_NET \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=$TRACE_BASE/stage9_single_switch/comm_groups.json \
+    --no-bw-recording=true --enable-reconfiguration=false \
+    --ep-main-topo-split=true --ep-packet-size=10000 \
+    --num-queues-per-dim=2 --link-random-queue=true" \
+  > $TRACE_BASE/log/run_switch_${BW_TAG}.log 2>&1
+```
+
+### Phase 3b: Expander (no reconfiguration, Mixtral)
+
+Same trace as the switch run, expander system + network configs, the
+**direct-connect-8n** routes file, and `--ep-bandwidth = nominal / 7`
+(≈14.3 at 1x).
+
+```bash
+TRACE_BASE=extern/MLSynth/output/mixtral-8x7b-moe_16dp_4pp_1tp_8ep_256B_8192S_32000V_4096d_2b_100scale
+TRACE_NAME=mixtral-8x7b-moe_16dp_4pp_1tp_8ep_256B_8192S_32000V_4096d_2b_100scale
+ROUTES_FILE=oric/expander_switch_graph/direct_connect_8n/routes_8n_direct.json
+EXP_NET=examples/network/analytical/3D_dims_1_4_16_fc_100gbps.yml          # 1x
+EP_BW=14.3                                                                  # 1x = 100 / 7
+BW_TAG=1x
+
+docker rm -f astra-mixtral-expander 2>/dev/null || true
+docker run --rm --name astra-mixtral-expander --shm-size=8g \
+  -v /Users/oric/assignments/astra-sim-pytorch:/workspace -w /workspace astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=$TRACE_BASE/stage4.1_numeric_pg/$TRACE_NAME \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_1_4_16.json \
+    --network-configuration=$EXP_NET \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=$TRACE_BASE/stage4.1_numeric_pg/comm_groups.json \
+    --ep-bandwidth=$EP_BW --ep-routes-file=$ROUTES_FILE \
+    --ep-packet-size=10000 --num-queues-per-dim=2 \
+    --no-bw-recording=true --enable-reconfiguration=false" \
+  > $TRACE_BASE/log/run_expander_${BW_TAG}.log 2>&1
+```
+
+### Phase 3c: Expander with 8ms reconfiguration (Mixtral)
+
+Same trace, but uses `stage8a_reconfig_after/` and enables reconfiguration.
+Models the cost of switching the reconfigurable links between EP, PP, and
+DP dimensions at each transition point in the 1F1B schedule.
+
+```bash
+TRACE_BASE=extern/MLSynth/output/mixtral-8x7b-moe_16dp_4pp_1tp_8ep_256B_8192S_32000V_4096d_2b_100scale
+TRACE_NAME=mixtral-8x7b-moe_16dp_4pp_1tp_8ep_256B_8192S_32000V_4096d_2b_100scale
+ROUTES_FILE=oric/expander_switch_graph/direct_connect_8n/routes_8n_direct.json
+RECONFIG=examples/reconfiguration/uniform_8ms.json
+EXP_NET=examples/network/analytical/3D_dims_1_4_16_fc_100gbps.yml          # 1x
+EP_BW=14.3                                                                  # 1x = 100 / 7
+BW_TAG=1x
+
+docker rm -f astra-mixtral-expander-reconfig 2>/dev/null || true
+docker run --rm --name astra-mixtral-expander-reconfig --shm-size=8g \
+  -v /Users/oric/assignments/astra-sim-pytorch:/workspace -w /workspace astra-sim:latest \
+  bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
+    --workload-configuration=$TRACE_BASE/stage8a_reconfig_after/$TRACE_NAME \
+    --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_1_4_16.json \
+    --network-configuration=$EXP_NET \
+    --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
+    --comm-group-configuration=$TRACE_BASE/stage8a_reconfig_after/comm_groups.json \
+    --ep-bandwidth=$EP_BW --ep-routes-file=$ROUTES_FILE \
+    --ep-packet-size=10000 --num-queues-per-dim=2 \
+    --no-bw-recording=true \
+    --enable-reconfiguration=true \
+    --reconfiguration-config=$RECONFIG" \
+  > $TRACE_BASE/log/run_expander_${BW_TAG}_reconfig8ms.log 2>&1
+```
+
+The reconfiguration overhead comes primarily from EP↔PP dimension
+transitions at the start/end of each microbatch in the 1F1B schedule
+(~8 ms per transition, partially hidden by compute gaps between
+consecutive microbatches). DP transitions at the end contribute a
+negligible fraction since they happen only once per iteration.
+
+### Bandwidth mapping (Mixtral)
+
+| `BW_TAG` | `SWITCH_NET` | `EXP_NET` | `EP_BW` |
+|---|---|---|---:|
+| 1x | `1D_64npus_shared_switch.yml` (100 GB/s) | `3D_dims_1_4_16_fc_100gbps.yml` (50 GB/s/dim) | **14.3** (= 100 / 7) |
+| 2x | `1D_64npus_shared_switch_200gbps.yml` (200) | `3D_dims_1_4_16_fc_200gbps.yml` (100 GB/s/dim) | **28.6** (= 200 / 7) |
+| 4x | `1D_64npus_shared_switch_400gbps.yml` (400) | `3D_dims_1_4_16_fc_400gbps.yml` (200 GB/s/dim) | **57.1** (= 400 / 7) |
+
+The fc bandwidth is half the nominal link rate due to ring-halving (per-direction
+on shared fwd/bwd links — same convention as Qwen2/DSv3 Phase 3b).
+
+### Sweep scripts
+
+**Per-config helper:**
+`run_mixtral_topo_bw_sweep.sh <CONFIG_TAG> <BW_TAG>` (in the repo root)
+runs both topologies (switch + expander, no reconfig) for one config × BW
+pair and prints the wall-time summary at the end.
+`CONFIG_TAG ∈ {8x7b_4k, 8x7b_8k, 8x7b_16k, 8x22b_4k, 8x22b_16k}`,
+`BW_TAG ∈ {1x, 2x, 4x}`.
+
+```bash
+./run_mixtral_topo_bw_sweep.sh 8x7b_8k 1x      # ~38 s
+```
+
+**Full 8k BW sweep with reconfiguration:**
+`april_scripts/run_mixtral_8k.sh` runs the complete matrix
+(both 8x7B 8k and 8x22B 8k, 1x/2x/4x, switch + expander with 8ms
+reconfiguration) in a single invocation (12 Docker runs, ~5 min total)
+and prints a results table at the end.
+
+```bash
+bash april_scripts/run_mixtral_8k.sh
+```
+
+### Indicative numbers
+
+Mixtral, 64 GPU, EP=8, batch=256, 4-stage 1F1B pipeline, **max wall across
+64 ranks**, 1x BW (100 GB/s nominal switch / 50 GB/s per fc ring dim;
+EP-BW = 14.3):
+
+| Workload | switch | expander (direct-connect-8) | expander vs switch |
+|---|---:|---:|---:|
+| 8x7B,  4k seq | 3661 ms | **3364 ms** | **−8.1%** |
+| 8x7B, 16k seq | 14162 ms | **13770 ms** | −2.8% |
+| 8x22B (sim-approx),  4k seq | 5335 ms | **5113 ms** | −4.2% |
+| 8x22B (sim-approx), 16k seq | 20808 ms | **20374 ms** | −2.1% |
+
+**Switch vs expander with 8ms reconfiguration (8k seq, BW sweep):**
+
+Mixtral 8x7B 8k:
+
+| BW | Switch | Expander (8ms reconfig) | Slowdown |
+|---|---:|---:|---:|
+| 1x | 6777 ms | 7079 ms | +301 ms (+4.4%) |
+| 2x | 5513 ms | 5945 ms | +432 ms (+7.8%) |
+| 4x | 4906 ms | 5379 ms | +473 ms (+9.6%) |
+
+Mixtral 8x22B 8k (sim-approx):
+
+| BW | Switch | Expander (8ms reconfig) | Slowdown |
+|---|---:|---:|---:|
+| 1x | 10113 ms | 10322 ms | +209 ms (+2.1%) |
+| 2x | 8426 ms | 8836 ms | +411 ms (+4.9%) |
+| 4x | 7674 ms | 8094 ms | +420 ms (+5.5%) |
+
+**Observations:**
+- At 1x without reconfiguration, the direct-connect-8 expander beats the
+  switch on every Mixtral config. The reason is structural: with EP=8,
+  the Mixtral MoE comm domain matches the expander's full mesh exactly.
+  Each rank gets `7 × 14.3 ≈ 100 GB/s` of EP-dedicated bandwidth, while
+  on the shared switch the same 100 GB/s NIC is contended by DP
+  all-reduce, PP sends, and EP traffic combined.
+- With 8ms reconfiguration, the expander is consistently slower than the
+  switch. The reconfiguration overhead is a fixed cost (~300–500 ms) that
+  does not scale down with bandwidth. As BW increases and overall
+  communication shrinks, the fixed reconfiguration penalty becomes a
+  larger fraction of total time, so the **percentage** slowdown grows
+  with BW even though the absolute ms overhead stays roughly constant.
+- The 8x22B model shows smaller percentage slowdown than 8x7B because
+  its larger per-token compute dilutes the reconfiguration overhead.
+  8x7B's higher comm:compute ratio makes the fixed reconfig cost more
+  visible.
+
+### Mixtral-specific pitfalls
+
+Most carry over from the Qwen2 "Pitfalls" section. Mixtral-specific:
+
+- **`--ep-bandwidth=14.3`, not 12.5.** Easy mistake to copy `12.5` from
+  the Qwen2/DSv3 commands. 12.5 is for the 16-node degree-8 expander
+  (100/8); Mixtral on `direct_connect_8n` is degree-7 (100/7=14.3).
+  At 2x: `28.6`; at 4x: `57.1`.
+- **One trace per workload, not three.** The Qwen2/DSv3 flow generates
+  separate switch / piggyback / fwdreduce traces; Mixtral only needs one.
+  Use `stage9_single_switch/` for the switch run and `stage4.1_numeric_pg/`
+  of the same trace for the expander run.
+- **No multi-hop pairs on `direct_connect_8n`.** If you accidentally
+  enable `ep_routing: "direct_piggyback"` on a Mixtral config, the trace
+  will be byte-for-byte identical to the plain `direct` trace (zero pairs
+  to decompose) and the wall time will match a plain expander run within
+  noise. Don't waste a trace generation on it.
+- **Bidirectional DP all-reduce** still requires `--num-queues-per-dim=2`
+  on the expander run (the shared `3D_ring_dims_1_4_16.json` has
+  `active-chunks-per-dimension: 2` and `collective-optimization: baseline`
+  baked in). Without all three, DP collapses to clockwise-only and the
+  expander-vs-switch gap inflates artificially.
+- **8x22B is sim-approximated, not HF-canonical.** The committed YAML uses
+  `hidden_size=5120, moe_intermediate_size=17920, num_attention_heads=40,
+  num_kv_heads=40 (MHA), num_layers=32`. Real Mixtral-8x22B-v0.1 is
+  `6144 / 16384 / 48 / 8 (GQA) / 56`. For published-spec comparisons,
+  edit the YAML before regenerating; the trace dir name will change
+  (`5120d` → `6144d`).
+- **Distribution file lives on a different submodule branch.** See the
+  config note above: copy `traffic_matrix_8experts_per_iteration.json`
+  from the `mixtral` branch into the working tree before generation, or
+  MLSynth will silently use a uniform fallback.
 
 ---
 
