@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+#
+# Generate and preprocess DeepSeek-V3 traces for ASTRA-sim.
+# Configs: switch baseline + dispatch-only piggyback + piggyback + FWD-combine reduce
+# Sequence length: 4096 (the only DSv3 length we have configs for today).
+#
+# Requires: extern/MLSynth/mlsynth_venv (with chakra installed)
+#
+# DSv3 uses a 256-expert traffic matrix that's extrapolated from the
+# 64-expert profile. This script auto-runs the extrapolation if the file is
+# missing. The 256-expert file is committed on the deepseek_v3 submodule
+# branch alongside the configs.
+#
+set -euo pipefail
+
+WORKSPACE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MLSYNTH="${WORKSPACE}/extern/MLSynth"
+DIST_FILE="${MLSYNTH}/distribution_files/traffic_matrix_256experts_per_iteration.json"
+DIST_SOURCE="${MLSYNTH}/distribution_files/traffic_matrix_64experts_per_iteration.json"
+
+# --- Ensure the 256-expert traffic matrix exists (extrapolate from 64 if missing) ---
+if [[ ! -f "${DIST_FILE}" ]]; then
+    echo "256-expert distribution missing, extrapolating from 64-expert profile..."
+    cd "${MLSYNTH}"
+    mlsynth_venv/bin/python "${WORKSPACE}/oric/trace_generation/extrapolate_expert_distribution.py" \
+        "${DIST_SOURCE}" \
+        "${DIST_FILE}" \
+        --target-experts 256
+    cd "${WORKSPACE}"
+    echo "  -> ${DIST_FILE}"
+fi
+
+CONFIGS=(
+    "configs/deepseek_v3_moe_64gpu_ep16_p2p_file_dist_tp1_dp16.yaml"
+    "configs/deepseek_v3_moe_64gpu_ep16_p2p_expander_piggyback.yaml"
+    "configs/deepseek_v3_moe_64gpu_ep16_p2p_expander_piggyback_fwdreduce.yaml"
+)
+
+for cfg in "${CONFIGS[@]}"; do
+    if [[ ! -f "${MLSYNTH}/${cfg}" ]]; then
+        echo "WARNING: config not found, skipping: ${cfg}"
+        continue
+    fi
+
+    echo ""
+    echo "=============================================="
+    echo "Generating: ${cfg}"
+    echo "=============================================="
+
+    # Phase 1: Generate trace
+    cd "${MLSYNTH}"
+    mlsynth_venv/bin/python synthesise_workload.py -c "${cfg}"
+    cd "${WORKSPACE}"
+
+    # Determine the output directory name from the latest generated trace
+    TRACE_DIR=$(ls -td "${MLSYNTH}/output/"*/ 2>/dev/null | head -1)
+    TRACE_NAME=$(basename "${TRACE_DIR}")
+
+    if [[ ! -d "${TRACE_DIR}/et" ]]; then
+        echo "ERROR: No et/ directory found in ${TRACE_DIR}"
+        exit 1
+    fi
+
+    echo "  Trace: ${TRACE_NAME}"
+
+    # Phase 2: Preprocess
+    echo "  Preprocessing..."
+    bash "${WORKSPACE}/oric/mlsynth_preprocess/process_moe_mlsynth_traces.sh" \
+        "${TRACE_DIR}"
+
+    echo "  Done: ${TRACE_NAME}"
+done
+
+echo ""
+echo "=============================================="
+echo "All DeepSeek-V3 traces generated and preprocessed."
+echo "=============================================="
+echo ""
+echo "Output directories:"
+for d in "${MLSYNTH}/output/deepseek-v3-"*/; do
+    [[ -d "$d" ]] && echo "  $(basename "${d}")"
+done
