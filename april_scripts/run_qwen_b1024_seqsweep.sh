@@ -6,23 +6,23 @@
 #
 # 18 runs total: switch / bp+fr  x  4k / 8k / 16k  x  1x / 2x / 4x.
 #
-# Modeled on april_scripts/run_mixtral_8k.sh: switch goes through the 1D
+# Modeled on april_scripts/run_mixtral_b256_multiseq.sh: switch goes through the 1D
 # shared switch (no reconfig — there are no parallelism-dim boundaries to
 # reconfigure on a 1D topology); bp+fr goes through the 3D ring expander
 # with uniform 8ms reconfiguration.
 #
+#
+# Flags (set to "true" or "false" before running):
+RUN_SWITCH=true
+RUN_BPFR=true
+RUN_S4K=true
+RUN_S8K=true
+RUN_S16K=true
+RUN_1x=false
+RUN_2x=true
+RUN_4x=true
+#
 set -euo pipefail
-
-# ============================================================================
-# Run-selection flags (override via env, e.g. `BWS="1x 2x" SEQ_LENS="s4k" ...`)
-# ============================================================================
-# Which modes to run.   Options: "switch", "bpfr", or "switch bpfr"
-MODES="${MODES:-switch bpfr}"
-# Which seq-lens to run. Options: subset of "s4k s8k s16k"
-SEQ_LENS="${SEQ_LENS:-s4k s8k s16k}"
-# Which bandwidth scales. Options: subset of "1x 2x 4x"
-BWS="${BWS:-1x}"
-# ============================================================================
 
 WORKSPACE="/Users/oric/assignments/astra-sim-pytorch"
 # ep-packet-size scaled with batch: b=256 used 10000 KB; b=1024 (4x) -> 40000 KB.
@@ -31,7 +31,18 @@ WORKSPACE="/Users/oric/assignments/astra-sim-pytorch"
 EP_PKT=40000
 ROUTES_FILE="oric/expander_switch_graph/expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json"
 
-echo "Run plan: MODES='${MODES}' SEQ_LENS='${SEQ_LENS}' BWS='${BWS}' EP_PKT=${EP_PKT}"
+# Build seq-len list based on flags
+SEQ_LENS=()
+if $RUN_S4K;  then SEQ_LENS+=(s4k);  fi
+if $RUN_S8K;  then SEQ_LENS+=(s8k);  fi
+if $RUN_S16K; then SEQ_LENS+=(s16k); fi
+
+BWS=()
+if $RUN_1x; then BWS+=(1x); fi
+if $RUN_2x; then BWS+=(2x); fi
+if $RUN_4x; then BWS+=(4x); fi
+
+echo "Run plan: switch=${RUN_SWITCH} bpfr=${RUN_BPFR}  seq=${SEQ_LENS[*]:-none}  bw=${BWS[*]:-none}  EP_PKT=${EP_PKT}"
 
 contains() {
     # contains "needle" "list of words"
@@ -109,33 +120,33 @@ run_bpfr_reconfig() {
     echo "  done -> ${log_dir}/run_bpfr_${bw}_reconfig8ms.log"
 }
 
-if contains "switch" "${MODES}"; then
+if $RUN_SWITCH; then
     for entry in "${SWITCH_TRACES[@]}"; do
         seq_label="${entry%%:*}"
         trace="${entry#*:}"
-        contains "${seq_label}" "${SEQ_LENS}" || continue
+        contains "${seq_label}" "${SEQ_LENS[*]}" || continue
         if [[ ! -d "${WORKSPACE}/extern/MLSynth/output/${trace}/stage9_single_switch" ]]; then
             echo "ERROR: switch trace not preprocessed: ${trace}"; exit 1
         fi
     done
 fi
-if contains "bpfr" "${MODES}"; then
+if $RUN_BPFR; then
     for entry in "${BPFR_TRACES[@]}"; do
         seq_label="${entry%%:*}"
         trace="${entry#*:}"
-        contains "${seq_label}" "${SEQ_LENS}" || continue
+        contains "${seq_label}" "${SEQ_LENS[*]}" || continue
         if [[ ! -d "${WORKSPACE}/extern/MLSynth/output/${trace}/stage8a_reconfig_after" ]]; then
             echo "ERROR: bpfr trace not preprocessed: ${trace}"; exit 1
         fi
     done
 fi
 
-if contains "switch" "${MODES}"; then
+if $RUN_SWITCH; then
     for entry in "${SWITCH_TRACES[@]}"; do
         seq_label="${entry%%:*}"
         trace="${entry#*:}"
-        contains "${seq_label}" "${SEQ_LENS}" || continue
-        for BW in ${BWS}; do
+        contains "${seq_label}" "${SEQ_LENS[*]}" || continue
+        for BW in "${BWS[@]}"; do
             case "$BW" in
                 1x) SW_NET="examples/network/analytical/1D_64npus_shared_switch.yml" ;;
                 2x) SW_NET="examples/network/analytical/1D_64npus_shared_switch_200gbps.yml" ;;
@@ -147,12 +158,12 @@ if contains "switch" "${MODES}"; then
     done
 fi
 
-if contains "bpfr" "${MODES}"; then
+if $RUN_BPFR; then
     for entry in "${BPFR_TRACES[@]}"; do
         seq_label="${entry%%:*}"
         trace="${entry#*:}"
-        contains "${seq_label}" "${SEQ_LENS}" || continue
-        for BW in ${BWS}; do
+        contains "${seq_label}" "${SEQ_LENS[*]}" || continue
+        for BW in "${BWS[@]}"; do
             case "$BW" in
                 1x) EX_NET="examples/network/analytical/3D_dims_1_4_16_fc_100gbps.yml"; EP_BW="12.5" ;;
                 2x) EX_NET="examples/network/analytical/3D_dims_1_4_16_fc_200gbps.yml"; EP_BW="25"   ;;
@@ -168,9 +179,14 @@ echo ""
 echo "=============================================="
 echo "Results (Qwen b=1024 seq-sweep, ep-packet-size=${EP_PKT}, reconfig=8ms on bp+fr)"
 echo "=============================================="
-python3 - "${WORKSPACE}" "${MODES}" "${SEQ_LENS}" "${BWS}" <<'PY'
+python3 - "${WORKSPACE}" "${RUN_SWITCH}" "${RUN_BPFR}" "${SEQ_LENS[*]}" "${BWS[*]}" <<'PY'
 import re, sys, pathlib
-ws, modes, seq_lens, bws = sys.argv[1], sys.argv[2].split(), sys.argv[3].split(), sys.argv[4].split()
+ws        = sys.argv[1]
+modes     = []
+if sys.argv[2] == "true": modes.append("switch")
+if sys.argv[3] == "true": modes.append("bpfr")
+seq_lens  = sys.argv[4].split()
+bws       = sys.argv[5].split()
 seq_traces = {
     "s4k":  ("qwen2-moe-ep16-p2p-file-dist-b1024-s4k_16dp_4pp_1tp_16ep_1024B_4096S_151936V_3584d_2b_100scale",
              "qwen2-moe-ep16-p2p-expander-piggyback-fwdreduce-b1024-s4k_16dp_4pp_1tp_16ep_1024B_4096S_151936V_3584d_2b_100scale"),

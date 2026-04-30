@@ -54,7 +54,7 @@ for TRACE in "${TRACES[@]}"; do
     TRACE_DIR="${WORKSPACE}/extern/MLSynth/output/${TRACE}"
     if [[ ! -d "${TRACE_DIR}/stage9_single_switch" ]]; then
         echo "ERROR: Trace not found or not preprocessed: ${TRACE}"
-        echo "  Run gen_mixtral_8k_batchsweep.sh first."
+        echo "  Run gen_mixtral_b1k4k_s8k.sh first."
         exit 1
     fi
 

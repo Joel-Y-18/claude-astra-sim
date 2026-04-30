@@ -35,7 +35,7 @@ So phase 1+2 runs twice (once per config); phase 3 has one command per topology.
 | Qwen2-57B-A14B (64 GPU, EP=16) | documented | [Qwen2](#qwen2-57b-a14b-64-gpu-ep16) |
 | DeepSeek-V3 (64 GPU, EP=16, all-MoE approximation) | documented | [DeepSeek-V3](#deepseek-v3-64-gpu-ep16-all-moe-approximation) |
 | Llama3 | TODO | - |
-| Llama4 Maverick | TODO | - |
+| Llama4 Maverick | documented | [Llama4 Maverick](#llama4-maverick-1024-gpu-ep32-no-piggyback) |
 | Mixtral 8×7B and 8×22B (64 GPU, EP=8, no piggyback) | documented | [Mixtral](#mixtral-8x7b--8x22b-64-gpu-ep8-no-piggyback) |
 
 ---
@@ -908,13 +908,13 @@ pair and prints the wall-time summary at the end.
 ```
 
 **Full 8k BW sweep with reconfiguration:**
-`april_scripts/run_mixtral_8k.sh` runs the complete matrix
+`april_scripts/run_mixtral_b256_multiseq.sh` runs the complete matrix
 (both 8x7B 8k and 8x22B 8k, 1x/2x/4x, switch + expander with 8ms
 reconfiguration) in a single invocation (12 Docker runs, ~5 min total)
 and prints a results table at the end.
 
 ```bash
-bash april_scripts/run_mixtral_8k.sh
+bash april_scripts/run_mixtral_b256_multiseq.sh
 ```
 
 ### Indicative numbers
@@ -998,6 +998,92 @@ Most carry over from the Qwen2 "Pitfalls" section. Mixtral-specific:
   config note above: copy `traffic_matrix_8experts_per_iteration.json`
   from the `mixtral` branch into the working tree before generation, or
   MLSynth will silently use a uniform fallback.
+
+---
+
+## Llama4 Maverick (1024 GPU, EP=32, no piggyback)
+
+- **Parallelism**: TP=8, PP=8, dense-DP=16, MoE-EP=32, MoE-DP=4, global
+  batch=1024, seq=4096.
+- **Topology scope**: one switch baseline vs one expander run (no piggyback
+  variants). Llama4 Maverick uses top-1 routing (`num_experts_per_tok: 1`),
+  so piggyback decomposition is a no-op by construction.
+- **Configs**:
+  - Switch baseline: `extern/MLSynth/configs/llama4_maverick_1024gpu_file_dist.yaml`
+  - Expander trace: `extern/MLSynth/configs/llama4_maverick_1024gpu_expander.yaml`
+    (`ep_routing: "multi_hop"` + 32n/8d routes file)
+- **Routes / assets**:
+  - EP routes: `oric/expander_switch_graph/expander_32n_8d_seed315/routes_32n_8d_min_hops_seed315.json`
+  - 1x expander network: `examples/network/analytical/3D_dims_8_8_16_fc_100gbps.yml`
+  - Bidirectional system cfg:
+    `examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_8_8_16_bidir.json`
+    (`active-chunks-per-dimension: 2`, `collective-optimization: baseline`)
+
+### Phase 1 + 2: Generate and preprocess both traces
+
+```bash
+bash april_scripts/gen_llama4_maverick_traces.sh
+```
+
+This generates two trace directories:
+- `llama4-maverick-file-dist_<...>` (switch baseline)
+- `llama4-maverick-expander_<...>` (expander, multi-hop)
+
+### Phase 3: Simulate switch vs expander
+
+```bash
+bash april_scripts/run_llama4_maverick.sh
+```
+
+Default flags in the script run only `{1x}` and both topologies
+(`RUN_SWITCH=true`, `RUN_EXPANDER=true`, `RUN_2x=false`, `RUN_4x=false`),
+matching the "one switch + one expander" scope.
+
+To run additional bandwidth points, flip `RUN_2x` / `RUN_4x` in the script.
+To include reconfiguration on the expander run, set
+`RUN_EXPANDER_RECONFIG=true` (uses `uniform_8ms.json` on `stage8a_reconfig_after`).
+
+You can force specific trace dirs when multiple candidates exist:
+
+```bash
+SWITCH_TRACE=<switch-trace-name> EXP_TRACE=<expander-trace-name> \
+  bash april_scripts/run_llama4_maverick.sh
+```
+
+### Bandwidth mapping (Llama4 Maverick)
+
+| `BW_TAG` | `SWITCH_NET` | `EXP_NET` | `EP_BW` |
+|---|---|---|---:|
+| 1x | `1D_1024npus_shared_switch.yml` (100 GB/s) | `3D_dims_8_8_16_fc_100gbps.yml` (50 GB/s/dim effective) | **12.5** (= 100 / 8) |
+| 2x | `1D_1024npus_shared_switch_200gbps.yml` (200) | `3D_dims_8_8_16_fc_200gbps.yml` (100 GB/s/dim effective) | **25** (= 200 / 8) |
+| 4x | `1D_1024npus_shared_switch_400gbps.yml` (400) | `3D_dims_8_8_16_fc_400gbps.yml` (200 GB/s/dim effective) | **50** (= 400 / 8) |
+
+`EP_BW = nominal / 8` because each rank has 8 direct expander neighbors
+(32-node, degree-8 graph).
+
+### Wall-time table (max across 1024 ranks)
+
+Fill this from script outputs after runs complete:
+
+| BW | Switch | Expander | Expander vs Switch |
+|---|---:|---:|---:|
+| 1x | TBD | TBD | TBD |
+| 2x | TBD | TBD | TBD |
+| 4x | TBD | TBD | TBD |
+
+### Llama4-specific pitfalls
+
+- **No piggyback modes for Maverick**: top-1 routing means no shared token
+  overlap across two experts, so `direct_piggyback` and `ep_fwd_combine_reduce`
+  do not change bytes.
+- **Two traces are required**: use the switch trace for
+  `stage9_single_switch/`, and the expander multi-hop trace for
+  `stage4.1_numeric_pg/` on expander runs.
+- **Use bidirectional 8x8x16 system config**:
+  `3D_ring_dims_8_8_16_bidir.json` + `--num-queues-per-dim=2` to avoid
+  collapsing DP all-reduce to one direction.
+- **Do not reuse Mixtral EP bandwidth**: Mixtral direct-connect-8 uses `/7`;
+  Llama4's 32n/8d expander uses `/8` -> `12.5 / 25 / 50`.
 
 ---
 
