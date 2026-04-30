@@ -47,6 +47,7 @@ std::map<int, int> CongestionAwareNetworkApi::gpu_to_pp_stage_map;
 std::map<std::pair<int, int>, int> CongestionAwareNetworkApi::local_to_gpu_map;
 uint64_t CongestionAwareNetworkApi::ep_packet_size = 100 * 1024;  // Default 100KB
 bool CongestionAwareNetworkApi::ep_main_topo_split_enabled = false;  // Default disabled
+bool CongestionAwareNetworkApi::log_ep_network_hot_path = true;
 
 void CongestionAwareNetworkApi::set_topology(
     std::shared_ptr<Topology> topology_ptr) noexcept {
@@ -350,7 +351,7 @@ int CongestionAwareNetworkApi::sim_send(void* const buffer,
                         if (num_packets == 0) num_packets = 1;
                         
                         // Debug: print first few single-route sends
-                        if (single_route_count <= 5) {
+                        if (log_ep_network_hot_path && single_route_count <= 5) {
                             std::cout << "[SPRAY_DEBUG] SINGLE_ROUTE src=" << src << " dst=" << dst 
                                       << " local=" << src_local << "->" << dst_local
                                       << " pp=" << pp_stage
@@ -399,7 +400,7 @@ int CongestionAwareNetworkApi::sim_send(void* const buffer,
                                   [](const auto& a, const auto& b) { return a.first > b.first; });
                         
                         // Debug: print first few multi-route sends
-                        if (multi_route_count <= 5) {
+                        if (log_ep_network_hot_path && multi_route_count <= 5) {
                             std::cout << "[SPRAY_DEBUG] MULTI_ROUTE src=" << src << " dst=" << dst 
                                       << " local=" << src_local << "->" << dst_local
                                       << " pp=" << pp_stage
@@ -472,7 +473,7 @@ int CongestionAwareNetworkApi::sim_send(void* const buffer,
                         }
                         
                         // Debug: print summary for first few
-                        if (multi_route_count <= 5) {
+                        if (log_ep_network_hot_path && multi_route_count <= 5) {
                             std::cout << "[SPRAY_DEBUG] Sent " << total_packets 
                                       << " packets (" << (PACKET_SIZE/1024) << "KB each) across " << num_routes 
                                       << " routes via EP topology (PP" << pp_stage << ")" << std::endl;
@@ -482,7 +483,7 @@ int CongestionAwareNetworkApi::sim_send(void* const buffer,
                     // Print summary every 10000 EP sends
                     static int ep_spray_summary_counter = 0;
                     ep_spray_summary_counter++;
-                    if (ep_spray_summary_counter % 10000 == 0) {
+                    if (log_ep_network_hot_path && ep_spray_summary_counter % 10000 == 0) {
                         std::cout << "[SPRAY_SUMMARY] single_route=" << single_route_count.load()
                                   << " (" << (single_route_bytes.load() / 1e9) << " GB)"
                                   << " multi_route=" << multi_route_count.load()
@@ -522,7 +523,7 @@ int CongestionAwareNetworkApi::sim_send(void* const buffer,
                 
                 // Log first few splits to verify feature is working
                 static int split_log_count = 0;
-                if (split_log_count < 10 && num_packets > 1) {
+                if (log_ep_network_hot_path && split_log_count < 10 && num_packets > 1) {
                     std::cout << "[EP_SPLIT] src=" << src << " dst=" << dst 
                               << " bytes=" << count << " packets=" << num_packets 
                               << " pkt_size=" << PACKET_SIZE << std::endl;

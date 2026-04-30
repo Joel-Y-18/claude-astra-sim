@@ -59,6 +59,20 @@ void CmdLineParser::define_options() noexcept {
         "ep-main-topo-split", "Enable packet splitting for EP traffic through main topology (default: false)",
         cxxopts::value<bool>()->default_value("false"))(
         "link-random-queue", "Enable random ordering of pending chunks at links (default: false)",
+        cxxopts::value<bool>()->default_value("false"))(
+        "suppress-schedule-log",
+        "Disable stdout for node issue, P2P send/recv, PP/COLL completion (default: verbose ON)",
+        cxxopts::value<bool>()->default_value("false"))(
+        "suppress-reconfig-log",
+        "Disable stdout for reconfiguration barriers, COMM/HW block, RECONFIG_BEFORE/AFTER_CHECK "
+        "(default: verbose ON)",
+        cxxopts::value<bool>()->default_value("false"))(
+        "suppress-issue-queue-log",
+        "Disable stdout for ISSUE_NODES dependency-free queue dumps (default: verbose ON)",
+        cxxopts::value<bool>()->default_value("false"))(
+        "suppress-ep-network-log",
+        "Disable stdout for EP spray debug/summary and main-topo EP split logs (congestion-aware "
+        "only; default: verbose ON)",
         cxxopts::value<bool>()->default_value("false"));
 }
 

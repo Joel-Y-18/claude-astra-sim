@@ -90,6 +90,11 @@ class Workload : public Callable {
     
     // Flag to enable/disable reconfiguration (set to false to skip all reconfig blocking)
     static bool reconfiguration_enabled;
+
+    /// Hot-path stdout tracing (default true). Analytical frontends pass --suppress-* to disable.
+    static bool log_schedule_hot_path;
+    static bool log_reconfiguration_hot_path;
+    static bool log_issue_queue_hot_path;
     
     // Configurable reconfiguration times per dimension pair
     // Key: encoded pair (min_dim * 10 + max_dim), Value: time in nanoseconds

@@ -15,10 +15,20 @@ RUN_4x=false
 RUN_SWITCH=true
 RUN_EXPANDER=true
 #
+# Hot-path simulator stdout (~millions of [NODE]/[PP_COMPLETE]/... lines). Default: quiet → smaller logs
+# and faster wall-clock. Set to "true" to restore legacy verbose traces.
+SIM_HOTPATH_VERBOSE=false
+#
 set -euo pipefail
 
 WORKSPACE="/Users/oric/assignments/astra-sim-pytorch"
 ROUTES_FILE="oric/expander_switch_graph/direct_connect_8n/routes_8n_direct.json"
+
+if $SIM_HOTPATH_VERBOSE; then
+    SUPPRESS_HOTPATH_FLAGS=""
+else
+    SUPPRESS_HOTPATH_FLAGS="--suppress-schedule-log --suppress-reconfig-log --suppress-issue-queue-log --suppress-ep-network-log"
+fi
 
 # Build trace list based on flags
 TRACES=()
@@ -34,6 +44,10 @@ if $RUN_4x; then BWS+=(4x); fi
 
 echo "Traces: ${#TRACES[@]}  BWs: ${BWS[*]}"
 echo "Topologies: switch=$RUN_SWITCH  expander=$RUN_EXPANDER"
+echo "Simulator hot-path stdout: SIM_HOTPATH_VERBOSE=${SIM_HOTPATH_VERBOSE}"
+if [[ -n "${SUPPRESS_HOTPATH_FLAGS}" ]]; then
+    echo "  suppress flags: ${SUPPRESS_HOTPATH_FLAGS}"
+fi
 echo ""
 
 for TRACE in "${TRACES[@]}"; do
@@ -73,6 +87,7 @@ for TRACE in "${TRACES[@]}"; do
         # --- Switch ---
         if $RUN_SWITCH; then
             echo "=== SWITCH ${TRACE} ${BW} ==="
+            START=$(date +%s)
             docker run --rm -t \
                 --name "astra-sw-bs-${BW}-${TAG}" \
                 --shm-size=8g \
@@ -89,14 +104,17 @@ for TRACE in "${TRACES[@]}"; do
                     --ep-main-topo-split=true \
                     --ep-packet-size=${EP_PKT} \
                     --num-queues-per-dim=2 \
-                    --link-random-queue=true" \
+                    --link-random-queue=true \
+                    ${SUPPRESS_HOTPATH_FLAGS}" \
                 > "${WORKSPACE}/${LOG_DIR}/run_switch_${BW}.log" 2>&1
-            echo "  done -> ${LOG_DIR}/run_switch_${BW}.log"
+            END=$(date +%s)
+            echo "  wall-clock: $(( END - START ))s -> ${LOG_DIR}/run_switch_${BW}.log"
         fi
 
         # --- Expander with 8ms reconfiguration ---
         if $RUN_EXPANDER; then
             echo "=== EXPANDER-RECONF ${TRACE} ${BW} ==="
+            START=$(date +%s)
             docker run --rm -t \
                 --name "astra-ex-bs-${BW}-${TAG}" \
                 --shm-size=8g \
@@ -114,9 +132,11 @@ for TRACE in "${TRACES[@]}"; do
                     --num-queues-per-dim=2 \
                     --no-bw-recording=true \
                     --enable-reconfiguration=true \
-                    --reconfiguration-config=examples/reconfiguration/uniform_8ms.json" \
+                    --reconfiguration-config=examples/reconfiguration/uniform_8ms.json \
+                    ${SUPPRESS_HOTPATH_FLAGS}" \
                 > "${WORKSPACE}/${LOG_DIR}/run_expander_${BW}_reconfig8ms.log" 2>&1
-            echo "  done -> ${LOG_DIR}/run_expander_${BW}_reconfig8ms.log"
+            END=$(date +%s)
+            echo "  wall-clock: $(( END - START ))s -> ${LOG_DIR}/run_expander_${BW}_reconfig8ms.log"
         fi
     done
 done

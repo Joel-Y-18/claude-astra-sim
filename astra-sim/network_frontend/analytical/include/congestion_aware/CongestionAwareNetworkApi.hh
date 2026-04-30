@@ -89,6 +89,9 @@ class CongestionAwareNetworkApi final : public CommonNetworkApi {
      */
     static void set_ep_main_topo_split(bool enabled) noexcept;
 
+    /// EP spraying/split debug stdout (default true). Use --suppress-ep-network-log to disable.
+    static bool log_ep_network_hot_path;
+
     /**
      * Constructor.
      *

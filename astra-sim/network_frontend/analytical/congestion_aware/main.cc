@@ -69,6 +69,38 @@ int main(int argc, char* argv[]) {
     const auto link_random_queue =
         cmd_line_parser.get<bool>("link-random-queue");
 
+    const bool suppress_schedule_log =
+        cmd_line_parser.get<bool>("suppress-schedule-log");
+    const bool suppress_reconfig_log =
+        cmd_line_parser.get<bool>("suppress-reconfig-log");
+    const bool suppress_issue_queue_log =
+        cmd_line_parser.get<bool>("suppress-issue-queue-log");
+    const bool suppress_ep_network_log =
+        cmd_line_parser.get<bool>("suppress-ep-network-log");
+
+    AstraSim::Workload::log_schedule_hot_path = !suppress_schedule_log;
+    AstraSim::Workload::log_reconfiguration_hot_path = !suppress_reconfig_log;
+    AstraSim::Workload::log_issue_queue_hot_path = !suppress_issue_queue_log;
+    CongestionAwareNetworkApi::log_ep_network_hot_path = !suppress_ep_network_log;
+
+    if (suppress_schedule_log || suppress_reconfig_log || suppress_issue_queue_log ||
+        suppress_ep_network_log) {
+        std::cout << "[CONFIG] Hot-path stdout suppressed:";
+        if (suppress_schedule_log) {
+            std::cout << " schedule(NODE|P2P|PP_COMPLETE|COLL_DONE)";
+        }
+        if (suppress_reconfig_log) {
+            std::cout << " reconfig(barriers|COMM_BLOCK|HW_BLOCK|RECONFIG_*)";
+        }
+        if (suppress_issue_queue_log) {
+            std::cout << " issue_queue(ISSUE_NODES)";
+        }
+        if (suppress_ep_network_log) {
+            std::cout << " ep_network(SPRAY_|EP_SPLIT)";
+        }
+        std::cout << std::endl;
+    }
+
     // Set BW recording flag (before Statistics instances are created)
     AstraSim::Statistics::bw_recording_enabled = !no_bw_recording;
     if (!no_bw_recording && !bw_output_file.empty()) {

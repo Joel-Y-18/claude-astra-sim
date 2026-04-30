@@ -5,6 +5,7 @@ LICENSE file in the root directory of this source tree.
 
 #include "HTSimNetworkApi.hh"
 #include "astra-sim/common/Logging.hh"
+#include "astra-sim/workload/Workload.hh"
 #include "common/CmdLineParser.hh"
 #include "HTSimSession.hh"
 #include <astra-network-analytical/common/EventQueue.h>
@@ -36,6 +37,17 @@ int main(int argc, char* argv[]) {
     const auto injection_scale = cmd_line_parser.get<double>("injection-scale");
     const auto rendezvous_protocol = cmd_line_parser.get<bool>("rendezvous-protocol");
     const auto proto = cmd_line_parser.get<HTSimProto>("htsim-proto");
+
+    const bool suppress_schedule_log =
+        cmd_line_parser.get<bool>("suppress-schedule-log");
+    const bool suppress_reconfig_log =
+        cmd_line_parser.get<bool>("suppress-reconfig-log");
+    const bool suppress_issue_queue_log =
+        cmd_line_parser.get<bool>("suppress-issue-queue-log");
+
+    AstraSim::Workload::log_schedule_hot_path = !suppress_schedule_log;
+    AstraSim::Workload::log_reconfiguration_hot_path = !suppress_reconfig_log;
+    AstraSim::Workload::log_issue_queue_hot_path = !suppress_issue_queue_log;
 
     AstraSim::LoggerFactory::init(logging_configuration);
 

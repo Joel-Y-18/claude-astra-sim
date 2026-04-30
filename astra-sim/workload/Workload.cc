@@ -42,6 +42,10 @@ std::map<int, int> Workload::stage_target_dimension;
 // Reconfiguration enable flag (default: true)
 bool Workload::reconfiguration_enabled = true;
 
+bool Workload::log_schedule_hot_path = true;
+bool Workload::log_reconfiguration_hot_path = true;
+bool Workload::log_issue_queue_hot_path = true;
+
 // Reconfiguration times per dimension pair (default: 10ms for all)
 std::map<int, Tick> Workload::reconfig_times_ns;
 Tick Workload::default_reconfig_time_ns = 10000000;  // 10ms default
@@ -268,13 +272,17 @@ bool Workload::try_start_stage_reconfig(int stage_idx, int transition, bool is_8
     if (is_pp_transition) {
         // PP: per-node state, no barrier
         if (pp_is_reconfiguring) {
-            std::cout << "[PP_NO_BARRIER] sys[" << sys->id << "] PP already reconfiguring "
-                      << from_dim << "->" << to_dim << std::endl;
+            if (log_reconfiguration_hot_path) {
+                std::cout << "[PP_NO_BARRIER] sys[" << sys->id << "] PP already reconfiguring "
+                          << from_dim << "->" << to_dim << std::endl;
+            }
             return true;
         }
         
-        std::cout << "[PP_NO_BARRIER] sys[" << sys->id << "] PP transition "
-                  << from_dim << "->" << to_dim << " (per-node) node #" << trigger_node_id << std::endl;
+        if (log_reconfiguration_hot_path) {
+            std::cout << "[PP_NO_BARRIER] sys[" << sys->id << "] PP transition "
+                      << from_dim << "->" << to_dim << " (per-node) node #" << trigger_node_id << std::endl;
+        }
         
         // Start per-node reconfiguration for PP
         pp_current_dimension = from_dim;
@@ -299,9 +307,11 @@ bool Workload::try_start_stage_reconfig(int stage_idx, int transition, bool is_8
     
     // Collective (TP/DP): use per-stage barrier
     if (stage_is_reconfiguring[stage_idx]) {
-        std::cout << "[BARRIER] sys[" << sys->id << "] stage " << stage_idx
-                  << " already reconfiguring " << from_dim << "->" << to_dim
-                  << " (8" << (is_8b ? "b" : "a") << ")" << std::endl;
+        if (log_reconfiguration_hot_path) {
+            std::cout << "[BARRIER] sys[" << sys->id << "] stage " << stage_idx
+                      << " already reconfiguring " << from_dim << "->" << to_dim
+                      << " (8" << (is_8b ? "b" : "a") << ")" << std::endl;
+        }
         return true;
     }
     
@@ -310,18 +320,22 @@ bool Workload::try_start_stage_reconfig(int stage_idx, int transition, bool is_8
     
     ready_set.insert(sys->id);
     
-    std::cout << "[BARRIER] sys[" << sys->id << "] joined stage " << stage_idx
-              << " barrier for " << from_dim << "->" << to_dim
-              << " (" << ready_set.size() << "/" << stage_ranks.size() << " ready)"
-              << " (8" << (is_8b ? "b" : "a") << ") node #" << trigger_node_id << std::endl;
+    if (log_reconfiguration_hot_path) {
+        std::cout << "[BARRIER] sys[" << sys->id << "] joined stage " << stage_idx
+                  << " barrier for " << from_dim << "->" << to_dim
+                  << " (" << ready_set.size() << "/" << stage_ranks.size() << " ready)"
+                  << " (8" << (is_8b ? "b" : "a") << ") node #" << trigger_node_id << std::endl;
+    }
     
     if (ready_set.size() < stage_ranks.size()) {
         return false;  // Not all ready yet
     }
     
     // All ready! Start reconfiguration for the entire stage
-    std::cout << "[BARRIER_COMPLETE] stage " << stage_idx << " all " << stage_ranks.size() 
-              << " ranks ready, starting reconfig " << from_dim << "->" << to_dim << std::endl;
+    if (log_reconfiguration_hot_path) {
+        std::cout << "[BARRIER_COMPLETE] stage " << stage_idx << " all " << stage_ranks.size() 
+                  << " ranks ready, starting reconfig " << from_dim << "->" << to_dim << std::endl;
+    }
     
     stage_current_dimension[stage_idx] = from_dim;
     stage_is_reconfiguring[stage_idx] = true;
@@ -489,10 +503,12 @@ void Workload::issue_dep_free_nodes() {
     
     // Log for ALL sys (no static counter - was causing issues)
     if (!dependancy_free_nodes_set.empty()) {
-        std::cout << "[ISSUE_NODES] sys[" << sys->id << "] "
-                  << "dep_free=" << dependancy_free_nodes_set.size()
-                  << " ongoing=" << dependancy_resolver.get_ongoing_nodes().size()
-                  << " at tick " << Sys::boostedTick() << std::endl;
+        if (log_issue_queue_hot_path) {
+            std::cout << "[ISSUE_NODES] sys[" << sys->id << "] "
+                      << "dep_free=" << dependancy_free_nodes_set.size()
+                      << " ongoing=" << dependancy_resolver.get_ongoing_nodes().size()
+                      << " at tick " << Sys::boostedTick() << std::endl;
+        }
     }
     for (const auto node_id : dependancy_free_nodes_set) {
         std::shared_ptr<ETFeederNode> node = et_feeder->lookupNode(node_id);
@@ -518,22 +534,32 @@ void Workload::issue_dep_free_nodes() {
                 if (is_pp_transition) {
                     // PP: per-node state, no barrier
                     if (pp_current_dimension == to_dim) {
-                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                                  << " PP already in target dim=" << to_dim << ", issuing" << std::endl;
+                        if (log_reconfiguration_hot_path) {
+                            std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                                      << " PP already in target dim=" << to_dim << ", issuing" << std::endl;
+                        }
                     } else if (pp_is_reconfiguring) {
-                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                                  << " BLOCKED: PP reconfig in progress" << std::endl;
+                        if (log_reconfiguration_hot_path) {
+                            std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                                      << " BLOCKED: PP reconfig in progress" << std::endl;
+                        }
                         continue;
                     } else if (num_using_dimension == 0) {
-                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                                  << " starting PP reconfig " << from_dim << "->" << to_dim << std::endl;
+                        if (log_reconfiguration_hot_path) {
+                            std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                                      << " starting PP reconfig " << from_dim << "->" << to_dim << std::endl;
+                        }
                         try_start_stage_reconfig(my_stage, encoded, true, node_id);
-                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                                  << " BLOCKED: PP reconfig started" << std::endl;
+                        if (log_reconfiguration_hot_path) {
+                            std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                                      << " BLOCKED: PP reconfig started" << std::endl;
+                        }
                         continue;
                     } else {
-                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                                  << " BLOCKED: num_using_dim=" << num_using_dimension << std::endl;
+                        if (log_reconfiguration_hot_path) {
+                            std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                                      << " BLOCKED: num_using_dim=" << num_using_dimension << std::endl;
+                        }
                         continue;
                     }
                 } else {
@@ -543,30 +569,42 @@ void Workload::issue_dep_free_nodes() {
                     int actual_encoded = actual_from_dim * 10 + to_dim;
                     
                 if (stage_current_dimension[my_stage] == to_dim) {
-                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                              << " already in target dim=" << to_dim << ", issuing" << std::endl;
-                    } else if (stage_is_reconfiguring[my_stage]) {
-                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                              << " BLOCKED: reconfig in progress for stage " << my_stage << std::endl;
-                        continue;
-                    } else if (num_using_dimension == 0) {
-                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                                  << " trying barrier " << actual_from_dim << "->" << to_dim 
-                                  << " (trace said " << from_dim << "->" << to_dim << ")" << std::endl;
-                        bool started = try_start_stage_reconfig(my_stage, actual_encoded, true, node_id);
-                    if (!started) {
+                    if (log_reconfiguration_hot_path) {
                         std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                                      << " BLOCKED: waiting for barrier" << std::endl;
-                        continue;
+                                  << " already in target dim=" << to_dim << ", issuing" << std::endl;
                     }
-                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                                  << " BLOCKED: reconfig started" << std::endl;
+                } else if (stage_is_reconfiguring[my_stage]) {
+                    if (log_reconfiguration_hot_path) {
+                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                                  << " BLOCKED: reconfig in progress for stage " << my_stage << std::endl;
+                    }
                     continue;
-                    } else {
-                    std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
-                              << " BLOCKED: num_using_dim=" << num_using_dimension << std::endl;
+                } else if (num_using_dimension == 0) {
+                    if (log_reconfiguration_hot_path) {
+                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                                  << " trying barrier " << actual_from_dim << "->" << to_dim
+                                  << " (trace said " << from_dim << "->" << to_dim << ")" << std::endl;
+                    }
+                    bool started = try_start_stage_reconfig(my_stage, actual_encoded, true, node_id);
+                    if (!started) {
+                        if (log_reconfiguration_hot_path) {
+                            std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                                      << " BLOCKED: waiting for barrier" << std::endl;
+                        }
                         continue;
                     }
+                    if (log_reconfiguration_hot_path) {
+                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                                  << " BLOCKED: reconfig started" << std::endl;
+                    }
+                    continue;
+                } else {
+                    if (log_reconfiguration_hot_path) {
+                        std::cout << "[RECONFIG_BEFORE] sys[" << sys->id << "] node #" << node_id
+                                  << " BLOCKED: num_using_dim=" << num_using_dimension << std::endl;
+                    }
+                    continue;
+                }
                 }
             }
         }
@@ -584,8 +622,10 @@ void Workload::issue_dep_free_nodes() {
             
             // All dims use stage barrier now
             if (stage_is_reconfiguring[my_stage]) {
-                std::cout << "[COMM_BLOCK] sys[" << sys->id << "] node #" << node_id
-                          << " dim=" << node_dim << " BLOCKED: stage reconfiguring" << std::endl;
+                if (log_reconfiguration_hot_path) {
+                    std::cout << "[COMM_BLOCK] sys[" << sys->id << "] node #" << node_id
+                              << " dim=" << node_dim << " BLOCKED: stage reconfiguring" << std::endl;
+                }
                 continue;
             } else {
             
@@ -594,16 +634,20 @@ void Workload::issue_dep_free_nodes() {
                 std::lock_guard<std::mutex> lock(stage_mutex);
                 if (stage_current_dimension[my_stage] == 0) {
                         stage_current_dimension[my_stage] = node_dim;
-                    std::cout << "[DIM_INIT] sys[" << sys->id << "] stage " << my_stage
-                              << " initialized to dim=" << node_dim << std::endl;
+                    if (log_reconfiguration_hot_path) {
+                        std::cout << "[DIM_INIT] sys[" << sys->id << "] stage " << my_stage
+                                  << " initialized to dim=" << node_dim << std::endl;
+                    }
                 }
             }
             
                 // Block on dimension mismatch
             if (node_dim != 0 && stage_current_dimension[my_stage] != 0 && 
                 node_dim != stage_current_dimension[my_stage]) {
-                std::cout << "[COMM_BLOCK] sys[" << sys->id << "] node #" << node_id
-                          << " dim=" << node_dim << " BLOCKED: stage_dim=" << stage_current_dimension[my_stage] << std::endl;
+                if (log_reconfiguration_hot_path) {
+                    std::cout << "[COMM_BLOCK] sys[" << sys->id << "] node #" << node_id
+                              << " dim=" << node_dim << " BLOCKED: stage_dim=" << stage_current_dimension[my_stage] << std::endl;
+                }
                 continue;
                 }
             }
@@ -612,20 +656,24 @@ void Workload::issue_dep_free_nodes() {
         if (hw_resource->is_available(node)) {
             issue(node);
         } else {
-            std::cout << "[HW_BLOCK] sys[" << sys->id << "] node #" << node_id
-                      << " not available in HW" << std::endl;
+            if (log_reconfiguration_hot_path) {
+                std::cout << "[HW_BLOCK] sys[" << sys->id << "] node #" << node_id
+                          << " not available in HW" << std::endl;
+            }
         }
     }
 }
 
 void Workload::issue(shared_ptr<Chakra::FeederV3::ETFeederNode> node) {
     auto logger = LoggerFactory::get_logger("workload");
-    // Always log node processing for debugging (all systems)
-    std::cout << "[NODE] sys[" << sys->id << "] Issue node #" << node->id() 
-              << " '" << node->name() << "'"
-              << " type=" << static_cast<uint64_t>(node->type())
-              << " dim=" << node_dimension(node)
-              << " at tick " << Sys::boostedTick() << std::endl;
+    // Optional stdout tracing for schedule hot path (see --suppress-schedule-log).
+    if (log_schedule_hot_path) {
+        std::cout << "[NODE] sys[" << sys->id << "] Issue node #" << node->id() 
+                  << " '" << node->name() << "'"
+                  << " type=" << static_cast<uint64_t>(node->type())
+                  << " dim=" << node_dimension(node)
+                  << " at tick " << Sys::boostedTick() << std::endl;
+    }
     if (sys->trace_enabled) {
         logger->debug("issue,sys->id={}, tick={}, node->id={}, "
                       "node->name={}, node->type={}",
@@ -905,12 +953,14 @@ void Workload::issue_send_comm(
     // Track dimension usage
     num_using_dimension++;
     
-    std::cout << "[P2P_SEND] sys[" << sys->id << "] node #" << node->id()
-              << " src=" << src << " dst=" << dst << " tag=" << tag
-              << " size=" << size << " is_ep=" << is_ep_comm
-              << " ep_direct=" << ep_direct_route
-              << " num_using_dim=" << num_using_dimension
-              << " at tick " << Sys::boostedTick() << std::endl;
+    if (log_schedule_hot_path) {
+        std::cout << "[P2P_SEND] sys[" << sys->id << "] node #" << node->id()
+                  << " src=" << src << " dst=" << dst << " tag=" << tag
+                  << " size=" << size << " is_ep=" << is_ep_comm
+                  << " ep_direct=" << ep_direct_route
+                  << " num_using_dim=" << num_using_dimension
+                  << " at tick " << Sys::boostedTick() << std::endl;
+    }
 
     sim_request snd_req;
     snd_req.srcRank = src;
@@ -961,12 +1011,14 @@ void Workload::issue_recv_comm(
     // Track dimension usage
     num_using_dimension++;
     
-    std::cout << "[P2P_RECV] sys[" << sys->id << "] node #" << node->id()
-              << " src=" << src << " dst=" << dst << " tag=" << tag
-              << " size=" << size << " is_ep=" << is_ep_comm
-              << " ep_direct=" << ep_direct_route
-              << " num_using_dim=" << num_using_dimension
-              << " at tick " << Sys::boostedTick() << std::endl;
+    if (log_schedule_hot_path) {
+        std::cout << "[P2P_RECV] sys[" << sys->id << "] node #" << node->id()
+                  << " src=" << src << " dst=" << dst << " tag=" << tag
+                  << " size=" << size << " is_ep=" << is_ep_comm
+                  << " ep_direct=" << ep_direct_route
+                  << " num_using_dim=" << num_using_dimension
+                  << " at tick " << Sys::boostedTick() << std::endl;
+    }
 
     sim_request rcv_req;
     rcv_req.is_ep_comm = is_ep_comm;  // Pass EP flag for bandwidth selection
@@ -1033,10 +1085,12 @@ void Workload::call(EventType event, CallData* data) {
         dimension_last_used_time = sys->boostedTick();
         
         // Log collective completion for ALL sys
-        std::cout << "[COLL_DONE] sys[" << sys->id << "] node #" << node_id
-                  << " dim=" << node_dimension(node)
-                  << " num_using_dim=" << num_using_dimension
-                  << " at tick " << Sys::boostedTick() << std::endl;
+        if (log_schedule_hot_path) {
+            std::cout << "[COLL_DONE] sys[" << sys->id << "] node #" << node_id
+                      << " dim=" << node_dimension(node)
+                      << " num_using_dim=" << num_using_dimension
+                      << " at tick " << Sys::boostedTick() << std::endl;
+        }
 
         // Calculate network bandwidth
         auto& op_stat = stats->get_operator_statistics(node_id);
@@ -1084,12 +1138,14 @@ void Workload::call(EventType event, CallData* data) {
                 // Check if already reconfiguring (all dims use per-stage now)
                 bool already_reconfiguring = stage_is_reconfiguring[my_stage];
                 
-                std::cout << "[RECONFIG_AFTER_CHECK] sys[" << sys->id << "] node #" << node_id
-                          << " COLL " << from_dim << "->" << to_dim
-                          << " count=" << completed << "/" << expected_count
-                          << " num_using_dim=" << num_using_dimension
-                          << " already_reconfig=" << already_reconfiguring
-                          << std::endl;
+                if (log_reconfiguration_hot_path) {
+                    std::cout << "[RECONFIG_AFTER_CHECK] sys[" << sys->id << "] node #" << node_id
+                              << " COLL " << from_dim << "->" << to_dim
+                              << " count=" << completed << "/" << expected_count
+                              << " num_using_dim=" << num_using_dimension
+                              << " already_reconfig=" << already_reconfiguring
+                              << std::endl;
+                }
                 
                 // Only trigger reconfig when not already reconfiguring
                 if (!already_reconfiguring && completed >= expected_count && num_using_dimension == 0) {
@@ -1128,10 +1184,12 @@ void Workload::call(EventType event, CallData* data) {
                             node->name(), static_cast<uint64_t>(node->type()));
             }
             
-            std::cout << "[PP_COMPLETE] sys[" << sys->id << "] node #" << node->id()
-                      << " event=" << (event == EventType::PacketSent ? "SENT" : "RECV")
-                      << " num_using_dim=" << num_using_dimension
-                      << " at tick " << Sys::boostedTick() << std::endl;
+            if (log_schedule_hot_path) {
+                std::cout << "[PP_COMPLETE] sys[" << sys->id << "] node #" << node->id()
+                          << " event=" << (event == EventType::PacketSent ? "SENT" : "RECV")
+                          << " num_using_dim=" << num_using_dimension
+                          << " at tick " << Sys::boostedTick() << std::endl;
+            }
 
             hw_resource->release(node);
             stats->record_end(node, Sys::boostedTick());
@@ -1194,12 +1252,14 @@ void Workload::call(EventType event, CallData* data) {
                     // Check if already reconfiguring (all dims use per-stage now)
                     bool already_reconfiguring = stage_is_reconfiguring[my_stage_pp];
                     
-                    std::cout << "[RECONFIG_AFTER_CHECK] sys[" << sys->id << "] node #" << wlhd->node_id
-                              << " PP " << from_dim << "->" << to_dim
-                              << " count=" << completed << "/" << expected_count
-                              << " num_using_dim=" << num_using_dimension
-                              << " already_reconfig=" << already_reconfiguring
-                              << std::endl;
+                    if (log_reconfiguration_hot_path) {
+                        std::cout << "[RECONFIG_AFTER_CHECK] sys[" << sys->id << "] node #" << wlhd->node_id
+                                  << " PP " << from_dim << "->" << to_dim
+                                  << " count=" << completed << "/" << expected_count
+                                  << " num_using_dim=" << num_using_dimension
+                                  << " already_reconfig=" << already_reconfiguring
+                                  << std::endl;
+                    }
                     
                     // Only trigger reconfig when not already reconfiguring
                     if (!already_reconfiguring && completed >= expected_count && num_using_dimension == 0) {
