@@ -91,16 +91,29 @@ collectives appear in the trace, applied to **both** variants.
 
 `--exp-dispatch-mode {regular, piggyback}` (default `piggyback`):
 
-- `regular`   — flat `A -> C` to every destination (no decomposition).
-- `piggyback` — decomposed `A -> D` direct (incl. residual) + `D -> C`
-                forwards, all on direct expander edges. Each forward depends
-                only on the corresponding `A -> D` recv at `D`.
+- `regular`   — multi-hop on real expander edges, **no piggyback aggregation**.
+                Per `(A, C)`: 1-hop `A -> C` if `C ∈ N(A)`, else 2-hop
+                `A -> D -> C` through a per-pair uniform random forwarder
+                `D ∈ F(A, C) = N(A) ∩ N(C)`. Every relay bills its full
+                `bytes_per_pair` on **both** legs (no free-ride sharing
+                across pairs that happen to pick the same `D`). The forward
+                depends only on the matching `A -> D` recv at `D`. Pairs
+                with empty `F(A, C)` (rare) fall back to a 1-hop A->C.
+                This is the "no piggyback" baseline — what MLSynth would
+                produce by handing a flat A->C trace to ASTRA-Sim with an
+                `--ep-routes-file` that splits the send into 2-hop paths.
+- `piggyback` — aggregated `A -> D` direct (incl. residual) + `D -> C`
+                forwards on direct expander edges, with **greedy free-ride**
+                on relay residuals. Each forward depends only on the
+                corresponding `A -> D` recv at `D`.
 
 ### Expander combine mode
 
 `--exp-combine-mode {regular, pbfr}` (default `pbfr`):
 
-- `regular` — flat `C -> A` inverse of dispatch.
+- `regular` — multi-hop `C -> D -> A` mirror of dispatch `regular`. Same
+              per-pair uniform random forwarder, same "no fusion across
+              pairs sharing D" billing. This is the "no pbfr" baseline.
 - `pbfr`    — leaf `C -> D` + fused `D -> A` in-network reduce. The
               fused `D -> A` send depends on every leaf `C -> D` recv at `D`
               for that root `A`, so the reduce is a pure data dependency.
@@ -118,8 +131,9 @@ collectives appear in the trace, applied to **both** variants.
             the trace actually carries). The compute starts only after every
             dispatch recv at this rank arrives, and every combine send/recv
             at this rank depends on the compute finishing.
-- `none`  — 1 MFLOP placeholder COMP_NODE (collectives studied in
-            isolation, equivalent to the pre-FFN behaviour).
+- `none`  — 1 MFLOP placeholder COMP_NODE so dispatch and combine are
+            only separated by a barrier (collectives studied in isolation,
+            no FFN time billed).
 
 `--intermediate-size INT` (default 2048, DSv3 V3) is the FFN intermediate
 dimension. Per-app FLOPs use the SwiGLU formula `6 * hidden * intermediate`
@@ -161,6 +175,12 @@ For each source `A` and each of its `T` tokens:
 `pbfr` reuses the same per-token decisions in reverse: the same mid `D` is
 the fusion point in combine, so `D->A_fused` wire bytes equal `A->D` direct
 dispatch bytes (incl. residual).
+
+`--exp-{dispatch,combine}-mode regular` bypasses the greedy filter: for
+each non-neighbour `(A, C)`, one `D` is sampled uniformly from `F(A, C)`
+once for the whole layer (same `--seed` rng), and every relay bills its
+full `bytes_per_pair` on both legs (no free-ride sharing across pairs
+that pick the same `D`).
 
 ## Outputs
 
@@ -237,7 +257,8 @@ The runner picks the matching `_<bw>gbps.yml` config for each variant.
 ### Modes (ablation)
 
 ```bash
-# Both phases, no expander optimisations (regular/regular):
+# Both phases, no expander optimisations (multi-hop A->D->C with no
+# piggyback aggregation; mirror for combine).
 extern/MLSynth/mlsynth_venv/bin/python oric/microbench/gen_microbench.py \
     --exp-dispatch-mode regular --exp-combine-mode regular
 
@@ -248,38 +269,48 @@ extern/MLSynth/mlsynth_venv/bin/python oric/microbench/gen_microbench.py \
 
 ## Indicative numbers
 
-DSv3-default, 16-node degree-8 expander, 100 GB/s/edge, mean ± stdev
-across 5 seeds, expander = piggyback+pbfr, FFN sized at i=2048.
+DSv3-default, 16-node degree-8 expander, 100 GB/s/edge, sized FFN at
+`i=2048`. Per cell: median wall across 5 seeds, mean bytes; deltas are vs
+the switch baseline. `piggyback` = `--exp-dispatch-mode piggyback
+--exp-combine-mode pbfr` (the default optimised expander); `regular` =
+`--exp-dispatch-mode regular --exp-combine-mode regular` (no piggyback,
+no in-network reduce).
 
-### Per-phase walls (mean of 5 seeds)
+| K | phase    | switch ms | piggyback ms (Δ% / bytes Δ%) | regular ms (Δ% / bytes Δ%) |
+|---|----------|----------:|------------------------------:|---------------------------:|
+| 1 | dispatch |  0.96 ms  | 1.42 (+47.9% / +46.7%)        | 2.27 (+136.5% / +46.7%)    |
+| 1 | combine  |  0.91 ms  | 1.45 (+59.3% / +46.7%)        | 2.30 (+152.7% / +46.7%)    |
+| 1 | both     |  2.40 ms  | 3.43 (+42.9% / +46.7%)        | 5.13 (+113.8% / +46.7%)    |
+| 2 | dispatch |  1.82 ms  | 2.47 (+35.7% / +32.9%)        | 4.93 (+170.9% / +46.8%)    |
+| 2 | combine  |  1.79 ms  | 2.47 (+38.0% / +32.9%)        | 4.93 (+175.4% / +46.8%)    |
+| 2 | both     |  4.63 ms  | 6.08 (+31.3% / +32.9%)        | 10.95 (+136.5% / +46.8%)   |
+| 4 | dispatch |  3.17 ms  | 3.96 (+24.9% / +17.2%)        | 9.06 (+185.8% / +46.6%)    |
+| 4 | combine  |  3.21 ms  | 3.99 (+24.3% / +17.2%)        | 9.06 (+182.2% / +46.6%)    |
+| 4 | both     |  8.27 ms  | 10.31 (+24.7% / +17.2%)       | 20.24 (+144.7% / +46.6%)   |
+| 8 | dispatch |  5.33 ms  | 6.15 (+15.4% / +5.5%)         | 14.41 (+170.4% / +46.7%)   |
+| 8 | combine  |  5.31 ms  | 6.25 (+17.7% / +5.5%)         | 14.41 (+171.4% / +46.7%)   |
+| 8 | both     | 15.13 ms  | 17.32 (+14.5% / +5.5%)        | 33.45 (+121.1% / +46.7%)   |
 
-| K | phase    | switch wall    | expander wall  | wall Δ          | bytes Δ        |
-|---|----------|---------------:|---------------:|----------------:|---------------:|
-| 1 | dispatch |  0.98 ± 0.05 ms |  1.41 ± 0.05 ms | +45.2 ± 9.1%   | +46.65 ± 0.20% |
-| 1 | combine  |  0.92 ± 0.03 ms |  1.43 ± 0.06 ms | +55.5 ± 7.6%   | +46.65 ± 0.20% |
-| 1 | both     |  2.39 ± 0.06 ms |  3.42 ± 0.12 ms | +43.4 ± 4.4%   | +46.65 ± 0.20% |
-| 2 | dispatch |  1.85 ± 0.08 ms |  2.45 ± 0.09 ms | +32.4 ± 6.7%   | +32.85 ± 0.09% |
-| 2 | combine  |  1.80 ± 0.04 ms |  2.47 ± 0.06 ms | +37.1 ± 2.8%   | +32.85 ± 0.09% |
-| 2 | both     |  4.62 ± 0.10 ms |  6.06 ± 0.18 ms | +31.2 ± 4.6%   | +32.85 ± 0.09% |
-| 4 | dispatch |  3.18 ± 0.06 ms |  3.96 ± 0.11 ms | +24.6 ± 4.6%   | +17.18 ± 0.07% |
-| 4 | combine  |  3.21 ± 0.07 ms |  3.98 ± 0.10 ms | +23.9 ± 5.0%   | +17.18 ± 0.07% |
-| 4 | both     |  8.33 ± 0.17 ms | 10.24 ± 0.22 ms | +23.0 ± 3.2%   | +17.18 ± 0.07% |
-| 8 | dispatch |  5.31 ± 0.10 ms |  6.19 ± 0.11 ms | +16.7 ± 3.5%   |  +5.47 ± 0.04% |
-| 8 | combine  |  5.33 ± 0.12 ms |  6.23 ± 0.11 ms | +16.9 ± 3.4%   |  +5.47 ± 0.04% |
-| 8 | both     | 15.01 ± 0.24 ms | 17.17 ± 0.32 ms | +14.4 ± 2.9%   |  +5.47 ± 0.04% |
+Variance across the 5 seeds is small: byte stdev ≤ 0.3 % of the mean,
+wall stdev 2–9 % depending on phase (worst at K=1 phase=combine).
 
 Observations:
 
-- **Bytes Δ% drops sharply with K** (+46.7% → +5.5% as K=1 → K=8). The
-  greedy free-ride mid choice depends on `F ∩ D(t)` being non-empty;
-  higher K makes `D(t)` cover more of `N(A)`, so most relays piggyback.
-  At K=1 every multi-hop pair is a forced residual.
-- **Wall Δ% follows bytes Δ%** but is dampened by FFN compute when
-  phase=both (the FFN time is paid by both topologies, diluting the gap).
-- **`both` ≈ dispatch + max-rank FFN + combine** to within 0.1 ms — the
+- **`regular` byte overhead is ~constant at +46.7 %**, set by the
+  topology-determined multi-hop fraction `(N − 1 − degree) / (N − 1) =
+  7/15`. Every multi-hop pair pays double bytes regardless of K because
+  there is no aggregation across pairs sharing a forwarder.
+- **`piggyback` byte overhead drops sharply with K** (+46.7 % at K=1 →
+  +5.5 % at K=8). The greedy free-ride mid choice depends on `F ∩ D(t)`
+  being non-empty; higher K makes `D(t)` cover more of `N(A)`, so most
+  relays ride for free. At K=1 every multi-hop pair is a forced residual.
+- **Wall overhead tracks bytes** for piggyback. For `regular` wall blows
+  up further (+120-185 %): unaggregated per-pair sends serialise on
+  shared mids, so wall outpaces the byte penalty.
+- **`both` ≈ dispatch + max-rank FFN + combine** to within ~0.1 ms — the
   dispatch → FFN → combine dependency chain serialises exactly.
-- **`f_pig_aggregate_per_source`** averages 0.88 at K=8 / DSv3-default;
-  drops with K.
+- **`f_pig_aggregate_per_source`** averages 0.88 at K=8 / DSv3-default
+  and drops with K.
 
 ### FFN sizing reference
 
@@ -317,10 +348,11 @@ extra wall `phase=both, --experts-compute=sized` adds over
   `F ∩ D(t)` (or `F` if that is empty). So the policy mostly affects how
   ties are broken among free-ride forwarders; the residual-vs-free-ride
   split is determined by the greedy filter, not by the policy.
-- **Don't mix `--experts-compute=sized` runs with the older
-  `--experts-compute=none` reference numbers** — they live in different
-  output dirs (`expsized_i2048` vs `expnone` in the auto-name). The
-  K-sweep table above is `sized`.
+- **Don't mix `--experts-compute=sized` and `--experts-compute=none`
+  numbers in the same comparison** — they bill very different `phase=both`
+  walls (the FFN dominates at K=8) and land in different output dirs
+  (`expsized_i2048` vs `expnone` in the auto-name). The K-sweep table
+  above is `sized`.
 - **Docker daemon (`colima`) must be running** before invoking
   `run_microbench.sh`. If it isn't, the wrapper writes `Cannot connect to
   the Docker daemon` to the per-variant log and prints `NA ms` for the

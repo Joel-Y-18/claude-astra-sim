@@ -36,9 +36,9 @@ Every run emits **two** variant trace dirs side by side:
 | `expander/`| 1D fully-connected at per-expander-edge BW (`1D_16npus_fc.yml`) | chosen by `--exp-dispatch-mode` | chosen by `--exp-combine-mode` |
 
 The expander runs on a 1D-FC network at `100 GB/s NIC ÷ 8 expander neighbours
-= 12.5 GB/s` per link; the *trace itself* encodes the expander topology by
-only emitting sends on real expander edges (after piggyback decomposition).
-No `--ep-routes-file` / `--ep-bandwidth` overlay is needed.
+= 12.5 GB/s` per link; the *trace itself* encodes the expander topology, with
+multi-hop pairs decomposed into explicit 2-hop sends through a chosen
+forwarder. No `--ep-routes-file` / `--ep-bandwidth` overlay is needed.
 
 ### Phase
 
@@ -64,8 +64,9 @@ appear in the trace, applied to **both** variants.
             the FFN models all the work this rank performs, but the data
             dependency chain only gates on the remote dispatch recvs that
             the trace actually carries).
-- `none`  — 1 MFLOP placeholder COMP_NODE, equivalent to the old
-            barrier-only behaviour (collectives studied in isolation).
+- `none`  — 1 MFLOP placeholder COMP_NODE so dispatch and combine are
+            only separated by a barrier (collectives studied in isolation,
+            no FFN time billed).
 
 `--intermediate-size INT` (default 2048, DSv3 V3) controls the FFN
 intermediate dimension. Per-app FLOPs use the SwiGLU formula
@@ -80,22 +81,42 @@ compute-bound and `wall ≈ flops / peak_perf` (800 TFLOPS in
 
 `--exp-dispatch-mode {regular, piggyback}` (default `piggyback`):
 
-- `regular`   — flat `A -> C` to every destination (over multi-hop).
-- `piggyback` — decomposed `A -> D` direct (incl. residual) + `D -> C`
-                forwards, all on direct expander edges. Each forward depends
-                only on the corresponding `A -> D` recv at `D`.
+- `regular`   — multi-hop on real expander edges, **no piggyback aggregation**.
+                Per `(A, C)`: 1-hop `A -> C` if `C ∈ N(A)`, else 2-hop
+                `A -> D -> C` through a per-pair uniform random forwarder
+                `D ∈ F(A, C) = N(A) ∩ N(C)`. Every relay bills its full
+                `bytes_per_pair` on **both** legs (no free-ride sharing
+                across pairs that happen to pick the same `D`). Forward
+                sends depend on the matching `A -> D` recv at `D`. This
+                models what MLSynth would produce by handing a flat
+                A->C trace to ASTRA-Sim with `--ep-routes-file` enabling
+                multi-hop spray, but in our trace we encode the 2-hop path
+                explicitly so no overlay is needed.
+- `piggyback` — aggregated `A -> D` direct (incl. residual) + `D -> C`
+                forwards, all on direct expander edges, with greedy
+                free-ride saving residuals when `D ∈ dest_set(t)`.
 
 ### Expander combine mode
 
 `--exp-combine-mode {regular, pbfr}` (default `pbfr`):
 
-- `regular` — flat `C -> A` inverse of dispatch.
+- `regular` — multi-hop `C -> D -> A` mirror of dispatch `regular`. Same
+              per-pair uniform random forwarder `D ∈ F(A, C)`, no fusion
+              across pairs sharing `D`. The "no pbfr" baseline.
 - `pbfr`    — leaf `C -> D` + fused `D -> A` in-network reduce. Each fused
               `D -> A` send depends on all leaf recvs at `D` for that root.
 
-The cross product of the two flags recovers the four "old" variant names
-(`exp_nopb` = regular/regular, `exp_pb` = piggyback/regular, `exp_pbfr` =
-piggyback/pbfr, switch is its own thing).
+The cross product of the two flags gives:
+
+| dispatch / combine | description                                          |
+|--------------------|------------------------------------------------------|
+| regular / regular  | unoptimised expander (multi-hop both ways, no fusion) |
+| piggyback / regular| piggyback dispatch only                              |
+| regular / pbfr     | pbfr combine only                                    |
+| piggyback / pbfr   | both optimisations on (default)                      |
+
+Switch always uses flat dispatch + flat combine, regardless of the
+`--exp-*-mode` flags.
 
 ## Per-token algorithm
 
@@ -118,6 +139,12 @@ For each source `A` and each of its `T` tokens (`T = tokens_per_rank`):
 3. Combine direction reuses the same per-token decisions: the same mid `D`
    used in dispatch is the same fusion point in `pbfr` combine, so
    `D->A_fused` wire bytes equal `A->D` direct dispatch bytes (incl. residual).
+
+For `--exp-{dispatch,combine}-mode regular`, multi-hop pairs use a separate
+per-pair forwarder picked uniformly from `F(A, C)` (one `D` per `(A, C)`
+across the whole layer, sampled once with the same `--seed` rng). The
+greedy free-ride rule is intentionally bypassed: every relay bills its
+full `bytes_per_pair` on both legs.
 
 Knobs:
 

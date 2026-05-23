@@ -15,11 +15,18 @@ Each invocation writes Chakra .et traces for two variants under one phase:
   switch    - shared-switch baseline.  Always flat dispatch (A -> C every
               destination) and flat combine (C -> A inverse), regardless of
               --exp-* flags.
-  expander  - 1D-FC-on-expander-edges baseline.  Dispatch and combine modes
-              are chosen independently:
-                --exp-dispatch-mode  regular   = flat A -> C
-                                     piggyback = decomposed A -> D + D -> C
-                --exp-combine-mode   regular   = flat C -> A
+  expander  - real degree-8 expander on the 1D-FC network.  Dispatch and
+              combine modes are chosen independently:
+                --exp-dispatch-mode  regular   = multi-hop A -> D -> C through
+                                                 expander edges, no piggyback
+                                                 (per-pair uniform random D in
+                                                 F(A,C); every relay bills its
+                                                 full bytes on both legs)
+                                     piggyback = aggregated A -> D direct +
+                                                 D -> C forwards w/ greedy
+                                                 free-ride on residuals
+                --exp-combine-mode   regular   = multi-hop C -> D -> A
+                                                 (mirror of dispatch regular)
                                      pbfr      = leaf C -> D + fused D -> A
                                                  (in-network reduce)
 
@@ -227,6 +234,17 @@ class RoutingResult:
     # token routed to two experts at r counts twice. Used to size the FFN
     # COMP_NODE between dispatch and combine in phase=both runs.
     expert_apps_per_rank: Dict[int, int]
+    # adjacency[r]: 1-hop expander neighbours of rank r. Threaded through so
+    # the multi-hop emitters (--exp-*-mode regular) can decide per (A, C)
+    # whether to emit a 1-hop send or a 2-hop send via a forwarder.
+    adjacency: Dict[int, Set[int]]
+    # multihop_forwarder[(A, C)]: per-pair uniform random forwarder D in
+    # F(A, C) = N(A) ∩ N(C), populated for every non-neighbour (A, C) with
+    # bytes > 0 and at least one viable mid. Used by the multi-hop expander
+    # mode (no piggyback aggregation, no greedy free-ride). Pairs with
+    # F(A, C) == empty are absent from this dict; emitters fall back to a
+    # 1-hop A->C send for those (rare; logged on gen).
+    multihop_forwarder: Dict[Tuple[int, int], int]
     # per-pair stats for meta.json
     pair_stats: Dict[Tuple[int, int], Dict[str, float]]
 
@@ -279,7 +297,7 @@ def compute_per_token_routing(
     For each token at source A:
       * sample K experts from the per-source distribution (with replacement; we
         dedupe within a token's destination set)
-      * map experts -> destination GPUs (fixed: experts_per_gpu chunk)
+      * map experts -> destination GPUs (static experts_per_gpu chunking)
       * for each unique destination GPU C in dest_set(t):
           - if C ∈ N(A): direct_count[A][C] += 1
           - else:
@@ -405,6 +423,27 @@ def compute_per_token_routing(
                 "forwarded_tokens": piggyback_via,
             }
 
+    # Per-pair multi-hop forwarder pick (used only by --exp-*-mode regular).
+    # Independent of the per-token greedy free-ride choice in the loop above:
+    # for each non-neighbour (A, C) with bytes > 0 and a non-empty F(A, C),
+    # we sample one D uniformly with the same py_rng so the choice is
+    # deterministic given --seed. Per-pair (not per-token) because the
+    # multi-hop semantics in MLSynth are "flat A->C send packet-sprayed
+    # over F(A, C) hops" — the microbench compresses packet spray into a
+    # single bulk forwarder per pair, which gives the same aggregate per-
+    # link bytes in expectation.
+    multihop_forwarder: Dict[Tuple[int, int], int] = {}
+    for A in range(ep_size):
+        for C in range(ep_size):
+            if A == C or C in adjacency.get(A, set()):
+                continue
+            if total_count[A].get(C, 0) <= 0:
+                continue
+            F = adjacency.get(A, set()) & adjacency.get(C, set())
+            if not F:
+                continue  # gen warns elsewhere; emitters fall back to flat A->C
+            multihop_forwarder[(A, C)] = py_rng.choice(sorted(F))
+
     return RoutingResult(
         ep_size=ep_size,
         bytes_per_token=bytes_per_token,
@@ -414,6 +453,8 @@ def compute_per_token_routing(
         multi_count={a: dict(d) for a, d in multi_count.items()},
         total_count={a: dict(d) for a, d in total_count.items()},
         expert_apps_per_rank=expert_apps_per_rank,
+        adjacency={a: set(s) for a, s in adjacency.items()},
+        multihop_forwarder=multihop_forwarder,
         pair_stats=pair_stats,
     )
 
@@ -421,18 +462,24 @@ def compute_per_token_routing(
 # ---------------------------------------------------------------------------
 # Trace emission (per variant, per rank)
 #
-# Four emission primitives, each returning (sends, recvs) using the supplied
+# Six emission primitives, each returning (sends, recvs) using the supplied
 # IdGen. compose_rank chains them under a starter / combine_starter compute
 # according to --phase.
 #
-#   emit_dispatch_flat        flat A -> C dispatch (every destination)
-#   emit_dispatch_decomposed  piggyback A -> D direct + D -> C forwards
+#   emit_dispatch_flat        flat A -> C dispatch (every destination, 1 hop)
+#   emit_dispatch_decomposed  piggyback A -> D direct + D -> C forwards (with
+#                             greedy free-ride on residual relay bytes)
+#   emit_dispatch_multihop    no-piggyback expander dispatch: A -> C if direct,
+#                             else 2-hop A -> D -> C through a per-pair uniform
+#                             random forwarder. No byte aggregation.
 #   emit_combine_flat         flat C -> A combine (inverse of dispatch_flat)
 #   emit_combine_pbfr         in-network reduce: C -> D leaf + fused D -> A
+#   emit_combine_multihop     no-pbfr expander combine: 2-hop C -> D -> A,
+#                             mirror of dispatch_multihop.
 #
-# Switch always uses the two flat primitives; the expander variant picks one
-# of {flat, decomposed} for dispatch and one of {flat, pbfr} for combine via
-# DISPATCH_MODES / COMBINE_MODES.
+# Switch is hard-wired to (flat, flat). The expander variant picks one of
+# {multihop, decomposed} for dispatch and one of {multihop, pbfr} for combine
+# through SWITCH_DISPATCH/SWITCH_COMBINE/EXP_DISPATCH_MODES/EXP_COMBINE_MODES.
 # ---------------------------------------------------------------------------
 
 
@@ -745,21 +792,185 @@ def bytes_matrix_combine_pbfr(R: RoutingResult) -> np.ndarray:
     return M
 
 
-# Mode -> (emitter, byte-matrix builder) lookup. Used both to drive trace
-# generation in compose_rank and to compute the analytical byte matrix that
-# matches what each emitter actually puts on the wire.
-DISPATCH_MODES = {
-    "regular":   (emit_dispatch_flat,       bytes_matrix_dispatch_flat),
+def _bytes_matrix_multihop(R: RoutingResult, phase: str) -> np.ndarray:
+    """Shared 2-hop bytes matrix for dispatch ('dispatch') and combine
+    ('combine'). Endpoint roles flip per phase: dispatch bills src=A,
+    dst=C; combine bills src=C, dst=A. Every multi-hop pair bills its full
+    bytes_pair on BOTH legs (no aggregation across pairs sharing D). Pairs
+    where F(A, C) is empty fall back to a 1-hop bill (rare; matches the
+    emitter)."""
+    M = np.zeros((R.ep_size, R.ep_size), dtype=np.int64)
+    for A in range(R.ep_size):
+        nA = R.adjacency.get(A, set())
+        for C in range(R.ep_size):
+            if A == C:
+                continue
+            bytes_pair = R.total_size(A, C)
+            if bytes_pair <= 0:
+                continue
+            src, dst = (A, C) if phase == "dispatch" else (C, A)
+            D = None if C in nA else R.multihop_forwarder.get((A, C))
+            if D is None:
+                M[src, dst] += bytes_pair
+                continue
+            M[src, D]   += bytes_pair
+            M[D,   dst] += bytes_pair
+    return M
+
+
+def bytes_matrix_dispatch_multihop(R: RoutingResult) -> np.ndarray:
+    """Multi-hop expander dispatch bytes (see _bytes_matrix_multihop)."""
+    return _bytes_matrix_multihop(R, "dispatch")
+
+
+def bytes_matrix_combine_multihop(R: RoutingResult) -> np.ndarray:
+    """Multi-hop expander combine bytes (see _bytes_matrix_multihop)."""
+    return _bytes_matrix_multihop(R, "combine")
+
+
+def _emit_multihop(idgen: IdGen, rank: int, ep_size: int,
+                   R: RoutingResult, starter: ChakraNode, name_prefix: str,
+                   phase: str
+                   ) -> Tuple[List[ChakraNode], List[ChakraNode]]:
+    """Shared 2-hop expander emitter for dispatch (phase='dispatch') and
+    combine (phase='combine').
+
+    For each pair (A, C) with bytes_pair = total_size(A, C) > 0:
+      - C in N(A) or no viable mid: single 1-hop send between the source
+        and destination endpoints.
+      - else: 2-hop send through D = multihop_forwarder[(A, C)], each leg
+        billing bytes_pair (no aggregation across pairs sharing D). The
+        forward leg depends on the matching incoming recv at D.
+
+    Endpoint roles flip per phase:
+        dispatch  src = A, dst = C   (A -> C direct; A -> D -> C 2-hop)
+        combine   src = C, dst = A   (C -> A direct; C -> D -> A 2-hop)
+    """
+    sends: List[ChakraNode] = []
+    recvs: List[ChakraNode] = []
+    mid_recv_for_pair: Dict[Tuple[int, int], ChakraNode] = {}
+
+    def src_dst(A: int, C: int) -> Tuple[int, int]:
+        return (A, C) if phase == "dispatch" else (C, A)
+
+    # Pass 1: 1-hop direct + 2-hop first-leg pushes (src -> mid).
+    for A in range(ep_size):
+        nA = R.adjacency.get(A, set())
+        for C in range(ep_size):
+            if A == C:
+                continue
+            bytes_pair = R.total_size(A, C)
+            if bytes_pair <= 0:
+                continue
+            src, dst = src_dst(A, C)
+            D = None if C in nA else R.multihop_forwarder.get((A, C))
+            if D is None:
+                # Direct neighbour or no viable mid: single 1-hop src -> dst.
+                if src == rank:
+                    sends.append(make_send(idgen, rank, dst, bytes_pair,
+                                           f"{name_prefix}_{phase}_send_to_{dst}",
+                                           parents=[starter], ep_direct_route=True))
+                if dst == rank:
+                    recvs.append(make_recv(idgen, src, rank, bytes_pair,
+                                           f"{name_prefix}_{phase}_recv_from_{src}",
+                                           parents=[starter], ep_direct_route=True))
+                continue
+            # 2-hop src -> D -> dst, first leg src -> D.
+            if src == rank:
+                sends.append(make_send(idgen, rank, D, bytes_pair,
+                                       f"{name_prefix}_{phase}_mh_send_{src}_to_{D}_for_{dst}",
+                                       parents=[starter], ep_direct_route=True))
+            if D == rank:
+                rcv = make_recv(idgen, src, rank, bytes_pair,
+                                f"{name_prefix}_{phase}_mh_recv_at_{D}_from_{src}_for_{dst}",
+                                parents=[starter], ep_direct_route=True)
+                recvs.append(rcv)
+                mid_recv_for_pair[(A, C)] = rcv
+
+    # Pass 2: 2-hop second-leg forwards (mid -> dst), depending on pass-1 recv at mid.
+    for A in range(ep_size):
+        nA = R.adjacency.get(A, set())
+        for C in range(ep_size):
+            if A == C or C in nA:
+                continue
+            bytes_pair = R.total_size(A, C)
+            if bytes_pair <= 0:
+                continue
+            D = R.multihop_forwarder.get((A, C))
+            if D is None:
+                continue  # already covered as 1-hop fallback in pass 1
+            src, dst = src_dst(A, C)
+            if D == rank:
+                parent = mid_recv_for_pair.get((A, C), starter)
+                sends.append(make_send(idgen, rank, dst, bytes_pair,
+                                       f"{name_prefix}_{phase}_mh_fwd_{src}_to_{dst}_via_{D}",
+                                       parents=[parent], ep_direct_route=True))
+            if dst == rank:
+                recvs.append(make_recv(idgen, D, rank, bytes_pair,
+                                       f"{name_prefix}_{phase}_mh_fwd_recv_from_{D}_for_{src}",
+                                       parents=[starter], ep_direct_route=True))
+
+    return sends, recvs
+
+
+def emit_dispatch_multihop(idgen: IdGen, rank: int, ep_size: int,
+                           R: RoutingResult, starter: ChakraNode,
+                           name_prefix: str
+                           ) -> Tuple[List[ChakraNode], List[ChakraNode]]:
+    """Multi-hop expander dispatch, no piggyback aggregation. See _emit_multihop."""
+    return _emit_multihop(idgen, rank, ep_size, R, starter, name_prefix, "dispatch")
+
+
+def emit_combine_multihop(idgen: IdGen, rank: int, ep_size: int,
+                          R: RoutingResult, starter: ChakraNode,
+                          name_prefix: str
+                          ) -> Tuple[List[ChakraNode], List[ChakraNode]]:
+    """Multi-hop expander combine, mirror of emit_dispatch_multihop. See _emit_multihop."""
+    return _emit_multihop(idgen, rank, ep_size, R, starter, name_prefix, "combine")
+
+
+# Mode -> (emitter, byte-matrix builder) lookup, scoped per variant.
+#
+#   * SWITCH always uses (flat, flat). The switch is a single-stage shared
+#     bus / fat-tree where every (A, C) pair is exactly one hop, so a flat
+#     A->C send is the right thing on the wire.
+#
+#   * EXPANDER picks per --exp-{dispatch,combine}-mode:
+#       - "regular": multi-hop on real expander edges, no piggyback / pbfr
+#         aggregation. Per (A, C), 1-hop A->C if C in N(A), else a 2-hop
+#         A->D->C through a uniform random D in F(A, C). Every relay bills
+#         its full bytes_pair on both legs (no free-ride sharing).
+#       - "piggyback" (dispatch): A->D pushes carry both D's own tokens and
+#         all relay tokens through D. Greedy free-ride saves residual bytes
+#         when the chosen D already has the token in its dest_set.
+#       - "pbfr" (combine): in-network reduce — leaf C->D fuses into a
+#         single mid->root D->A (mirror of dispatch piggyback).
+SWITCH_DISPATCH = (emit_dispatch_flat, bytes_matrix_dispatch_flat)
+SWITCH_COMBINE  = (emit_combine_flat,  bytes_matrix_combine_flat)
+EXP_DISPATCH_MODES = {
+    "regular":   (emit_dispatch_multihop,   bytes_matrix_dispatch_multihop),
     "piggyback": (emit_dispatch_decomposed, bytes_matrix_dispatch_decomposed),
 }
-COMBINE_MODES = {
-    "regular": (emit_combine_flat, bytes_matrix_combine_flat),
-    "pbfr":    (emit_combine_pbfr, bytes_matrix_combine_pbfr),
+EXP_COMBINE_MODES = {
+    "regular": (emit_combine_multihop, bytes_matrix_combine_multihop),
+    "pbfr":    (emit_combine_pbfr,     bytes_matrix_combine_pbfr),
 }
 
 
-def compute_variant_bytes(R: RoutingResult, dispatch_mode: str,
-                          combine_mode: str, phase: str) -> Dict[str, dict]:
+def variant_emitters(variant: str, exp_dispatch_mode: str, exp_combine_mode: str):
+    """Return ((dispatch_emit, dispatch_bytes), (combine_emit, combine_bytes))
+    for `variant`. Switch is fixed-flat; expander reads the user-chosen modes."""
+    if variant == "switch":
+        return SWITCH_DISPATCH, SWITCH_COMBINE
+    if variant == "expander":
+        return (EXP_DISPATCH_MODES[exp_dispatch_mode],
+                EXP_COMBINE_MODES[exp_combine_mode])
+    raise ValueError(f"unknown variant: {variant}")
+
+
+def compute_variant_bytes(R: RoutingResult, variant: str,
+                          exp_dispatch_mode: str, exp_combine_mode: str,
+                          phase: str) -> Dict[str, dict]:
     """Per-collective {total, matrix} for one variant under one phase.
 
     Returns a dict like
@@ -767,15 +978,22 @@ def compute_variant_bytes(R: RoutingResult, dispatch_mode: str,
          "combine":  {"mode": "pbfr",      "total": 7494000000, "matrix": [[..]] }}
     Keys are present only for the collectives the phase actually emits.
     """
+    (dispatch_pair, combine_pair) = variant_emitters(
+        variant, exp_dispatch_mode, exp_combine_mode)
+    # Mode label for meta.json: switch is always flat; expander reflects flag.
+    if variant == "switch":
+        d_label, c_label = "flat", "flat"
+    else:
+        d_label, c_label = exp_dispatch_mode, exp_combine_mode
     out: Dict[str, dict] = {}
     if phase in ("dispatch", "both"):
-        M = DISPATCH_MODES[dispatch_mode][1](R)
-        out["dispatch"] = {"mode": dispatch_mode,
+        M = dispatch_pair[1](R)
+        out["dispatch"] = {"mode": d_label,
                            "total": int(M.sum()),
                            "matrix": M.tolist()}
     if phase in ("combine", "both"):
-        M = COMBINE_MODES[combine_mode][1](R)
-        out["combine"] = {"mode": combine_mode,
+        M = combine_pair[1](R)
+        out["combine"] = {"mode": c_label,
                           "total": int(M.sum()),
                           "matrix": M.tolist()}
     return out
@@ -883,18 +1101,24 @@ def parse_args() -> argparse.Namespace:
                     choices=("regular", "piggyback"),
                     default="piggyback",
                     help="Expander dispatch mode (default: piggyback = "
-                         "optimised). 'regular' = flat A->C sends to every "
-                         "destination (over multi-hop). 'piggyback' = "
-                         "decomposed A->D direct (incl. residual) + D->C "
-                         "forwards on direct expander edges. Switch always "
-                         "uses flat dispatch.")
+                         "optimised). 'regular' = multi-hop on real expander "
+                         "edges, no piggyback aggregation: each (A, C) pair "
+                         "is 1-hop A->C if C in N(A), else 2-hop A->D->C "
+                         "through a per-pair uniform random forwarder D in "
+                         "F(A, C). Every relay bills its full bytes_pair on "
+                         "BOTH legs (no free-ride). 'piggyback' = aggregated "
+                         "A->D direct (incl. residual) + D->C forwards on "
+                         "direct expander edges, with greedy free-ride. "
+                         "Switch always uses flat dispatch.")
     ap.add_argument("--exp-combine-mode",
                     choices=("regular", "pbfr"),
                     default="pbfr",
                     help="Expander combine mode (default: pbfr = optimised). "
-                         "'regular' = flat C->A inverse of dispatch. "
-                         "'pbfr' = leaf C->D + fused D->A in-network reduce. "
-                         "Switch always uses flat combine.")
+                         "'regular' = multi-hop C->D->A mirror of dispatch "
+                         "regular (per-pair uniform random forwarder, no "
+                         "fusion across pairs sharing D). 'pbfr' = leaf C->D "
+                         "+ fused D->A in-network reduce. Switch always uses "
+                         "flat combine.")
     ap.add_argument("--experts-compute",
                     choices=("sized", "none"),
                     default="sized",
@@ -1040,20 +1264,15 @@ def main() -> int:
         seed=args.seed,
     )
 
-    # Variant -> (dispatch_mode, combine_mode). Switch is always flat; expander
-    # uses whatever the user picked. The same lookup feeds both the trace
-    # generator (compose_rank w/ DISPATCH_MODES/COMBINE_MODES emitter) and the
-    # analytical byte matrix (DISPATCH_MODES/COMBINE_MODES matrix builder), so
-    # what's recorded in meta.json exactly matches the wire bytes.
-    variant_modes: Dict[str, Tuple[str, str]] = {
-        "switch":   ("regular", "regular"),
-        "expander": (args.exp_dispatch_mode, args.exp_combine_mode),
-    }
-
     # Per-(variant, collective) byte breakdown: total + 16x16 src->dst matrix.
+    # Switch is always flat; expander reads --exp-{dispatch,combine}-mode.
+    # The same variant_emitters() lookup feeds both the trace generator
+    # (compose_rank emitters) and the analytical byte matrix builder, so
+    # meta.json exactly matches the wire bytes.
     bytes_per_variant: Dict[str, Dict[str, dict]] = {
-        v: compute_variant_bytes(R, dm, cm, args.phase)
-        for v, (dm, cm) in variant_modes.items()
+        v: compute_variant_bytes(R, v, args.exp_dispatch_mode,
+                                  args.exp_combine_mode, args.phase)
+        for v in VARIANT_NAMES
     }
 
     print(f"== Bytes on the wire (analytical, phase={args.phase}) ==")
@@ -1095,9 +1314,10 @@ def main() -> int:
     print()
 
     # Build per-rank emitter callables for each variant via compose_rank.
-    def make_emit(dispatch_mode: str, combine_mode: str):
-        disp = DISPATCH_MODES[dispatch_mode][0]
-        comb = COMBINE_MODES[combine_mode][0]
+    def make_emit(variant: str):
+        (disp_pair, comb_pair) = variant_emitters(
+            variant, args.exp_dispatch_mode, args.exp_combine_mode)
+        disp, comb = disp_pair[0], comb_pair[0]
         return lambda r: compose_rank(r, args.ep_size, R, args.phase,
                                       disp, comb, "mb",
                                       experts_flops_per_rank,
@@ -1106,8 +1326,7 @@ def main() -> int:
     out_root = os.path.join(args.out_dir, args.name)
     for v in VARIANT_NAMES:
         out_dir = os.path.join(out_root, v)
-        write_variant(out_dir, args.name, args.ep_size,
-                      make_emit(*variant_modes[v]))
+        write_variant(out_dir, args.name, args.ep_size, make_emit(v))
         write_comm_groups(out_dir, args.ep_size)
         print(f"  wrote {v:9s} -> {os.path.relpath(out_dir, _REPO_ROOT)}/")
 
