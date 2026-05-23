@@ -15,20 +15,26 @@ Each invocation writes Chakra .et traces for two variants under one phase:
   switch    - shared-switch baseline.  Always flat dispatch (A -> C every
               destination) and flat combine (C -> A inverse), regardless of
               --exp-* flags.
-  expander  - real degree-8 expander on the 1D-FC network.  Dispatch and
-              combine modes are chosen independently:
-                --exp-dispatch-mode  regular   = multi-hop A -> D -> C through
-                                                 expander edges, no piggyback
-                                                 (per-pair uniform random D in
-                                                 F(A,C); every relay bills its
-                                                 full bytes on both legs)
-                                     piggyback = aggregated A -> D direct +
-                                                 D -> C forwards w/ greedy
-                                                 free-ride on residuals
-                --exp-combine-mode   regular   = multi-hop C -> D -> A
-                                                 (mirror of dispatch regular)
-                                     pbfr      = leaf C -> D + fused D -> A
-                                                 (in-network reduce)
+  expander  - real degree-8 expander on the 1D-FC network.  Both modes use
+              aggregated A -> D direct + D -> C forwards on direct expander
+              edges; what changes is the per-token mid selection:
+                --exp-dispatch-mode  piggyback = greedy free-ride: prefer D in
+                                                 F(A,C) ∩ dest_set(t) so the
+                                                 A->D push already exists for
+                                                 D's own consumption; A->D
+                                                 residuals dedupped per
+                                                 (token, D).
+                                     regular   = uniform pick from F(A, C),
+                                                 every (token, C, D) relay
+                                                 event bills its own A->D byte
+                                                 (no greedy, no dedup).
+                --exp-combine-mode   pbfr      = leaf C -> D + fused D -> A
+                                                 in-network reduce mirror of
+                                                 dispatch piggyback.
+                                     regular   = same trace structure, but
+                                                 the residual-not-dedupped
+                                                 routing decisions inflate
+                                                 D -> A bytes accordingly.
 
 --phase {dispatch, combine, both} controls which collectives appear in the
 trace (applies to both variants).
@@ -234,17 +240,6 @@ class RoutingResult:
     # token routed to two experts at r counts twice. Used to size the FFN
     # COMP_NODE between dispatch and combine in phase=both runs.
     expert_apps_per_rank: Dict[int, int]
-    # adjacency[r]: 1-hop expander neighbours of rank r. Threaded through so
-    # the multi-hop emitters (--exp-*-mode regular) can decide per (A, C)
-    # whether to emit a 1-hop send or a 2-hop send via a forwarder.
-    adjacency: Dict[int, Set[int]]
-    # multihop_forwarder[(A, C)]: per-pair uniform random forwarder D in
-    # F(A, C) = N(A) ∩ N(C), populated for every non-neighbour (A, C) with
-    # bytes > 0 and at least one viable mid. Used by the multi-hop expander
-    # mode (no piggyback aggregation, no greedy free-ride). Pairs with
-    # F(A, C) == empty are absent from this dict; emitters fall back to a
-    # 1-hop A->C send for those (rare; logged on gen).
-    multihop_forwarder: Dict[Tuple[int, int], int]
     # per-pair stats for meta.json
     pair_stats: Dict[Tuple[int, int], Dict[str, float]]
 
@@ -291,6 +286,7 @@ def compute_per_token_routing(
     dirichlet_alpha: float,
     mid_policy: str,
     seed: int,
+    exp_dispatch_mode: str,
 ) -> RoutingResult:
     """Run the per-token routing simulation and aggregate counts.
 
@@ -303,13 +299,25 @@ def compute_per_token_routing(
           - else:
               F = N(A) ∩ N(C)
               if F empty: skip (will fall back to plain multi-hop on the wire)
-              # Greedy free-ride mid selection:
-              if F ∩ dest_set non-empty:
-                  D = sample from F ∩ dest_set  (no residual: A->D push already exists)
-              else:
-                  D = sample from F             (residual: A has to push token to D)
-                  if D ∉ residual_D_seen[t]: residual_count[A][D] += 1
+              D = pick_forwarder(F, dest_set, exp_dispatch_mode):
+                piggyback   prefer F ∩ dest_set (free ride; A->D push exists
+                            for D's own consumption); fall back to F.
+                regular     uniform from F (no greedy filter — every multi-hop
+                            relay bills A->D).
               forward_count[A][D][C] += 1
+              if D ∉ dest_set:
+                  bill A->D residual:
+                    piggyback dedupes per (token, D) so multiple multi-hop
+                              C's relayed through the same D collapse into
+                              one A->D push;
+                    regular   does not dedupe — every (token, C, D) relay
+                              event bills its own A->D byte (matches the
+                              "no piggyback aggregation" semantic).
+
+    The same per-token decisions feed both dispatch and combine emitters; the
+    expander mode chosen here therefore drives both --exp-dispatch-mode and
+    --exp-combine-mode. (Mixing across modes would model an unrealistic
+    half-optimised system.)
     """
     assert num_experts % ep_size == 0, "num_experts must be divisible by ep_size"
     experts_per_gpu = num_experts // ep_size
@@ -386,13 +394,15 @@ def compute_per_token_routing(
                     # piggyback variant (caller treats missing forwards as
                     # leftover A->C bytes).
                     continue
-                # Greedy "free-ride" mid selection: prefer forwarders D that are
-                # already in dest_set (the A->D push exists for D's own token
-                # consumption, so the relay costs no extra A->D wire bytes).
-                # Only fall back to F \ dest_set when *all* of F is outside the
-                # token's destination set, in which case residual fires.
-                F_in_S = F & dest_set
-                candidates = sorted(F_in_S) if F_in_S else sorted(F)
+                # Mid selection. Piggyback prefers F ∩ dest_set (the A->D push
+                # exists already for D's own consumption, so the relay rides
+                # for free); regular skips that filter and picks uniformly
+                # from F so every relay bills its full A->D byte.
+                if exp_dispatch_mode == "piggyback":
+                    F_in_S = F & dest_set
+                    candidates = sorted(F_in_S) if F_in_S else sorted(F)
+                else:  # regular
+                    candidates = sorted(F)
                 if mid_policy == "uniform":
                     D = py_rng.choice(candidates)
                 else:
@@ -402,11 +412,16 @@ def compute_per_token_routing(
                     else:
                         D = candidates[int(rng.choice(len(candidates), p=weights / weights.sum()))]
                 forward_count[A][D][C] += 1
-                # Bill A->D residual ONLY the first time this token uses D as a
-                # forwarder while D is not naturally in the token's dest set.
-                if D not in dest_set and D not in residual_D_seen:
-                    residual_count[A][D] += 1
-                    residual_D_seen.add(D)
+                # Bill A->D residual when D is not naturally in the token's
+                # dest set. Piggyback dedupes per (token, D); regular bills
+                # every (token, C, D) relay separately.
+                if D not in dest_set:
+                    if exp_dispatch_mode == "piggyback":
+                        if D not in residual_D_seen:
+                            residual_count[A][D] += 1
+                            residual_D_seen.add(D)
+                    else:  # regular
+                        residual_count[A][D] += 1
 
         # Per-pair stats for meta.json. Aggregate empirical f_pig is reported at
         # the per-source level (sum over all C), since residual_count is tracked
@@ -423,27 +438,6 @@ def compute_per_token_routing(
                 "forwarded_tokens": piggyback_via,
             }
 
-    # Per-pair multi-hop forwarder pick (used only by --exp-*-mode regular).
-    # Independent of the per-token greedy free-ride choice in the loop above:
-    # for each non-neighbour (A, C) with bytes > 0 and a non-empty F(A, C),
-    # we sample one D uniformly with the same py_rng so the choice is
-    # deterministic given --seed. Per-pair (not per-token) because the
-    # multi-hop semantics in MLSynth are "flat A->C send packet-sprayed
-    # over F(A, C) hops" — the microbench compresses packet spray into a
-    # single bulk forwarder per pair, which gives the same aggregate per-
-    # link bytes in expectation.
-    multihop_forwarder: Dict[Tuple[int, int], int] = {}
-    for A in range(ep_size):
-        for C in range(ep_size):
-            if A == C or C in adjacency.get(A, set()):
-                continue
-            if total_count[A].get(C, 0) <= 0:
-                continue
-            F = adjacency.get(A, set()) & adjacency.get(C, set())
-            if not F:
-                continue  # gen warns elsewhere; emitters fall back to flat A->C
-            multihop_forwarder[(A, C)] = py_rng.choice(sorted(F))
-
     return RoutingResult(
         ep_size=ep_size,
         bytes_per_token=bytes_per_token,
@@ -453,8 +447,6 @@ def compute_per_token_routing(
         multi_count={a: dict(d) for a, d in multi_count.items()},
         total_count={a: dict(d) for a, d in total_count.items()},
         expert_apps_per_rank=expert_apps_per_rank,
-        adjacency={a: set(s) for a, s in adjacency.items()},
-        multihop_forwarder=multihop_forwarder,
         pair_stats=pair_stats,
     )
 
@@ -462,24 +454,27 @@ def compute_per_token_routing(
 # ---------------------------------------------------------------------------
 # Trace emission (per variant, per rank)
 #
-# Six emission primitives, each returning (sends, recvs) using the supplied
+# Four emission primitives, each returning (sends, recvs) using the supplied
 # IdGen. compose_rank chains them under a starter / combine_starter compute
 # according to --phase.
 #
 #   emit_dispatch_flat        flat A -> C dispatch (every destination, 1 hop)
-#   emit_dispatch_decomposed  piggyback A -> D direct + D -> C forwards (with
-#                             greedy free-ride on residual relay bytes)
-#   emit_dispatch_multihop    no-piggyback expander dispatch: A -> C if direct,
-#                             else 2-hop A -> D -> C through a per-pair uniform
-#                             random forwarder. No byte aggregation.
+#   emit_dispatch_decomposed  expander dispatch: aggregated A -> D direct
+#                             (incl. residual) + D -> C forwards on direct
+#                             expander edges. Used for both --exp-dispatch-
+#                             mode piggyback and regular; the byte split
+#                             between direct and residual is what the mode
+#                             actually changes.
 #   emit_combine_flat         flat C -> A combine (inverse of dispatch_flat)
-#   emit_combine_pbfr         in-network reduce: C -> D leaf + fused D -> A
-#   emit_combine_multihop     no-pbfr expander combine: 2-hop C -> D -> A,
-#                             mirror of dispatch_multihop.
+#   emit_combine_pbfr         expander combine: leaf C -> D + fused D -> A.
+#                             Used for both --exp-combine-mode pbfr and
+#                             regular; the routing decisions baked into
+#                             RoutingResult are what change between modes.
 #
-# Switch is hard-wired to (flat, flat). The expander variant picks one of
-# {multihop, decomposed} for dispatch and one of {multihop, pbfr} for combine
-# through SWITCH_DISPATCH/SWITCH_COMBINE/EXP_DISPATCH_MODES/EXP_COMBINE_MODES.
+# Switch is hard-wired to the two flat primitives. Both expander modes share
+# the same emitter pair; what differs across modes is the per-token routing
+# decisions in compute_per_token_routing (greedy free-ride + dedup vs.
+# uniform F + no dedup), which feed the emitters via RoutingResult.
 # ---------------------------------------------------------------------------
 
 
@@ -792,168 +787,28 @@ def bytes_matrix_combine_pbfr(R: RoutingResult) -> np.ndarray:
     return M
 
 
-def _bytes_matrix_multihop(R: RoutingResult, phase: str) -> np.ndarray:
-    """Shared 2-hop bytes matrix for dispatch ('dispatch') and combine
-    ('combine'). Endpoint roles flip per phase: dispatch bills src=A,
-    dst=C; combine bills src=C, dst=A. Every multi-hop pair bills its full
-    bytes_pair on BOTH legs (no aggregation across pairs sharing D). Pairs
-    where F(A, C) is empty fall back to a 1-hop bill (rare; matches the
-    emitter)."""
-    M = np.zeros((R.ep_size, R.ep_size), dtype=np.int64)
-    for A in range(R.ep_size):
-        nA = R.adjacency.get(A, set())
-        for C in range(R.ep_size):
-            if A == C:
-                continue
-            bytes_pair = R.total_size(A, C)
-            if bytes_pair <= 0:
-                continue
-            src, dst = (A, C) if phase == "dispatch" else (C, A)
-            D = None if C in nA else R.multihop_forwarder.get((A, C))
-            if D is None:
-                M[src, dst] += bytes_pair
-                continue
-            M[src, D]   += bytes_pair
-            M[D,   dst] += bytes_pair
-    return M
-
-
-def bytes_matrix_dispatch_multihop(R: RoutingResult) -> np.ndarray:
-    """Multi-hop expander dispatch bytes (see _bytes_matrix_multihop)."""
-    return _bytes_matrix_multihop(R, "dispatch")
-
-
-def bytes_matrix_combine_multihop(R: RoutingResult) -> np.ndarray:
-    """Multi-hop expander combine bytes (see _bytes_matrix_multihop)."""
-    return _bytes_matrix_multihop(R, "combine")
-
-
-def _emit_multihop(idgen: IdGen, rank: int, ep_size: int,
-                   R: RoutingResult, starter: ChakraNode, name_prefix: str,
-                   phase: str
-                   ) -> Tuple[List[ChakraNode], List[ChakraNode]]:
-    """Shared 2-hop expander emitter for dispatch (phase='dispatch') and
-    combine (phase='combine').
-
-    For each pair (A, C) with bytes_pair = total_size(A, C) > 0:
-      - C in N(A) or no viable mid: single 1-hop send between the source
-        and destination endpoints.
-      - else: 2-hop send through D = multihop_forwarder[(A, C)], each leg
-        billing bytes_pair (no aggregation across pairs sharing D). The
-        forward leg depends on the matching incoming recv at D.
-
-    Endpoint roles flip per phase:
-        dispatch  src = A, dst = C   (A -> C direct; A -> D -> C 2-hop)
-        combine   src = C, dst = A   (C -> A direct; C -> D -> A 2-hop)
-    """
-    sends: List[ChakraNode] = []
-    recvs: List[ChakraNode] = []
-    mid_recv_for_pair: Dict[Tuple[int, int], ChakraNode] = {}
-
-    def src_dst(A: int, C: int) -> Tuple[int, int]:
-        return (A, C) if phase == "dispatch" else (C, A)
-
-    # Pass 1: 1-hop direct + 2-hop first-leg pushes (src -> mid).
-    for A in range(ep_size):
-        nA = R.adjacency.get(A, set())
-        for C in range(ep_size):
-            if A == C:
-                continue
-            bytes_pair = R.total_size(A, C)
-            if bytes_pair <= 0:
-                continue
-            src, dst = src_dst(A, C)
-            D = None if C in nA else R.multihop_forwarder.get((A, C))
-            if D is None:
-                # Direct neighbour or no viable mid: single 1-hop src -> dst.
-                if src == rank:
-                    sends.append(make_send(idgen, rank, dst, bytes_pair,
-                                           f"{name_prefix}_{phase}_send_to_{dst}",
-                                           parents=[starter], ep_direct_route=True))
-                if dst == rank:
-                    recvs.append(make_recv(idgen, src, rank, bytes_pair,
-                                           f"{name_prefix}_{phase}_recv_from_{src}",
-                                           parents=[starter], ep_direct_route=True))
-                continue
-            # 2-hop src -> D -> dst, first leg src -> D.
-            if src == rank:
-                sends.append(make_send(idgen, rank, D, bytes_pair,
-                                       f"{name_prefix}_{phase}_mh_send_{src}_to_{D}_for_{dst}",
-                                       parents=[starter], ep_direct_route=True))
-            if D == rank:
-                rcv = make_recv(idgen, src, rank, bytes_pair,
-                                f"{name_prefix}_{phase}_mh_recv_at_{D}_from_{src}_for_{dst}",
-                                parents=[starter], ep_direct_route=True)
-                recvs.append(rcv)
-                mid_recv_for_pair[(A, C)] = rcv
-
-    # Pass 2: 2-hop second-leg forwards (mid -> dst), depending on pass-1 recv at mid.
-    for A in range(ep_size):
-        nA = R.adjacency.get(A, set())
-        for C in range(ep_size):
-            if A == C or C in nA:
-                continue
-            bytes_pair = R.total_size(A, C)
-            if bytes_pair <= 0:
-                continue
-            D = R.multihop_forwarder.get((A, C))
-            if D is None:
-                continue  # already covered as 1-hop fallback in pass 1
-            src, dst = src_dst(A, C)
-            if D == rank:
-                parent = mid_recv_for_pair.get((A, C), starter)
-                sends.append(make_send(idgen, rank, dst, bytes_pair,
-                                       f"{name_prefix}_{phase}_mh_fwd_{src}_to_{dst}_via_{D}",
-                                       parents=[parent], ep_direct_route=True))
-            if dst == rank:
-                recvs.append(make_recv(idgen, D, rank, bytes_pair,
-                                       f"{name_prefix}_{phase}_mh_fwd_recv_from_{D}_for_{src}",
-                                       parents=[starter], ep_direct_route=True))
-
-    return sends, recvs
-
-
-def emit_dispatch_multihop(idgen: IdGen, rank: int, ep_size: int,
-                           R: RoutingResult, starter: ChakraNode,
-                           name_prefix: str
-                           ) -> Tuple[List[ChakraNode], List[ChakraNode]]:
-    """Multi-hop expander dispatch, no piggyback aggregation. See _emit_multihop."""
-    return _emit_multihop(idgen, rank, ep_size, R, starter, name_prefix, "dispatch")
-
-
-def emit_combine_multihop(idgen: IdGen, rank: int, ep_size: int,
-                          R: RoutingResult, starter: ChakraNode,
-                          name_prefix: str
-                          ) -> Tuple[List[ChakraNode], List[ChakraNode]]:
-    """Multi-hop expander combine, mirror of emit_dispatch_multihop. See _emit_multihop."""
-    return _emit_multihop(idgen, rank, ep_size, R, starter, name_prefix, "combine")
-
-
 # Mode -> (emitter, byte-matrix builder) lookup, scoped per variant.
 #
 #   * SWITCH always uses (flat, flat). The switch is a single-stage shared
 #     bus / fat-tree where every (A, C) pair is exactly one hop, so a flat
 #     A->C send is the right thing on the wire.
 #
-#   * EXPANDER picks per --exp-{dispatch,combine}-mode:
-#       - "regular": multi-hop on real expander edges, no piggyback / pbfr
-#         aggregation. Per (A, C), 1-hop A->C if C in N(A), else a 2-hop
-#         A->D->C through a uniform random D in F(A, C). Every relay bills
-#         its full bytes_pair on both legs (no free-ride sharing).
-#       - "piggyback" (dispatch): A->D pushes carry both D's own tokens and
-#         all relay tokens through D. Greedy free-ride saves residual bytes
-#         when the chosen D already has the token in its dest_set.
-#       - "pbfr" (combine): in-network reduce — leaf C->D fuses into a
-#         single mid->root D->A (mirror of dispatch piggyback).
+#   * EXPANDER reuses the same decomposed dispatch + pbfr combine emitters
+#     for both --exp-*-mode values; what differs is the RoutingResult fed
+#     into them, which compute_per_token_routing builds according to
+#     `exp_dispatch_mode`. The trace structure (one A->D direct send per
+#     direct neighbour with aggregated bytes; one D->C forward per (A, D, C)
+#     with a non-zero relay) is identical, so the trace-overhead component
+#     of wall time is the same; only the per-link byte volumes differ.
 SWITCH_DISPATCH = (emit_dispatch_flat, bytes_matrix_dispatch_flat)
 SWITCH_COMBINE  = (emit_combine_flat,  bytes_matrix_combine_flat)
 EXP_DISPATCH_MODES = {
-    "regular":   (emit_dispatch_multihop,   bytes_matrix_dispatch_multihop),
+    "regular":   (emit_dispatch_decomposed, bytes_matrix_dispatch_decomposed),
     "piggyback": (emit_dispatch_decomposed, bytes_matrix_dispatch_decomposed),
 }
 EXP_COMBINE_MODES = {
-    "regular": (emit_combine_multihop, bytes_matrix_combine_multihop),
-    "pbfr":    (emit_combine_pbfr,     bytes_matrix_combine_pbfr),
+    "regular": (emit_combine_pbfr, bytes_matrix_combine_pbfr),
+    "pbfr":    (emit_combine_pbfr, bytes_matrix_combine_pbfr),
 }
 
 
@@ -1101,24 +956,27 @@ def parse_args() -> argparse.Namespace:
                     choices=("regular", "piggyback"),
                     default="piggyback",
                     help="Expander dispatch mode (default: piggyback = "
-                         "optimised). 'regular' = multi-hop on real expander "
-                         "edges, no piggyback aggregation: each (A, C) pair "
-                         "is 1-hop A->C if C in N(A), else 2-hop A->D->C "
-                         "through a per-pair uniform random forwarder D in "
-                         "F(A, C). Every relay bills its full bytes_pair on "
-                         "BOTH legs (no free-ride). 'piggyback' = aggregated "
-                         "A->D direct (incl. residual) + D->C forwards on "
-                         "direct expander edges, with greedy free-ride. "
+                         "optimised). Both modes emit aggregated A->D direct "
+                         "+ D->C forwards on direct expander edges; the mode "
+                         "controls the per-token mid selection. 'piggyback' "
+                         "applies greedy free-ride (prefer D in F(A,C) ∩ "
+                         "dest_set(t)) and dedupes A->D residuals per "
+                         "(token, D). 'regular' picks D uniformly from F(A,C) "
+                         "and bills every (token, C, D) relay separately. "
                          "Switch always uses flat dispatch.")
     ap.add_argument("--exp-combine-mode",
                     choices=("regular", "pbfr"),
                     default="pbfr",
                     help="Expander combine mode (default: pbfr = optimised). "
-                         "'regular' = multi-hop C->D->A mirror of dispatch "
-                         "regular (per-pair uniform random forwarder, no "
-                         "fusion across pairs sharing D). 'pbfr' = leaf C->D "
-                         "+ fused D->A in-network reduce. Switch always uses "
-                         "flat combine.")
+                         "Both modes emit leaf C->D forwards + fused D->A "
+                         "returns. 'pbfr' bills D->A bytes mirroring the "
+                         "dispatch piggyback push (in-network reduced); "
+                         "'regular' inherits the regular dispatch routing "
+                         "decisions, so D->A bytes inflate by the un-dedupped "
+                         "residual count. Pair the same setting on both "
+                         "flags (piggyback+pbfr or regular+regular) for a "
+                         "well-defined ablation. Switch always uses flat "
+                         "combine.")
     ap.add_argument("--experts-compute",
                     choices=("sized", "none"),
                     default="sized",
@@ -1250,6 +1108,19 @@ def main() -> int:
         print(f"  experts:    {args.experts_compute} (intermediate={args.intermediate_size})")
     print()
 
+    # `--exp-dispatch-mode` drives the per-token mid-selection rule (greedy
+    # free-ride + dedup vs uniform F + no dedup). `--exp-combine-mode` is
+    # documented separately for clarity but the per-token decisions feed
+    # both halves of the trace, so a half-optimised mix (e.g. dispatch
+    # piggyback + combine regular) isn't a real configuration; we just
+    # surface the mismatch as a warning rather than fail.
+    if (args.exp_dispatch_mode, args.exp_combine_mode) not in {
+            ("piggyback", "pbfr"), ("regular", "regular")}:
+        print(f"[warn] --exp-dispatch-mode={args.exp_dispatch_mode} paired with "
+              f"--exp-combine-mode={args.exp_combine_mode} mixes optimisation "
+              f"levels; the routing decisions baked into the trace follow "
+              f"--exp-dispatch-mode.", file=sys.stderr)
+
     R = compute_per_token_routing(
         ep_size=args.ep_size,
         num_experts=args.num_experts,
@@ -1262,6 +1133,7 @@ def main() -> int:
         dirichlet_alpha=args.dirichlet_alpha,
         mid_policy=args.mid_policy,
         seed=args.seed,
+        exp_dispatch_mode=args.exp_dispatch_mode,
     )
 
     # Per-(variant, collective) byte breakdown: total + 16x16 src->dst matrix.

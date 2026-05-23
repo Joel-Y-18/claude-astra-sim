@@ -91,32 +91,40 @@ collectives appear in the trace, applied to **both** variants.
 
 `--exp-dispatch-mode {regular, piggyback}` (default `piggyback`):
 
-- `regular`   — multi-hop on real expander edges, **no piggyback aggregation**.
-                Per `(A, C)`: 1-hop `A -> C` if `C ∈ N(A)`, else 2-hop
-                `A -> D -> C` through a per-pair uniform random forwarder
-                `D ∈ F(A, C) = N(A) ∩ N(C)`. Every relay bills its full
-                `bytes_per_pair` on **both** legs (no free-ride sharing
-                across pairs that happen to pick the same `D`). The forward
-                depends only on the matching `A -> D` recv at `D`. Pairs
-                with empty `F(A, C)` (rare) fall back to a 1-hop A->C.
-                This is the "no piggyback" baseline — what MLSynth would
-                produce by handing a flat A->C trace to ASTRA-Sim with an
-                `--ep-routes-file` that splits the send into 2-hop paths.
-- `piggyback` — aggregated `A -> D` direct (incl. residual) + `D -> C`
-                forwards on direct expander edges, with **greedy free-ride**
-                on relay residuals. Each forward depends only on the
-                corresponding `A -> D` recv at `D`.
+Both modes emit the same trace structure — aggregated `A -> D` direct
+sends followed by per-`(A, D, C)` `D -> C` forwards — what changes is
+the per-token mid-selection rule, which controls the `A -> D` byte split
+between direct and residual.
+
+- `piggyback` — for each multi-hop `(token, C)`:
+  - Prefer `D ∈ F(A, C) ∩ dest_set(t)` ("greedy free-ride": the `A -> D`
+    push exists already for `D`'s own consumption, so the relay rides
+    for free without billing residual).
+  - If `F ∩ dest_set` is empty, fall back to `D ∈ F(A, C)` and bill
+    `residual_count[A][D] += 1`, **at most once per (token, D)** (dedup)
+    so multiple multi-hop `C`s relayed through the same `D` collapse
+    into one `A -> D` push.
+- `regular`   — same loop, with both optimisations turned off:
+  - Pick `D` uniformly from `F(A, C)`, no `dest_set` filter.
+  - Bill `residual_count[A][D]` for **every** `(token, C, D)` relay
+    where `D ∉ dest_set(t)` — no dedup. Random uniform picks still
+    occasionally land on `D ∈ dest_set` (so the `A -> D` push exists
+    anyway and the relay costs no extra byte); that is a fact about
+    the wire, not an optimisation, so it always reduces the residual
+    whether or not greedy is on.
+
+At K=1 the two modes degenerate to the same routing decisions: every
+token has only one destination, so `F ∩ dest_set` is always empty and
+the per-token dedup never fires. Their traces are byte-for-byte and
+wall-for-wall identical at K=1.
 
 ### Expander combine mode
 
-`--exp-combine-mode {regular, pbfr}` (default `pbfr`):
-
-- `regular` — multi-hop `C -> D -> A` mirror of dispatch `regular`. Same
-              per-pair uniform random forwarder, same "no fusion across
-              pairs sharing D" billing. This is the "no pbfr" baseline.
-- `pbfr`    — leaf `C -> D` + fused `D -> A` in-network reduce. The
-              fused `D -> A` send depends on every leaf `C -> D` recv at `D`
-              for that root `A`, so the reduce is a pure data dependency.
+`--exp-combine-mode {regular, pbfr}` (default `pbfr`). Both modes emit
+leaf `C -> D` forwards followed by fused `D -> A` returns; the byte
+volumes inherit from `--exp-dispatch-mode`. Pair the same level on both
+flags (`piggyback`+`pbfr` or `regular`+`regular`) for a well-defined
+comparison; mixing emits a warning.
 
 ### Experts FFN compute (phase=both only)
 
@@ -158,29 +166,26 @@ compute-bound under the system config's roofline (peak 800 TFLOPS / mem-bw
 | `--mid-policy {uniform, mass_weighted}` | `uniform` | Inside the greedy free-ride candidate set (see below). |
 | `--seed <int>`         | `0xdeadbeef` | Decimal or `0x...` hex; controls *all* randomness. |
 
-## Per-token algorithm (greedy free-ride)
+## Per-token algorithm
 
 For each source `A` and each of its `T` tokens:
 
 1. Sample `K` experts → unique destination GPU set `D(t)` (excludes `A`).
 2. For each `C ∈ D(t)`:
-   - if `C ∈ N(A)` (1-hop): direct `A -> C`.
-   - else (multi-hop): let `F = N(A) ∩ N(C)`. Pick mid `D` greedily:
-     - if `F ∩ D(t)` is non-empty, pick `D` from `F ∩ D(t)` (free ride —
-       the `A -> D` push exists already for `D`'s own consumption).
-     - else, pick `D` from `F` and bill `residual_count[A][D] += 1`,
-       **at most once per (token, D)** so multiple multi-hop `C`s relayed
-       through the same `D` don't double-count.
+   - if `C ∈ N(A)` (1-hop): bump `direct_count[A][C]`.
+   - else (multi-hop): let `F = N(A) ∩ N(C)`. Pick mid `D`:
+     - `piggyback`: prefer `D ∈ F ∩ D(t)`; fall back to `D ∈ F`. Bill
+       `residual_count[A][D]` only if `D ∉ D(t)`, and dedup per
+       `(token, D)` so multiple multi-hop `C`s through the same `D`
+       collapse into a single `A -> D` push.
+     - `regular`: pick `D` uniformly from `F` (no greedy filter). Bill
+       `residual_count[A][D]` for every `(token, C, D)` with
+       `D ∉ D(t)`, no dedup.
+3. `forward_count[A][D][C] += 1` in either case.
 
-`pbfr` reuses the same per-token decisions in reverse: the same mid `D` is
-the fusion point in combine, so `D->A_fused` wire bytes equal `A->D` direct
-dispatch bytes (incl. residual).
-
-`--exp-{dispatch,combine}-mode regular` bypasses the greedy filter: for
-each non-neighbour `(A, C)`, one `D` is sampled uniformly from `F(A, C)`
-once for the whole layer (same `--seed` rng), and every relay bills its
-full `bytes_per_pair` on both legs (no free-ride sharing across pairs
-that pick the same `D`).
+Combine reuses the same routing decisions in reverse: the same mid `D` is
+the fusion point in the `pbfr` (or `regular`) emit, so `D -> A_fused`
+wire bytes equal `A -> D` direct dispatch bytes for that mode.
 
 ## Outputs
 
@@ -272,41 +277,46 @@ extern/MLSynth/mlsynth_venv/bin/python oric/microbench/gen_microbench.py \
 DSv3-default, 16-node degree-8 expander, 100 GB/s/edge, sized FFN at
 `i=2048`. Per cell: median wall across 5 seeds, mean bytes; deltas are vs
 the switch baseline. `piggyback` = `--exp-dispatch-mode piggyback
---exp-combine-mode pbfr` (the default optimised expander); `regular` =
-`--exp-dispatch-mode regular --exp-combine-mode regular` (no piggyback,
-no in-network reduce).
+--exp-combine-mode pbfr`; `regular` = `--exp-dispatch-mode regular
+--exp-combine-mode regular`.
 
 | K | phase    | switch ms | piggyback ms (Δ% / bytes Δ%) | regular ms (Δ% / bytes Δ%) |
 |---|----------|----------:|------------------------------:|---------------------------:|
-| 1 | dispatch |  0.96 ms  | 1.42 (+47.9% / +46.7%)        | 2.27 (+136.5% / +46.7%)    |
-| 1 | combine  |  0.91 ms  | 1.45 (+59.3% / +46.7%)        | 2.30 (+152.7% / +46.7%)    |
-| 1 | both     |  2.40 ms  | 3.43 (+42.9% / +46.7%)        | 5.13 (+113.8% / +46.7%)    |
-| 2 | dispatch |  1.82 ms  | 2.47 (+35.7% / +32.9%)        | 4.93 (+170.9% / +46.8%)    |
-| 2 | combine  |  1.79 ms  | 2.47 (+38.0% / +32.9%)        | 4.93 (+175.4% / +46.8%)    |
-| 2 | both     |  4.63 ms  | 6.08 (+31.3% / +32.9%)        | 10.95 (+136.5% / +46.8%)   |
-| 4 | dispatch |  3.17 ms  | 3.96 (+24.9% / +17.2%)        | 9.06 (+185.8% / +46.6%)    |
-| 4 | combine  |  3.21 ms  | 3.99 (+24.3% / +17.2%)        | 9.06 (+182.2% / +46.6%)    |
-| 4 | both     |  8.27 ms  | 10.31 (+24.7% / +17.2%)       | 20.24 (+144.7% / +46.6%)   |
-| 8 | dispatch |  5.33 ms  | 6.15 (+15.4% / +5.5%)         | 14.41 (+170.4% / +46.7%)   |
-| 8 | combine  |  5.31 ms  | 6.25 (+17.7% / +5.5%)         | 14.41 (+171.4% / +46.7%)   |
-| 8 | both     | 15.13 ms  | 17.32 (+14.5% / +5.5%)        | 33.45 (+121.1% / +46.7%)   |
+| 1 | dispatch |  0.96 ms  | 1.42 (+47.9% / +46.7%)        | 1.42 (+47.9% / +46.7%)     |
+| 1 | combine  |  0.91 ms  | 1.45 (+59.3% / +46.7%)        | 1.45 (+59.3% / +46.7%)     |
+| 1 | both     |  2.40 ms  | 3.43 (+42.9% / +46.7%)        | 3.43 (+42.9% / +46.7%)     |
+| 2 | dispatch |  1.82 ms  | 2.47 (+35.7% / +32.9%)        | 2.66 (+46.2% / +43.7%)     |
+| 2 | combine  |  1.79 ms  | 2.47 (+38.0% / +32.9%)        | 2.66 (+48.6% / +43.7%)     |
+| 2 | both     |  4.63 ms  | 6.08 (+31.3% / +32.9%)        | 6.46 (+39.5% / +43.7%)     |
+| 4 | dispatch |  3.17 ms  | 3.96 (+24.9% / +17.2%)        | 4.77 (+50.5% / +38.2%)     |
+| 4 | combine  |  3.21 ms  | 3.99 (+24.3% / +17.2%)        | 4.77 (+48.6% / +38.2%)     |
+| 4 | both     |  8.27 ms  | 10.31 (+24.7% / +17.2%)       | 11.85 (+43.3% / +38.2%)    |
+| 8 | dispatch |  5.33 ms  | 6.15 (+15.4% / +5.5%)         | 7.86 (+47.5% / +29.3%)     |
+| 8 | combine  |  5.31 ms  | 6.25 (+17.7% / +5.5%)         | 7.86 (+48.0% / +29.3%)     |
+| 8 | both     | 15.13 ms  | 17.32 (+14.5% / +5.5%)        | 18.37 (+33.8% / +29.3%)    |
 
 Variance across the 5 seeds is small: byte stdev ≤ 0.3 % of the mean,
 wall stdev 2–9 % depending on phase (worst at K=1 phase=combine).
 
 Observations:
 
-- **`regular` byte overhead is ~constant at +46.7 %**, set by the
-  topology-determined multi-hop fraction `(N − 1 − degree) / (N − 1) =
-  7/15`. Every multi-hop pair pays double bytes regardless of K because
-  there is no aggregation across pairs sharing a forwarder.
+- **K=1 piggyback ≡ regular** to the byte and the millisecond. Every
+  token has a single destination, so the greedy free-ride filter has
+  nothing to pick (`F ∩ dest_set` is always empty) and the per-token
+  residual dedup never fires. The two modes' routing decisions are
+  identical, so the trace and bytes are identical.
 - **`piggyback` byte overhead drops sharply with K** (+46.7 % at K=1 →
-  +5.5 % at K=8). The greedy free-ride mid choice depends on `F ∩ D(t)`
-  being non-empty; higher K makes `D(t)` cover more of `N(A)`, so most
-  relays ride for free. At K=1 every multi-hop pair is a forced residual.
-- **Wall overhead tracks bytes** for piggyback. For `regular` wall blows
-  up further (+120-185 %): unaggregated per-pair sends serialise on
-  shared mids, so wall outpaces the byte penalty.
+  +5.5 % at K=8): higher K makes `D(t)` cover more of `N(A)`, so most
+  multi-hop relays land on a `D` already in `dest_set` and ride for
+  free without billing residual.
+- **`regular` byte overhead also drops with K** (+46.7 % → +29.3 %), but
+  more slowly: random uniform picks accidentally land in `dest_set`
+  with probability `|F ∩ dest_set| / |F|`, which grows with K but more
+  weakly than greedy's directed pick.
+- **Wall overhead for `regular` is roughly flat across K** (+43–50 %)
+  because the trace structure is the same as piggyback (same node count
+  per rank, same dependencies); wall is dominated by link saturation on
+  the busiest A→D link, which scales with bytes more than with K.
 - **`both` ≈ dispatch + max-rank FFN + combine** to within ~0.1 ms — the
   dispatch → FFN → combine dependency chain serialises exactly.
 - **`f_pig_aggregate_per_source`** averages 0.88 at K=8 / DSv3-default
