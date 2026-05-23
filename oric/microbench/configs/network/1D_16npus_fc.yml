@@ -1,0 +1,14 @@
+# 1D fully-connected 16-NPU network for the expander EP-only microbench.
+#
+# The microbench's expander traces only emit sends between direct expander
+# neighbours (A->D + D->C decompositions); they never put bytes on a "logical
+# multi-hop" link.  So we model the expander on a 1D FC where:
+#
+#   bandwidth = per-direct-edge expander bandwidth (12.5 GB/s = 100 GB/s NIC / 8 edges)
+#
+# A only ever uses 8 of the 15 FC links (its 8 expander neighbours), so its
+# effective NIC budget is 8 * 12.5 = 100 GB/s.
+topology: [ FullyConnected ]
+npus_count: [ 16 ]
+bandwidth: [ 12.5 ]
+latency: [ 500.0 ]

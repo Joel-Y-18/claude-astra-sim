@@ -1,0 +1,5 @@
+# 2x: 200 GB/s NIC = 25 GB/s per expander edge.
+topology: [ FullyConnected ]
+npus_count: [ 16 ]
+bandwidth: [ 25.0 ]
+latency: [ 500.0 ]

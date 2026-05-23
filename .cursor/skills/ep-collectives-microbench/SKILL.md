@@ -1,0 +1,335 @@
+---
+name: ep-collectives-microbench
+description: End-to-end recipe for running the token-precise EP dispatch + combine microbenchmark in oric/microbench/. Compares the shared-switch baseline against the expander with greedy free-ride piggyback (dispatch) and pbfr in-network reduce (combine), with optional sized experts FFN compute between dispatch and combine for phase=both runs. Use when the user asks to study EP collectives in isolation, sweep seeds / K / bandwidth on the microbench, run dispatch- or combine-only sims, compare switch-vs-expander overhead for a single MoE layer without paying for a full-model MLSynth trace, or wants a fast harness to iterate on routing-algorithm changes.
+---
+
+# EP Collectives Microbench
+
+A small, token-precise simulation of a *single* MoE EP dispatch and/or combine
+on a 16-rank EP group, defaulting to one DeepSeek-V3 microbatch. Lives in
+`oric/microbench/`.
+
+## When to use this vs `run-workload`
+
+| You want to… | Tool |
+|---|---|
+| Compare topologies on a full DSv3 / Qwen / Mixtral training step | [`run-workload`](../run-workload/SKILL.md) |
+| Iterate on the EP routing algorithm without 30-60s MLSynth regen | this skill |
+| Sweep seed / K / bandwidth / mid-policy on collectives only | this skill |
+| Verify a piggyback / pbfr code change with byte-accurate reporting | this skill |
+| Measure dispatch-only or combine-only walls (no other comm) | this skill |
+
+The microbench bypasses MLSynth entirely. It generates Chakra `.et` traces
+directly from a per-token routing simulation written in
+`oric/microbench/gen_microbench.py`.
+
+## Layout
+
+```
+oric/microbench/
+  gen_microbench.py      # token-precise trace generator (writes Chakra .et)
+  run_microbench.sh      # docker wrapper, runs variants, prints wall + bytes
+  configs/
+    system/1D_16npus.json
+    network/1D_16npus_shared_switch{,_200gbps,_400gbps}.yml   # switch
+    network/1D_16npus_fc{,_200gbps,_400gbps}.yml              # expander (per-edge BW)
+  output/                # generated traces + sim logs (one subdir per --name)
+  README.md              # standalone reference (longer than this skill)
+```
+
+Two variants are emitted side by side per run:
+
+| Variant      | Network                                              | Always-on dispatch | Always-on combine |
+|--------------|------------------------------------------------------|--------------------|-------------------|
+| `switch/`    | 1D shared switch                                      | flat `A -> C`      | flat `C -> A`     |
+| `expander/`  | 1D fully-connected at per-expander-edge BW (100/8 GB/s) | `--exp-dispatch-mode` | `--exp-combine-mode` |
+
+The expander runs on a 1D-FC network where the *trace itself* encodes the
+expander topology (sends only on real expander edges after piggyback
+decomposition). No `--ep-routes-file` / `--ep-bandwidth` overlay needed.
+
+## Quick start
+
+```bash
+# Default: phase=both, expander piggyback+pbfr, sized FFN, DSv3-default sizes.
+extern/MLSynth/mlsynth_venv/bin/python oric/microbench/gen_microbench.py
+./oric/microbench/run_microbench.sh \
+    oric/microbench/output/epmb_both_disppb_combpbfr_expsized_i2048_ep16_T5120_K8_h7168_file_uniform_seeddeadbeef
+```
+
+End of the wrapper prints two things — wall time per variant and the
+analytical bytes-on-the-wire breakdown read from `meta.json`:
+
+```
+================ Microbench wall-time summary @ 100 GB/s, phase=both ================
+  switch     15.13 ms (max wall across 16 ranks)
+  expander   17.46 ms (max wall across 16 ranks)
+
+Analytical bytes on the wire (from meta.json):
+  switch    / dispatch     7.11 GB
+  switch    / combine      7.11 GB
+  expander  / dispatch     7.49 GB  (mode=piggyback)
+  expander  / combine      7.49 GB  (mode=pbfr)
+```
+
+## Flags reference
+
+All defaults track DeepSeek-V3 V3 (`hidden=7168, intermediate=2048, K=8,
+T=5120, EP=16, num_experts=256, bytes_per_val=2`).
+
+### Phase
+
+`--phase {dispatch, combine, both}` (default `both`) controls which
+collectives appear in the trace, applied to **both** variants.
+
+- `dispatch` — only FWD dispatch (no combine, no compute).
+- `combine`  — only FWD combine (no dispatch, no compute).
+- `both`     — dispatch → per-rank experts FFN compute → combine, all
+               serialised by data dependencies (see "Experts compute" below).
+
+### Expander dispatch mode
+
+`--exp-dispatch-mode {regular, piggyback}` (default `piggyback`):
+
+- `regular`   — flat `A -> C` to every destination (no decomposition).
+- `piggyback` — decomposed `A -> D` direct (incl. residual) + `D -> C`
+                forwards, all on direct expander edges. Each forward depends
+                only on the corresponding `A -> D` recv at `D`.
+
+### Expander combine mode
+
+`--exp-combine-mode {regular, pbfr}` (default `pbfr`):
+
+- `regular` — flat `C -> A` inverse of dispatch.
+- `pbfr`    — leaf `C -> D` + fused `D -> A` in-network reduce. The
+              fused `D -> A` send depends on every leaf `C -> D` recv at `D`
+              for that root `A`, so the reduce is a pure data dependency.
+
+### Experts FFN compute (phase=both only)
+
+`--experts-compute {sized, none}` (default `sized`):
+
+- `sized` — between dispatch and combine, every rank runs a sized COMP_NODE
+            billed at `N_apps[r] * 6 * hidden_size * intermediate_size`
+            FLOPs. `N_apps[r]` = total `(source, token, expert-pick)`
+            triples landing on rank `r`'s experts (local picks included so
+            the FFN models all the work this rank performs; the data
+            dependency chain only gates on the remote dispatch recvs that
+            the trace actually carries). The compute starts only after every
+            dispatch recv at this rank arrives, and every combine send/recv
+            at this rank depends on the compute finishing.
+- `none`  — 1 MFLOP placeholder COMP_NODE (collectives studied in
+            isolation, equivalent to the pre-FFN behaviour).
+
+`--intermediate-size INT` (default 2048, DSv3 V3) is the FFN intermediate
+dimension. Per-app FLOPs use the SwiGLU formula `6 * hidden * intermediate`
+(three matmuls × 2 FLOPs per MAC). At DSv3 sizes the FFN is firmly
+compute-bound under the system config's roofline (peak 800 TFLOPS / mem-bw
+1600 GB/s = 500 FLOPs/byte crossover; the FFN's OI is ~6144), so
+`wall ≈ flops / 800 TFLOPS`.
+
+### Topology / sampling
+
+| Flag | Default | Notes |
+|---|---|---|
+| `--ep-size`            | 16   | Number of EP ranks. |
+| `--num-experts`        | 256  | Total MoE experts. |
+| `--top-k`              | 8    | Experts per token. |
+| `--tokens-per-rank`    | 5120 | = seq_len 4096 × capacity_factor 1.25. |
+| `--hidden-size`        | 7168 | Hidden dim in elements. |
+| `--bytes-per-val`      | 2    | bf16. |
+| `--token-distribution` | `file` | Or `uniform` (high-alpha Dirichlet). |
+| `--distribution-file`  | DSv3 256-expert traffic matrix | Used when `--token-distribution=file`. |
+| `--routes-file`        | `expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json` | Defines expander adjacency for variant=`expander`. |
+| `--mid-policy {uniform, mass_weighted}` | `uniform` | Inside the greedy free-ride candidate set (see below). |
+| `--seed <int>`         | `0xdeadbeef` | Decimal or `0x...` hex; controls *all* randomness. |
+
+## Per-token algorithm (greedy free-ride)
+
+For each source `A` and each of its `T` tokens:
+
+1. Sample `K` experts → unique destination GPU set `D(t)` (excludes `A`).
+2. For each `C ∈ D(t)`:
+   - if `C ∈ N(A)` (1-hop): direct `A -> C`.
+   - else (multi-hop): let `F = N(A) ∩ N(C)`. Pick mid `D` greedily:
+     - if `F ∩ D(t)` is non-empty, pick `D` from `F ∩ D(t)` (free ride —
+       the `A -> D` push exists already for `D`'s own consumption).
+     - else, pick `D` from `F` and bill `residual_count[A][D] += 1`,
+       **at most once per (token, D)** so multiple multi-hop `C`s relayed
+       through the same `D` don't double-count.
+
+`pbfr` reuses the same per-token decisions in reverse: the same mid `D` is
+the fusion point in combine, so `D->A_fused` wire bytes equal `A->D` direct
+dispatch bytes (incl. residual).
+
+## Outputs
+
+Each run writes:
+
+```
+oric/microbench/output/<name>/
+  switch/    *.et per rank, comm_groups.json
+  expander/  *.et per rank, comm_groups.json
+  meta.json
+  log/       run_{switch,expander}_{100,200,400}gbps.log
+```
+
+`meta.json` key fields (the runner reads these for the wall summary):
+
+- `phase`, `expander_modes`, `seed`, all CLI inputs.
+- `bytes` — per-(variant, collective) `{"mode": str, "total": int, "matrix":
+  [[int]*ep_size]*ep_size}`. `matrix[i][j]` is bytes rank `i` puts on the
+  wire toward rank `j` for that collective (diagonal = 0). Only collectives
+  the chosen `--phase` actually emits are present.
+- `f_pig_aggregate_per_source` — per source `A`, fraction of multi-hop
+  relays whose chosen mid was already in the token's destination set
+  (rode for free, no residual `A->D` push). Typically **~0.85–0.90** at
+  DSv3-default; lower values mean the expander adjacency is sparser than
+  `dest_set` covers.
+- `experts` — `{mode, intermediate_size, flops_per_app,
+  expert_apps_per_rank, flops_per_rank}`. Always recorded;
+  `flops_per_rank` is `null` when mode = `none`.
+
+## Common sweeps
+
+### Seeds
+
+The auto-name encodes the seed in hex, so each run lands in its own dir.
+
+```bash
+for s in 0xdeadbeef 0xcafebabe 0xfeedface 0x12345678 0xa5a5a5a5; do
+  out=$(extern/MLSynth/mlsynth_venv/bin/python oric/microbench/gen_microbench.py \
+          --phase dispatch --seed "$s" \
+        | grep 'wrote meta' | awk '{print $NF}' | xargs dirname)
+  ./oric/microbench/run_microbench.sh "$out"
+done
+```
+
+Typical per-phase byte stdev across 5 seeds is **0.04% of mean** (routing is
+deterministic at the population level), wall stdev is 2-4% (per-link
+saturation jitter).
+
+### Top-K
+
+```bash
+for K in 1 2 4 8; do
+  out=$(extern/MLSynth/mlsynth_venv/bin/python oric/microbench/gen_microbench.py \
+          --phase both --top-k "$K" \
+        | grep 'wrote meta' | awk '{print $NF}' | xargs dirname)
+  ./oric/microbench/run_microbench.sh "$out"
+done
+```
+
+`bytes Δ%` (expander vs switch) shrinks sharply with `K` because higher
+`K` makes `F ∩ D(t)` non-empty more often, so fewer multi-hop relays
+pay the residual cost. See "Indicative numbers" below for the curve.
+
+### Bandwidth (100 / 200 / 400 GB/s)
+
+```bash
+./oric/microbench/run_microbench.sh oric/microbench/output/<name> 100
+./oric/microbench/run_microbench.sh oric/microbench/output/<name> 200
+./oric/microbench/run_microbench.sh oric/microbench/output/<name> 400
+```
+
+The runner picks the matching `_<bw>gbps.yml` config for each variant.
+
+### Modes (ablation)
+
+```bash
+# Both phases, no expander optimisations (regular/regular):
+extern/MLSynth/mlsynth_venv/bin/python oric/microbench/gen_microbench.py \
+    --exp-dispatch-mode regular --exp-combine-mode regular
+
+# Same, with sized FFN disabled (collectives in isolation):
+extern/MLSynth/mlsynth_venv/bin/python oric/microbench/gen_microbench.py \
+    --experts-compute none
+```
+
+## Indicative numbers
+
+DSv3-default, 16-node degree-8 expander, 100 GB/s/edge, mean ± stdev
+across 5 seeds, expander = piggyback+pbfr, FFN sized at i=2048.
+
+### Per-phase walls (mean of 5 seeds)
+
+| K | phase    | switch wall    | expander wall  | wall Δ          | bytes Δ        |
+|---|----------|---------------:|---------------:|----------------:|---------------:|
+| 1 | dispatch |  0.98 ± 0.05 ms |  1.41 ± 0.05 ms | +45.2 ± 9.1%   | +46.65 ± 0.20% |
+| 1 | combine  |  0.92 ± 0.03 ms |  1.43 ± 0.06 ms | +55.5 ± 7.6%   | +46.65 ± 0.20% |
+| 1 | both     |  2.39 ± 0.06 ms |  3.42 ± 0.12 ms | +43.4 ± 4.4%   | +46.65 ± 0.20% |
+| 2 | dispatch |  1.85 ± 0.08 ms |  2.45 ± 0.09 ms | +32.4 ± 6.7%   | +32.85 ± 0.09% |
+| 2 | combine  |  1.80 ± 0.04 ms |  2.47 ± 0.06 ms | +37.1 ± 2.8%   | +32.85 ± 0.09% |
+| 2 | both     |  4.62 ± 0.10 ms |  6.06 ± 0.18 ms | +31.2 ± 4.6%   | +32.85 ± 0.09% |
+| 4 | dispatch |  3.18 ± 0.06 ms |  3.96 ± 0.11 ms | +24.6 ± 4.6%   | +17.18 ± 0.07% |
+| 4 | combine  |  3.21 ± 0.07 ms |  3.98 ± 0.10 ms | +23.9 ± 5.0%   | +17.18 ± 0.07% |
+| 4 | both     |  8.33 ± 0.17 ms | 10.24 ± 0.22 ms | +23.0 ± 3.2%   | +17.18 ± 0.07% |
+| 8 | dispatch |  5.31 ± 0.10 ms |  6.19 ± 0.11 ms | +16.7 ± 3.5%   |  +5.47 ± 0.04% |
+| 8 | combine  |  5.33 ± 0.12 ms |  6.23 ± 0.11 ms | +16.9 ± 3.4%   |  +5.47 ± 0.04% |
+| 8 | both     | 15.01 ± 0.24 ms | 17.17 ± 0.32 ms | +14.4 ± 2.9%   |  +5.47 ± 0.04% |
+
+Observations:
+
+- **Bytes Δ% drops sharply with K** (+46.7% → +5.5% as K=1 → K=8). The
+  greedy free-ride mid choice depends on `F ∩ D(t)` being non-empty;
+  higher K makes `D(t)` cover more of `N(A)`, so most relays piggyback.
+  At K=1 every multi-hop pair is a forced residual.
+- **Wall Δ% follows bytes Δ%** but is dampened by FFN compute when
+  phase=both (the FFN time is paid by both topologies, diluting the gap).
+- **`both` ≈ dispatch + max-rank FFN + combine** to within 0.1 ms — the
+  dispatch → FFN → combine dependency chain serialises exactly.
+- **`f_pig_aggregate_per_source`** averages 0.88 at K=8 / DSv3-default;
+  drops with K.
+
+### FFN sizing reference
+
+K=8, DSv3-default, total `(token, expert)` applications across all 16
+ranks = `T · EP · K = 655,360`. Per-app FLOPs = `6 · 7168 · 2048 = 88.08
+MFLOPS`. Total = 57.72 TFLOPs. At peak-perf 800 TFLOPS, max-rank
+load 43k–46k apps gives **max-rank FFN time ≈ 4.7–5.0 ms**, which is the
+extra wall `phase=both, --experts-compute=sized` adds over
+`--experts-compute=none`.
+
+## Pitfalls
+
+- **Run via the MLSynth venv**, not system Python: the script imports
+  Chakra protobuf bindings.
+  ```bash
+  extern/MLSynth/mlsynth_venv/bin/python oric/microbench/gen_microbench.py ...
+  ```
+- **Auto-name encodes the seed in hex**, so `--seed 1` and `--seed 2`
+  produce different output dirs. To override the name explicitly use
+  `--name <my-name>`. Seed sweeps don't need a custom name.
+- **`phase=combine` does not gate on dispatch traffic**. There is no FFN
+  compute and no dispatch in the trace, so combine sends/recvs depend only
+  on the lightweight starter compute. The combine-only wall is therefore a
+  lower bound on the combine cost in a real layer (no contention with
+  finishing dispatch traffic). Use `phase=both` for the realistic case.
+- **Switch wall < strict sum of dispatch + FFN + combine** — the per-rank
+  "max wall" reported is the slowest rank, but the slowest rank for
+  dispatch, FFN, and combine may be different ranks. So the switch wall
+  on `phase=both` is typically slightly under `dispatch_wall + max_rank_FFN
+  + combine_wall`. The expander tends to stack closer to additive because
+  the same ranks bottleneck both collectives (egress fan-out from the
+  busiest source).
+- **`mid-policy mass_weighted` operates inside the greedy candidate set**.
+  It picks proportional to per-rank expert mass `p_D / Σ p_F` *within*
+  `F ∩ D(t)` (or `F` if that is empty). So the policy mostly affects how
+  ties are broken among free-ride forwarders; the residual-vs-free-ride
+  split is determined by the greedy filter, not by the policy.
+- **Don't mix `--experts-compute=sized` runs with the older
+  `--experts-compute=none` reference numbers** — they live in different
+  output dirs (`expsized_i2048` vs `expnone` in the auto-name). The
+  K-sweep table above is `sized`.
+- **Docker daemon (`colima`) must be running** before invoking
+  `run_microbench.sh`. If it isn't, the wrapper writes `Cannot connect to
+  the Docker daemon` to the per-variant log and prints `NA ms` for the
+  wall (it doesn't hang). Start with `colima start`.
+
+## Related
+
+- Generator + runner: `oric/microbench/gen_microbench.py`,
+  `oric/microbench/run_microbench.sh`
+- Standalone reference (longer): `oric/microbench/README.md`
+- Full-workload runs: [`run-workload`](../run-workload/SKILL.md)
+- MoE EP optimisation context: [`moe-ep-optimizations`](../moe-ep-optimizations/SKILL.md)

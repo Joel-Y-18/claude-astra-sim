@@ -1,0 +1,5 @@
+# Shared-switch 16 NPUs at 4x BW.
+topology: [ Switch ]
+npus_count: [ 16 ]
+bandwidth: [ 400.0 ]
+latency: [ 500.0 ]

@@ -1,0 +1,6 @@
+# Generated trace dirs and per-run logs (regenerated via gen_microbench.py).
+output/
+
+# Python bytecode cache.
+__pycache__/
+*.pyc
