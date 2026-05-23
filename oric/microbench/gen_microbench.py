@@ -17,24 +17,28 @@ Each invocation writes Chakra .et traces for two variants under one phase:
               --exp-* flags.
   expander  - real degree-8 expander on the 1D-FC network.  Both modes use
               aggregated A -> D direct + D -> C forwards on direct expander
-              edges; what changes is the per-token mid selection:
-                --exp-dispatch-mode  piggyback = greedy free-ride: prefer D in
-                                                 F(A,C) ∩ dest_set(t) so the
-                                                 A->D push already exists for
-                                                 D's own consumption; A->D
-                                                 residuals dedupped per
+              edges; what changes is the per-token mid selection and the
+              A -> D residual billing:
+                --exp-dispatch-mode  piggyback = greedy free-ride. Prefer
+                                                 D ∈ F(A,C) ∩ dest_set(t) so
+                                                 the A->D push already exists
+                                                 for D's own consumption; bill
+                                                 residual only when D ∉
+                                                 dest_set, and dedupe per
                                                  (token, D).
-                                     regular   = uniform pick from F(A, C),
-                                                 every (token, C, D) relay
-                                                 event bills its own A->D byte
-                                                 (no greedy, no dedup).
+                                     regular   = each (token, C) routed
+                                                 independently. Pick D
+                                                 uniformly from F(A, C); always
+                                                 bill its A->D byte (no greedy,
+                                                 no dedup, no buffer sharing
+                                                 with D's own direct push).
                 --exp-combine-mode   pbfr      = leaf C -> D + fused D -> A
                                                  in-network reduce mirror of
                                                  dispatch piggyback.
-                                     regular   = same trace structure, but
-                                                 the residual-not-dedupped
-                                                 routing decisions inflate
-                                                 D -> A bytes accordingly.
+                                     regular   = same trace structure, but the
+                                                 inflated residuals from the
+                                                 regular routing decisions
+                                                 carry through to D -> A bytes.
 
 --phase {dispatch, combine, both} controls which collectives appear in the
 trace (applies to both variants).
@@ -302,17 +306,17 @@ def compute_per_token_routing(
               D = pick_forwarder(F, dest_set, exp_dispatch_mode):
                 piggyback   prefer F ∩ dest_set (free ride; A->D push exists
                             for D's own consumption); fall back to F.
-                regular     uniform from F (no greedy filter — every multi-hop
-                            relay bills A->D).
+                regular     uniform from F (no greedy filter).
               forward_count[A][D][C] += 1
-              if D ∉ dest_set:
-                  bill A->D residual:
-                    piggyback dedupes per (token, D) so multiple multi-hop
-                              C's relayed through the same D collapse into
-                              one A->D push;
-                    regular   does not dedupe — every (token, C, D) relay
-                              event bills its own A->D byte (matches the
-                              "no piggyback aggregation" semantic).
+              bill A->D residual:
+                piggyback   only when D ∉ dest_set, and deduped per
+                            (token, D) so multiple multi-hop C's relayed
+                            through the same D collapse into one A->D push.
+                regular     always — every (token, C) is routed
+                            independently, so the relay's A->D byte is
+                            billed separately even when D also happens to
+                            be a direct destination of t (no implicit
+                            buffer sharing).
 
     The same per-token decisions feed both dispatch and combine emitters; the
     expander mode chosen here therefore drives both --exp-dispatch-mode and
@@ -412,16 +416,19 @@ def compute_per_token_routing(
                     else:
                         D = candidates[int(rng.choice(len(candidates), p=weights / weights.sum()))]
                 forward_count[A][D][C] += 1
-                # Bill A->D residual when D is not naturally in the token's
-                # dest set. Piggyback dedupes per (token, D); regular bills
-                # every (token, C, D) relay separately.
-                if D not in dest_set:
-                    if exp_dispatch_mode == "piggyback":
-                        if D not in residual_D_seen:
-                            residual_count[A][D] += 1
-                            residual_D_seen.add(D)
-                    else:  # regular
+                # Bill A->D residual. Piggyback only bills when D is not
+                # already in the token's dest_set (so the A->D push exists
+                # for D's own consumption and the relay rides for free)
+                # and dedupes per (token, D). Regular routes each (token, C)
+                # independently — the relay's A->D byte is always billed,
+                # even if D is also a direct destination of t (no implicit
+                # buffer sharing with D's own A->D push).
+                if exp_dispatch_mode == "piggyback":
+                    if D not in dest_set and D not in residual_D_seen:
                         residual_count[A][D] += 1
+                        residual_D_seen.add(D)
+                else:  # regular
+                    residual_count[A][D] += 1
 
         # Per-pair stats for meta.json. Aggregate empirical f_pig is reported at
         # the per-source level (sum over all C), since residual_count is tracked
@@ -958,12 +965,16 @@ def parse_args() -> argparse.Namespace:
                     help="Expander dispatch mode (default: piggyback = "
                          "optimised). Both modes emit aggregated A->D direct "
                          "+ D->C forwards on direct expander edges; the mode "
-                         "controls the per-token mid selection. 'piggyback' "
-                         "applies greedy free-ride (prefer D in F(A,C) ∩ "
-                         "dest_set(t)) and dedupes A->D residuals per "
-                         "(token, D). 'regular' picks D uniformly from F(A,C) "
-                         "and bills every (token, C, D) relay separately. "
-                         "Switch always uses flat dispatch.")
+                         "controls the per-token mid selection and residual "
+                         "billing. 'piggyback' applies greedy free-ride "
+                         "(prefer D in F(A,C) ∩ dest_set(t), so the relay "
+                         "rides for free), only bills A->D residual when D "
+                         "is not already a direct destination, and dedupes "
+                         "those residuals per (token, D). 'regular' picks D "
+                         "uniformly from F(A, C) and bills every (token, C) "
+                         "relay's A->D byte independently — no greedy, no "
+                         "dedup, and no buffer sharing with D's own direct "
+                         "push. Switch always uses flat dispatch.")
     ap.add_argument("--exp-combine-mode",
                     choices=("regular", "pbfr"),
                     default="pbfr",

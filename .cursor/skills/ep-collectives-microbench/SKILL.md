@@ -104,19 +104,19 @@ between direct and residual.
     `residual_count[A][D] += 1`, **at most once per (token, D)** (dedup)
     so multiple multi-hop `C`s relayed through the same `D` collapse
     into one `A -> D` push.
-- `regular`   — same loop, with both optimisations turned off:
+- `regular`   — every `(token, C)` is routed independently, no
+  optimisations:
   - Pick `D` uniformly from `F(A, C)`, no `dest_set` filter.
-  - Bill `residual_count[A][D]` for **every** `(token, C, D)` relay
-    where `D ∉ dest_set(t)` — no dedup. Random uniform picks still
-    occasionally land on `D ∈ dest_set` (so the `A -> D` push exists
-    anyway and the relay costs no extra byte); that is a fact about
-    the wire, not an optimisation, so it always reduces the residual
-    whether or not greedy is on.
+  - **Always** bill `residual_count[A][D] += 1` for the relay's
+    `A -> D` byte, even when `D` happens to also be a direct
+    destination of `t`. There is no implicit buffer sharing with `D`'s
+    own `A -> D` push: the relay sends its own copy.
+  - No dedup across multi-hop `C`s relayed through the same `D`.
 
-At K=1 the two modes degenerate to the same routing decisions: every
-token has only one destination, so `F ∩ dest_set` is always empty and
-the per-token dedup never fires. Their traces are byte-for-byte and
-wall-for-wall identical at K=1.
+At K=1 the two modes are byte-for-byte and wall-for-wall identical:
+every token has one destination, so `F ∩ dest_set` is always empty,
+which makes the greedy filter inert; the dedup never fires either
+because each token has at most one multi-hop relay.
 
 ### Expander combine mode
 
@@ -178,9 +178,9 @@ For each source `A` and each of its `T` tokens:
        `residual_count[A][D]` only if `D ∉ D(t)`, and dedup per
        `(token, D)` so multiple multi-hop `C`s through the same `D`
        collapse into a single `A -> D` push.
-     - `regular`: pick `D` uniformly from `F` (no greedy filter). Bill
-       `residual_count[A][D]` for every `(token, C, D)` with
-       `D ∉ D(t)`, no dedup.
+     - `regular`: pick `D` uniformly from `F` (no greedy filter). Always
+       bill `residual_count[A][D]` for the relay, even when `D ∈ D(t)`
+       (no implicit sharing with `D`'s own `A -> D` push), and no dedup.
 3. `forward_count[A][D][C] += 1` in either case.
 
 Combine reuses the same routing decisions in reverse: the same mid `D` is
@@ -285,15 +285,15 @@ the switch baseline. `piggyback` = `--exp-dispatch-mode piggyback
 | 1 | dispatch |  0.96 ms  | 1.42 (+47.9% / +46.7%)        | 1.42 (+47.9% / +46.7%)     |
 | 1 | combine  |  0.91 ms  | 1.45 (+59.3% / +46.7%)        | 1.45 (+59.3% / +46.7%)     |
 | 1 | both     |  2.40 ms  | 3.43 (+42.9% / +46.7%)        | 3.43 (+42.9% / +46.7%)     |
-| 2 | dispatch |  1.82 ms  | 2.47 (+35.7% / +32.9%)        | 2.66 (+46.2% / +43.7%)     |
-| 2 | combine  |  1.79 ms  | 2.47 (+38.0% / +32.9%)        | 2.66 (+48.6% / +43.7%)     |
-| 2 | both     |  4.63 ms  | 6.08 (+31.3% / +32.9%)        | 6.46 (+39.5% / +43.7%)     |
-| 4 | dispatch |  3.17 ms  | 3.96 (+24.9% / +17.2%)        | 4.77 (+50.5% / +38.2%)     |
-| 4 | combine  |  3.21 ms  | 3.99 (+24.3% / +17.2%)        | 4.77 (+48.6% / +38.2%)     |
-| 4 | both     |  8.27 ms  | 10.31 (+24.7% / +17.2%)       | 11.85 (+43.3% / +38.2%)    |
-| 8 | dispatch |  5.33 ms  | 6.15 (+15.4% / +5.5%)         | 7.86 (+47.5% / +29.3%)     |
-| 8 | combine  |  5.31 ms  | 6.25 (+17.7% / +5.5%)         | 7.86 (+48.0% / +29.3%)     |
-| 8 | both     | 15.13 ms  | 17.32 (+14.5% / +5.5%)        | 18.37 (+33.8% / +29.3%)    |
+| 2 | dispatch |  1.82 ms  | 2.47 (+35.7% / +32.9%)        | 2.74 (+50.5% / +46.8%)     |
+| 2 | combine  |  1.79 ms  | 2.47 (+38.0% / +32.9%)        | 2.74 (+53.1% / +46.8%)     |
+| 2 | both     |  4.63 ms  | 6.08 (+31.3% / +32.9%)        | 6.62 (+43.0% / +46.8%)     |
+| 4 | dispatch |  3.17 ms  | 3.96 (+24.9% / +17.2%)        | 5.10 (+60.9% / +46.6%)     |
+| 4 | combine  |  3.21 ms  | 3.99 (+24.3% / +17.2%)        | 5.10 (+58.9% / +46.6%)     |
+| 4 | both     |  8.27 ms  | 10.31 (+24.7% / +17.2%)       | 12.49 (+51.0% / +46.6%)    |
+| 8 | dispatch |  5.33 ms  | 6.15 (+15.4% / +5.5%)         | 8.99 (+68.7% / +46.7%)     |
+| 8 | combine  |  5.31 ms  | 6.25 (+17.7% / +5.5%)         | 8.99 (+69.3% / +46.7%)     |
+| 8 | both     | 15.13 ms  | 17.32 (+14.5% / +5.5%)        | 22.49 (+48.6% / +46.7%)    |
 
 Variance across the 5 seeds is small: byte stdev ≤ 0.3 % of the mean,
 wall stdev 2–9 % depending on phase (worst at K=1 phase=combine).
@@ -305,18 +305,20 @@ Observations:
   nothing to pick (`F ∩ dest_set` is always empty) and the per-token
   residual dedup never fires. The two modes' routing decisions are
   identical, so the trace and bytes are identical.
+- **`regular` byte overhead is constant at the topology ceiling
+  +46.7 %** = `(N − 1 − degree) / (N − 1) = 7/15`. Every multi-hop
+  `(token, C)` pays one extra `A -> D` byte for the relay (separate
+  from `D`'s own direct push), so each multi-hop pair bills 2× the
+  switch's 1× regardless of K.
 - **`piggyback` byte overhead drops sharply with K** (+46.7 % at K=1 →
   +5.5 % at K=8): higher K makes `D(t)` cover more of `N(A)`, so most
   multi-hop relays land on a `D` already in `dest_set` and ride for
   free without billing residual.
-- **`regular` byte overhead also drops with K** (+46.7 % → +29.3 %), but
-  more slowly: random uniform picks accidentally land in `dest_set`
-  with probability `|F ∩ dest_set| / |F|`, which grows with K but more
-  weakly than greedy's directed pick.
-- **Wall overhead for `regular` is roughly flat across K** (+43–50 %)
-  because the trace structure is the same as piggyback (same node count
-  per rank, same dependencies); wall is dominated by link saturation on
-  the busiest A→D link, which scales with bytes more than with K.
+- **`regular` wall overhead grows with K** (+47–69 %) because more
+  multi-hop traffic stacks on the same `A -> D` links — the trace
+  structure is identical to piggyback, but per-link byte volumes grow
+  faster. Piggyback's wall stays roughly flat (+15–48 %) because the
+  free-ride savings keep `A -> D` from saturating.
 - **`both` ≈ dispatch + max-rank FFN + combine** to within ~0.1 ms — the
   dispatch → FFN → combine dependency chain serialises exactly.
 - **`f_pig_aggregate_per_source`** averages 0.88 at K=8 / DSv3-default

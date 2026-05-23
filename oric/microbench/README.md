@@ -91,19 +91,20 @@ selection rule baked into `RoutingResult`.
   - Else pick `D ∈ F(A, C)` and bill `residual_count[A][D] += 1`,
     deduped per `(token, D)` so multiple multi-hop `C`s through the
     same `D` collapse into one `A -> D` push.
-- `regular`   — same loop, with both optimisations off:
+- `regular`   — every `(token, C)` is routed independently, no
+  optimisations:
   - Pick `D` uniformly from `F(A, C)`, no `dest_set` filter.
-  - Bill `residual_count[A][D]` for **every** `(token, C, D)` relay
-    where `D ∉ dest_set(t)`, no dedup.
-
-  Random uniform picks still occasionally land on `D ∈ dest_set` (the
-  `A -> D` push exists anyway and the relay rides for free); that is a
-  fact about the wire, not an optimisation, so it always reduces the
-  residual whether or not greedy is on.
+  - **Always** bill `residual_count[A][D] += 1` for the relay's
+    `A -> D` byte, even when `D` happens to also be a direct
+    destination of `t` (no implicit buffer sharing with `D`'s own
+    direct push), and no dedup across multi-hop `C`s sharing `D`.
 
 At K=1 the two modes degenerate to identical routing decisions: every
 token has one destination, so `F ∩ dest_set` is always empty and dedup
 never fires. The traces are byte-for-byte and wall-for-wall the same.
+For higher K, `regular` byte overhead stays at the topology ceiling
+`(N − 1 − degree) / (N − 1) = 46.7 %` (every multi-hop pair pays 2×),
+while `piggyback` shrinks toward 0 as `K` grows.
 
 ### Expander combine mode
 
@@ -139,9 +140,10 @@ For each source `A` and each of its `T` tokens (`T = tokens_per_rank`):
    bytes equal `A->D` direct dispatch bytes (incl. residual).
 
 For `--exp-{dispatch,combine}-mode regular`, the same loop runs with the
-greedy filter and the `(token, D)` dedup turned off: `D` is sampled
-uniformly from `F(A, C)`, and every `(token, C, D)` relay with
-`D ∉ dest_set(t)` bills its own `A->D` byte.
+greedy filter off and residuals always billed: `D` is sampled uniformly
+from `F(A, C)`, and every `(token, C)` relay bills its own `A->D` byte
+regardless of whether `D` is also a direct destination of `t` (no
+buffer sharing across the relay and `D`'s own push), with no dedup.
 
 Knobs:
 
