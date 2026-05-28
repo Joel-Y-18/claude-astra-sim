@@ -9,95 +9,32 @@ minimizes the maximum expected physical second-hop link load.
 from __future__ import annotations
 
 import argparse
-import itertools
 import json
-from collections import Counter
-from math import comb
 from pathlib import Path
 
 import numpy as np
 from scipy.optimize import linprog
 
-
-NEIGHBORS = {
-    0: [1, 3, 4, 5, 6, 7, 13, 15],
-    1: [0, 2, 3, 7, 8, 10, 14, 15],
-    2: [1, 3, 6, 8, 9, 11, 12, 14],
-    3: [0, 1, 2, 8, 9, 11, 12, 15],
-    4: [0, 5, 6, 9, 10, 12, 13, 14],
-    5: [0, 4, 6, 7, 12, 13, 14, 15],
-    6: [0, 2, 4, 5, 7, 8, 9, 11],
-    7: [0, 1, 5, 6, 9, 12, 13, 14],
-    8: [1, 2, 3, 6, 10, 11, 13, 14],
-    9: [2, 3, 4, 6, 7, 10, 11, 13],
-    10: [1, 4, 8, 9, 11, 12, 13, 15],
-    11: [2, 3, 6, 8, 9, 10, 12, 15],
-    12: [2, 3, 4, 5, 7, 10, 11, 15],
-    13: [0, 4, 5, 7, 8, 9, 10, 14],
-    14: [1, 2, 4, 5, 7, 8, 13, 15],
-    15: [0, 1, 3, 5, 10, 11, 12, 14],
-}
-
-
-def _required_seen_count(allowed_size: int, required_size: int, draws: int) -> int:
-    """Count draw sequences where all required labels appear at least once."""
-    return sum(
-        (-1) ** missing * comb(required_size, missing) * (allowed_size - missing) ** draws
-        for missing in range(required_size + 1)
-    )
-
-
-def candidate_distribution(
-    neighbor_sets: dict[int, set[int]],
-    source: int,
-    dest: int,
-    topk: int,
-    sampling_mode: str,
-):
-    """Return P(candidate_subset | source,dest selected)."""
-    all_dests = [node for node in neighbor_sets if node != source]
-    common = tuple(sorted(neighbor_sets[source] & neighbor_sets[dest]))
-    others = [node for node in all_dests if node != dest]
-
-    counts: Counter[tuple[int, ...]] = Counter()
-    if sampling_mode == "distinct":
-        total = 0
-        for rest in itertools.combinations(others, topk - 1):
-            token_dests = set(rest) | {dest}
-            free = tuple(sorted(set(common) & token_dests))
-            candidate_subset = free if free else common
-            counts[candidate_subset] += 1
-            total += 1
-    elif sampling_mode == "replacement_dedup":
-        # Condition on dest appearing in topk draws with replacement.  For each
-        # exact subset of common relays that appears, count sequences by
-        # inclusion-exclusion.  If no common relay appears, runtime falls back
-        # to the full common set, so that mass is added to `common`.
-        total = len(all_dests) ** topk - (len(all_dests) - 1) ** topk
-        other_count = len(all_dests) - 1 - len(common)
-        for subset_size in range(len(common) + 1):
-            for subset in itertools.combinations(common, subset_size):
-                allowed_size = 1 + subset_size + other_count
-                required_size = 1 + subset_size
-                count = _required_seen_count(allowed_size, required_size, topk)
-                candidate_subset = tuple(subset) if subset else common
-                counts[candidate_subset] += count
-    else:
-        raise ValueError(f"unknown sampling mode: {sampling_mode}")
-
-    return {subset: count / total for subset, count in counts.items()}, common
+from routing_common import (
+    NEIGHBORS,
+    candidate_distribution,
+    destination_selected_probability,
+    directed_edges,
+    neighbor_sets,
+    non_direct_destinations,
+)
 
 
 def solve_subset_lp(num_nodes: int, topk: int, sampling_mode: str):
-    neighbor_sets = {node: set(neighbors) for node, neighbors in NEIGHBORS.items()}
-    edges = [(relay, dest) for relay in range(num_nodes) for dest in NEIGHBORS[relay]]
+    neighbors = neighbor_sets()
+    edges = directed_edges()
 
     groups = []
     for source in range(num_nodes):
         for dest in range(num_nodes):
-            if dest != source and dest not in neighbor_sets[source]:
+            if dest != source and dest not in neighbors[source]:
                 dist, _common = candidate_distribution(
-                    neighbor_sets, source, dest, topk, sampling_mode
+                    neighbors, source, dest, topk, sampling_mode
                 )
                 for subset, probability in sorted(dist.items()):
                     groups.append((source, dest, subset, probability))
@@ -152,11 +89,11 @@ def solve_subset_lp(num_nodes: int, topk: int, sampling_mode: str):
     if not result.success:
         raise RuntimeError(result.message)
 
-    return result, variables, groups, edges, subset_probability, neighbor_sets
+    return result, variables, groups, edges, subset_probability, neighbors
 
 
 def build_artifact(num_nodes: int, topk: int, tokens_per_source: int, sampling_mode: str):
-    result, variables, groups, edges, subset_probability, neighbor_sets = solve_subset_lp(
+    result, variables, groups, edges, subset_probability, neighbors = solve_subset_lp(
         num_nodes, topk, sampling_mode
     )
     values = result.x[: len(variables)]
@@ -175,10 +112,10 @@ def build_artifact(num_nodes: int, topk: int, tokens_per_source: int, sampling_m
         source_rows = 0
         source_weights = 0
         destinations = []
-        non_direct_dests = sorted(set(range(num_nodes)) - {source} - neighbor_sets[source])
+        non_direct_dests = non_direct_destinations(source, neighbors)
         for dest in non_direct_dests:
             dist, common = candidate_distribution(
-                neighbor_sets, source, dest, topk, sampling_mode
+                neighbors, source, dest, topk, sampling_mode
             )
             subsets = []
             for subset, probability in sorted(dist.items()):
@@ -213,10 +150,7 @@ def build_artifact(num_nodes: int, topk: int, tokens_per_source: int, sampling_m
         )
 
     non_direct = num_nodes - 1 - 8
-    if sampling_mode == "distinct":
-        dest_selected_probability = topk / (num_nodes - 1)
-    else:
-        dest_selected_probability = 1 - ((num_nodes - 2) / (num_nodes - 1)) ** topk
+    dest_selected_probability = destination_selected_probability(num_nodes, topk, sampling_mode)
     target_tokens_per_link = tokens_per_source * non_direct * dest_selected_probability / 8
 
     return {

@@ -4,47 +4,17 @@
 from __future__ import annotations
 
 import argparse
-import json
 import random
 from collections import defaultdict
 from pathlib import Path
 
-
-NEIGHBORS = {
-    0: [1, 3, 4, 5, 6, 7, 13, 15],
-    1: [0, 2, 3, 7, 8, 10, 14, 15],
-    2: [1, 3, 6, 8, 9, 11, 12, 14],
-    3: [0, 1, 2, 8, 9, 11, 12, 15],
-    4: [0, 5, 6, 9, 10, 12, 13, 14],
-    5: [0, 4, 6, 7, 12, 13, 14, 15],
-    6: [0, 2, 4, 5, 7, 8, 9, 11],
-    7: [0, 1, 5, 6, 9, 12, 13, 14],
-    8: [1, 2, 3, 6, 10, 11, 13, 14],
-    9: [2, 3, 4, 6, 7, 10, 11, 13],
-    10: [1, 4, 8, 9, 11, 12, 13, 15],
-    11: [2, 3, 6, 8, 9, 10, 12, 15],
-    12: [2, 3, 4, 5, 7, 10, 11, 15],
-    13: [0, 4, 5, 7, 8, 9, 10, 14],
-    14: [1, 2, 4, 5, 7, 8, 13, 15],
-    15: [0, 1, 3, 5, 10, 11, 12, 14],
-}
-
-
-def load_weight_table(path: Path):
-    data = json.loads(path.read_text(encoding="utf-8"))
-    table = {}
-    for source_entry in data["sources"]:
-        source = source_entry["source"]
-        for dest_entry in source_entry["destinations"]:
-            dest = dest_entry["destination"]
-            for subset_entry in dest_entry["subsets"]:
-                subset = tuple(subset_entry["candidate_subset"])
-                probs = {
-                    int(relay): float(prob)
-                    for relay, prob in subset_entry["relay_probabilities"].items()
-                }
-                table[(source, dest, subset)] = probs
-    return data, table
+from routing_common import (
+    load_weight_table,
+    directed_edges,
+    neighbor_sets,
+    non_direct_destinations,
+    sample_destination_set,
+)
 
 
 def simulate(weights_path: Path, tokens_per_source: int, token_seed_base: int, tie_seed_base: int):
@@ -52,8 +22,8 @@ def simulate(weights_path: Path, tokens_per_source: int, token_seed_base: int, t
     topk = data["topology"]["topk"]
     num_nodes = data["topology"]["num_nodes"]
     sampling_mode = data["topology"].get("sampling_mode", "distinct")
-    neighbor_sets = {node: set(neighbors) for node, neighbors in NEIGHBORS.items()}
-    edges = [(relay, dest) for relay in range(num_nodes) for dest in NEIGHBORS[relay]]
+    neighbors = neighbor_sets()
+    edges = directed_edges()
 
     matrix = [[0 for _ in range(num_nodes)] for _ in range(num_nodes)]
     local_count = defaultdict(int)
@@ -61,10 +31,10 @@ def simulate(weights_path: Path, tokens_per_source: int, token_seed_base: int, t
 
     for source in range(num_nodes):
         all_dests = [node for node in range(num_nodes) if node != source]
-        direct = neighbor_sets[source]
-        indirect = sorted(set(all_dests) - direct)
+        direct = neighbors[source]
+        indirect = non_direct_destinations(source, neighbors)
         common = {
-            dest: tuple(sorted(direct & neighbor_sets[dest]))
+            dest: tuple(sorted(direct & neighbors[dest]))
             for dest in indirect
         }
 
@@ -72,12 +42,7 @@ def simulate(weights_path: Path, tokens_per_source: int, token_seed_base: int, t
         tie_rng = random.Random(tie_seed_base + source)
 
         for _ in range(tokens_per_source):
-            if sampling_mode == "distinct":
-                dests = sorted(token_rng.sample(all_dests, topk))
-            elif sampling_mode == "replacement_dedup":
-                dests = sorted({token_rng.choice(all_dests) for _ in range(topk)})
-            else:
-                raise ValueError(f"unknown sampling mode: {sampling_mode}")
+            dests = sample_destination_set(all_dests, topk, sampling_mode, token_rng)
             direct_dests = set(dests) & direct
             for dest in [node for node in dests if node in indirect]:
                 free = tuple(sorted(set(common[dest]) & direct_dests))
