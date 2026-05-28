@@ -40,6 +40,19 @@ Each invocation writes Chakra .et traces for two variants under one phase:
                                                  regular routing decisions
                                                  carry through to D -> A bytes.
 
+--mid-policy controls how the forwarder D is picked INSIDE whichever
+candidate set --exp-dispatch-mode chose (F ∩ dest_set or F). 'uniform'
+(default) and 'mass_weighted' are stateless random rules; 'least_loaded'
+maintains a per-(A, C, D) route counter and picks argmin (random
+tie-break, incremented on every multi-hop assignment) — a local opt-in
+load balancer that flattens within-source choices. 'subset_lp' splits
+on the case decomposition: case 1 (F ∩ dest_set empty, every D bills
+A->D residual) round-robins via the same per-(A, C, D) counter as
+least_loaded; case 2/3 (free-ride available, only forward bytes are at
+stake) uses weighted least-loaded against a precomputed subset-aware
+LP table (see --lp-weights-file) so the realised free-ride split
+converges to the LP's global min-max forward optimum.
+
 --phase {dispatch, combine, both} controls which collectives appear in the
 trace (applies to both variants).
 
@@ -216,6 +229,41 @@ def load_adjacency(routes_file: str, ep_size: int) -> Dict[int, Set[int]]:
     return adj
 
 
+# Subset-aware LP weight table used by --mid-policy=subset_lp.
+# Key:   (source A, multi-hop dest C, sorted candidate-subset tuple).
+# Value: {relay D: probability}, with probabilities summing to 1 over the
+#        subset (zeros allowed; the LP can decide a relay is never used for
+#        that subset).
+LpWeights = Dict[Tuple[int, int, Tuple[int, ...]], Dict[int, float]]
+
+
+def load_lp_weights(path: str) -> LpWeights:
+    """Load a subset-aware LP weight table written by `solve_subset_aware_lp.py`.
+
+    The LP variable is `x[source, dest, candidate_subset, relay]`: for each
+    runtime candidate set the relay probabilities sum to 1 and minimise the
+    expected max physical-link load. At runtime the candidate set is exactly
+    `tuple(sorted(candidates))` from the per-token mid-selection (F ∩ dest_set
+    if non-empty for piggyback, else F; F for regular), so this lookup keys
+    the table identically.
+    """
+    with open(path, "r") as f:
+        data = json.load(f)
+    table: LpWeights = {}
+    for source_entry in data["sources"]:
+        source = int(source_entry["source"])
+        for dest_entry in source_entry["destinations"]:
+            dest = int(dest_entry["destination"])
+            for subset_entry in dest_entry["subsets"]:
+                subset_key = tuple(int(x) for x in subset_entry["candidate_subset"])
+                relay_probs = {
+                    int(relay): float(prob)
+                    for relay, prob in subset_entry["relay_probabilities"].items()
+                }
+                table[(source, dest, subset_key)] = relay_probs
+    return table
+
+
 # ---------------------------------------------------------------------------
 # Per-token routing
 # ---------------------------------------------------------------------------
@@ -291,6 +339,7 @@ def compute_per_token_routing(
     mid_policy: str,
     seed: int,
     exp_dispatch_mode: str,
+    lp_weights: Optional[LpWeights] = None,
 ) -> RoutingResult:
     """Run the per-token routing simulation and aggregate counts.
 
@@ -303,10 +352,37 @@ def compute_per_token_routing(
           - else:
               F = N(A) ∩ N(C)
               if F empty: skip (will fall back to plain multi-hop on the wire)
-              D = pick_forwarder(F, dest_set, exp_dispatch_mode):
+              candidates = candidate_set(F, dest_set, exp_dispatch_mode):
                 piggyback   prefer F ∩ dest_set (free ride; A->D push exists
                             for D's own consumption); fall back to F.
-                regular     uniform from F (no greedy filter).
+                regular     F (no greedy filter).
+              D = pick(candidates, mid_policy):
+                uniform       random uniform pick.
+                mass_weighted random pick weighted by per-rank expert mass.
+                least_loaded  argmin over per-(A, C, D) route counter
+                              (random tie-break); counter is incremented on
+                              every multi-hop assignment, so case-1 picks
+                              spread relays across F(A, C) and case-3 picks
+                              spread free-ride forwards across F ∩ dest_set.
+                              Reduces per-edge imbalance / link straggler at
+                              the cost of one O(|F|) min per multi-hop.
+                subset_lp     hybrid round-robin + subset-aware LP:
+                              * case 1 (F ∩ dest_set empty, or regular
+                                mode) — every D bills the same A->D
+                                residual, so round-robin via the same
+                                per-(A, C, D) counter as least_loaded.
+                              * case 2/3 (F ∩ dest_set non-empty) —
+                                weighted least-loaded against the offline
+                                LP weights for the runtime
+                                (A, C, sorted(F ∩ dest_set)) subset:
+                                argmin of count[D] / lp_prob[D] (D's
+                                with prob == 0 skipped, random
+                                tie-break), increment count[D].
+                              The split keeps residual-paying picks
+                              evenly spread (case 1) and lets the LP
+                              optimise free-ride forward placement
+                              (case 2/3) without it concentrating
+                              residual on its case-1 favourites.
               forward_count[A][D][C] += 1
               bill A->D residual:
                 piggyback   only when D ∉ dest_set, and deduped per
@@ -340,6 +416,27 @@ def compute_per_token_routing(
     forward_count: Dict[int, Dict[int, Dict[int, int]]] = {a: defaultdict(lambda: defaultdict(int)) for a in range(ep_size)}
     total_count: Dict[int, Dict[int, int]] = {a: defaultdict(int) for a in range(ep_size)}
     multi_count: Dict[int, Dict[int, int]] = {a: defaultdict(int) for a in range(ep_size)}
+    # Per-(A, C, D) round-robin counter shared by `least_loaded` and the
+    # case-1 branch of `subset_lp`. For both, picking the argmin D and
+    # incrementing afterwards is the locally optimal spread when every D
+    # carries the same A->D cost.
+    route_load: Optional[Dict[int, Dict[int, Dict[int, int]]]] = (
+        {a: defaultdict(lambda: defaultdict(int)) for a in range(ep_size)}
+        if mid_policy in ("least_loaded", "subset_lp", "subset_lp_nosplit") else None
+    )
+    # subset_lp mid policy state: subset_load[(A, C, subset)][D] = number of
+    # times D has been picked under that exact runtime candidate subset. The
+    # selection rule is loads[D] / lp_prob[D] (relays with prob 0 skipped),
+    # which converges to the LP's expected fractional schedule. Used only
+    # for case 2/3 (F ∩ dest_set non-empty); case 1 round-robins via
+    # `route_load` instead of consulting the LP weights for the full-F
+    # subset (those weights concentrate residual on whichever D the LP
+    # chose to balance forward against the case-2/3 free-ride slack).
+    subset_load: Optional[Dict[Tuple[int, int, Tuple[int, ...]], Dict[int, int]]] = (
+        {} if mid_policy in ("subset_lp", "subset_lp_nosplit") else None
+    )
+    if mid_policy in ("subset_lp", "subset_lp_nosplit") and not lp_weights:
+        raise ValueError(f"--mid-policy={mid_policy} requires --lp-weights-file")
     # Per-rank expert-application count. Includes local picks (A == r) — a
     # rank's FFN compute time covers tokens it received over the wire AND
     # tokens whose source already happened to be itself. Dispatch traffic
@@ -358,9 +455,19 @@ def compute_per_token_routing(
         gpu_mass = np.bincount(expert_to_gpu, weights=probs, minlength=ep_size)
         gpu_mass = gpu_mass / gpu_mass.sum()
 
-        # Sample destinations for all T tokens at once.
-        # `expert_picks` shape: (tokens_per_rank, top_k) — top_k samples per token.
-        expert_picks = rng.choice(num_experts, size=(tokens_per_rank, top_k), p=probs, replace=True)
+        # Sample destinations for all T tokens at once: each token's K
+        # picks are K *distinct* experts drawn without replacement, weighted
+        # by `probs`. Real top-K routers (DSv3, Mixtral, Qwen, …) take the K
+        # highest-scoring experts per token, which by definition has no
+        # repeats; sampling with replacement would shrink the effective
+        # dest_set and skew case-1 statistics. We use the Gumbel-Max trick
+        # (`top-K of log p + Gumbel(0)`) — provably the K-of-N
+        # weighted-without-replacement marginal distribution and one
+        # vectorised numpy call instead of a per-token Python loop.
+        gumbel = -np.log(-np.log(rng.uniform(low=1e-30, high=1.0,
+                                             size=(tokens_per_rank, num_experts))))
+        scores = np.log(probs + 1e-30)[None, :] + gumbel
+        expert_picks = np.argpartition(-scores, top_k - 1, axis=1)[:, :top_k]
         # Per-token destination-GPU sets.
         gpu_picks = expert_to_gpu[expert_picks]  # (T, K)
 
@@ -400,21 +507,71 @@ def compute_per_token_routing(
                     continue
                 # Mid selection. Piggyback prefers F ∩ dest_set (the A->D push
                 # exists already for D's own consumption, so the relay rides
-                # for free); regular skips that filter and picks uniformly
-                # from F so every relay bills its full A->D byte.
+                # for free); regular always uses F so every relay bills its
+                # full A->D byte. is_case1 tags the "no free-ride available"
+                # path so policies that distinguish residual-paying picks
+                # from free-ride picks (subset_lp) can branch on it.
                 if exp_dispatch_mode == "piggyback":
                     F_in_S = F & dest_set
-                    candidates = sorted(F_in_S) if F_in_S else sorted(F)
+                    is_case1 = not F_in_S
+                    candidates = sorted(F) if is_case1 else sorted(F_in_S)
                 else:  # regular
+                    is_case1 = True
                     candidates = sorted(F)
                 if mid_policy == "uniform":
                     D = py_rng.choice(candidates)
-                else:
+                elif mid_policy == "mass_weighted":
                     weights = np.array([gpu_mass[d] for d in candidates])
                     if weights.sum() <= 0:
                         D = py_rng.choice(candidates)
                     else:
                         D = candidates[int(rng.choice(len(candidates), p=weights / weights.sum()))]
+                elif mid_policy == "least_loaded":
+                    # Online per-(A, C, D) load balancer: among the
+                    # policy-allowed candidates, take the D with the smallest
+                    # route counter; random tie-break via py_rng so the seed
+                    # still controls choice. The counter is updated on every
+                    # multi-hop assignment (cases 1, 2, 3 of the F/dest_set
+                    # decomposition), so case-2 forced picks influence later
+                    # case-1 / case-3 decisions for other destinations.
+                    loads = route_load[A][C]
+                    min_load = min(loads[d] for d in candidates)
+                    tied = [d for d in candidates if loads[d] == min_load]
+                    D = py_rng.choice(tied)
+                    loads[D] += 1
+                else:  # subset_lp / subset_lp_nosplit
+                    # `subset_lp` case-splits: case 1 (no free-ride) round
+                    # robins via the per-(A, C, D) counter, case 2/3 uses
+                    # weighted least-loaded against the LP table.
+                    # `subset_lp_nosplit` always uses the LP table.
+                    use_lp = (mid_policy == "subset_lp_nosplit") or (not is_case1)
+                    if not use_lp:
+                        loads = route_load[A][C]
+                        min_load = min(loads[d] for d in candidates)
+                        tied = [d for d in candidates if loads[d] == min_load]
+                        D = py_rng.choice(tied)
+                        loads[D] += 1
+                    else:
+                        subset_key = tuple(candidates)
+                        relay_probs = lp_weights.get((A, C, subset_key))
+                        if relay_probs is None:
+                            D = py_rng.choice(candidates)
+                        else:
+                            positive = [d for d in candidates
+                                        if relay_probs.get(d, 0.0) > 1e-12]
+                            if len(positive) == 1:
+                                D = positive[0]
+                            else:
+                                full_key = (A, C, subset_key)
+                                loads = subset_load.get(full_key)
+                                if loads is None:
+                                    loads = {d: 0 for d in positive}
+                                    subset_load[full_key] = loads
+                                best_score = min(loads[d] / relay_probs[d] for d in positive)
+                                tied = [d for d in positive
+                                        if loads[d] / relay_probs[d] - best_score <= 1e-12]
+                                D = py_rng.choice(tied)
+                                loads[D] += 1
                 forward_count[A][D][C] += 1
                 # Bill A->D residual. Piggyback only bills when D is not
                 # already in the token's dest_set (so the A->D push exists
@@ -946,8 +1103,38 @@ def parse_args() -> argparse.Namespace:
                     default=os.path.join(_REPO_ROOT,
                                          "oric/expander_switch_graph/expander_32n_8d_seed315/"
                                          "routes_16n_8d_min_hops_seed315_b.json"))
-    ap.add_argument("--mid-policy", choices=["uniform", "mass_weighted"], default="uniform",
-                    help="Per-token forwarder selection policy.")
+    ap.add_argument("--mid-policy",
+                    choices=["uniform", "mass_weighted", "least_loaded",
+                             "subset_lp", "subset_lp_nosplit"],
+                    default="uniform",
+                    help="Forwarder selection rule applied INSIDE the "
+                         "candidate set chosen by --exp-dispatch-mode "
+                         "(F ∩ dest_set if non-empty for piggyback, else F; "
+                         "F for regular). 'uniform' picks any candidate with "
+                         "equal probability. 'mass_weighted' picks "
+                         "proportional to per-rank expert mass (matches "
+                         "MLSynth's deterministic split). 'least_loaded' "
+                         "applies online load balancing: per-(A, C, D) route "
+                         "counter, pick D in candidates with the smallest "
+                         "counter (random tie-break), increment after every "
+                         "multi-hop assignment. 'subset_lp' splits by case: "
+                         "case 1 (no free-ride, candidates == F) round-robins "
+                         "via the same per-(A, C, D) counter; case 2/3 "
+                         "(F ∩ dest_set non-empty) consults a subset-aware "
+                         "LP table (see --lp-weights-file) and picks D with "
+                         "weighted least-loaded score = count[D] / lp_prob[D] "
+                         "to converge on the LP's global min-max forward "
+                         "placement.")
+    ap.add_argument("--lp-weights-file",
+                    default=os.path.join(_REPO_ROOT,
+                                         "oric/microbench/routing_analysis/"
+                                         "subset_aware_lp_weights_topk8.json"),
+                    help="JSON weight table for --mid-policy=subset_lp, "
+                         "produced by oric/microbench/routing_analysis/"
+                         "solve_subset_aware_lp.py. The table provides "
+                         "relay probabilities per (source, dest, candidate "
+                         "subset); regenerate it for a different topology / "
+                         "top-k if needed.")
     ap.add_argument("--seed", type=lambda s: int(s, 0), default=0xdeadbeef,
                     help="RNG seed for token-router sampling AND mid-forwarder choice. "
                          "Vary this to measure run-to-run variance under the same "
@@ -1132,6 +1319,13 @@ def main() -> int:
               f"levels; the routing decisions baked into the trace follow "
               f"--exp-dispatch-mode.", file=sys.stderr)
 
+    lp_weights: Optional[LpWeights] = None
+    if args.mid_policy in ("subset_lp", "subset_lp_nosplit"):
+        lp_weights = load_lp_weights(args.lp_weights_file)
+        print(f"  lp table:   "
+              f"{os.path.relpath(args.lp_weights_file, _REPO_ROOT)} "
+              f"({len(lp_weights)} subset entries)")
+
     R = compute_per_token_routing(
         ep_size=args.ep_size,
         num_experts=args.num_experts,
@@ -1145,6 +1339,7 @@ def main() -> int:
         mid_policy=args.mid_policy,
         seed=args.seed,
         exp_dispatch_mode=args.exp_dispatch_mode,
+        lp_weights=lp_weights,
     )
 
     # Per-(variant, collective) byte breakdown: total + 16x16 src->dst matrix.

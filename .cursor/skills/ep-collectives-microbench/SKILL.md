@@ -163,7 +163,8 @@ compute-bound under the system config's roofline (peak 800 TFLOPS / mem-bw
 | `--token-distribution` | `file` | Or `uniform` (high-alpha Dirichlet). |
 | `--distribution-file`  | DSv3 256-expert traffic matrix | Used when `--token-distribution=file`. |
 | `--routes-file`        | `expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json` | Defines expander adjacency for variant=`expander`. |
-| `--mid-policy {uniform, mass_weighted}` | `uniform` | Inside the greedy free-ride candidate set (see below). |
+| `--mid-policy {uniform, mass_weighted, least_loaded, subset_lp}` | `uniform` | Inside the greedy free-ride candidate set (see "Mid policy" below). |
+| `--lp-weights-file PATH` | `oric/microbench/routing_analysis/subset_aware_lp_weights_topk8.json` | Required by `--mid-policy=subset_lp`. |
 | `--seed <int>`         | `0xdeadbeef` | Decimal or `0x...` hex; controls *all* randomness. |
 
 ## Per-token algorithm
@@ -186,6 +187,34 @@ For each source `A` and each of its `T` tokens:
 Combine reuses the same routing decisions in reverse: the same mid `D` is
 the fusion point in the `pbfr` (or `regular`) emit, so `D -> A_fused`
 wire bytes equal `A -> D` direct dispatch bytes for that mode.
+
+## Mid policy
+
+`--mid-policy` controls how `D` is chosen *inside* whichever candidate
+set `--exp-dispatch-mode` selected (`F ∩ D(t)` if non-empty for
+piggyback, else `F`; always `F` for regular):
+
+| Policy          | Behaviour |
+|-----------------|-----------|
+| `uniform`       | Random pick with equal probability. Default. |
+| `mass_weighted` | Weighted by per-rank expert mass `p_D / Σ p_F`; matches MLSynth's deterministic split. |
+| `least_loaded`  | Online round-robin: per-`(A, C, D)` pick counter, argmin (random tie-break), increment after every multi-hop assignment. Local — flattens within-source choices. |
+| `subset_lp`     | Case split: case 1 (`F ∩ D(t)` empty, every `D` bills `A→D` residual) round-robins via the `least_loaded` counter; case 2/3 (free-ride available) uses weighted least-loaded against precomputed LP weights from `oric/microbench/routing_analysis/subset_aware_lp_weights_topk8.json` (score = `count[D] / lp_prob[D]`, prob-0 relays skipped). |
+
+`subset_lp` is the recommended policy at K≥4 piggyback; it achieves the
+LP-optimal forward placement in case 2/3 (the case that dominates at
+high K) without inflating residual on the chosen relays.
+
+K=8 piggyback dispatch wall, DSv3 default, 100 GB/s, seed `0xdeadbeef`:
+
+| Policy        | Expander wall | Δ vs switch (5.34 ms) |
+|---------------|--------------:|-----------------------:|
+| `uniform`     | 6.11 ms       | +14.4 %                |
+| `least_loaded`| ~6.10 ms      | +14.2 %                |
+| `subset_lp`   | **5.70 ms**   | **+6.7 %**             |
+
+K=1 / K=2 cases are case-1-dominated, so `subset_lp` collapses to
+`least_loaded` and the wall is within noise of `uniform`.
 
 ## Outputs
 
@@ -360,6 +389,14 @@ extra wall `phase=both, --experts-compute=sized` adds over
   `F ∩ D(t)` (or `F` if that is empty). So the policy mostly affects how
   ties are broken among free-ride forwarders; the residual-vs-free-ride
   split is determined by the greedy filter, not by the policy.
+- **`mid-policy subset_lp` needs the LP table to match the routes file**.
+  The default LP weights at `oric/microbench/routing_analysis/subset_aware_lp_weights_topk8.json`
+  bake in the seed-315 16-node degree-8 expander adjacency. If you point
+  `--routes-file` at a different graph, regenerate the LP first with
+  `extern/MLSynth/mlsynth_venv/bin/python oric/microbench/routing_analysis/solve_subset_aware_lp.py`
+  (edit `NEIGHBORS` in the script to match) and pass the new file via
+  `--lp-weights-file`. The same K=8 file works for any K because case-2/3
+  subsets at lower K are also enumerated.
 - **Don't mix `--experts-compute=sized` and `--experts-compute=none`
   numbers in the same comparison** — they bill very different `phase=both`
   walls (the FFN dominates at K=8) and land in different output dirs

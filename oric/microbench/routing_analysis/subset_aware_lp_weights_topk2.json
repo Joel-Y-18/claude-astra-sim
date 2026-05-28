@@ -1,0 +1,7558 @@
+{
+  "expected_link_loads": {
+    "0->1": 0.8749999999999999,
+    "0->13": 0.8749999999999999,
+    "0->15": 0.875,
+    "0->3": 0.8749999999999998,
+    "0->4": 0.8749999999999999,
+    "0->5": 0.875,
+    "0->6": 0.875,
+    "0->7": 0.8749999999999999,
+    "1->0": 0.8749999999999998,
+    "1->10": 0.875,
+    "1->14": 0.875,
+    "1->15": 0.8749999999999999,
+    "1->2": 0.875,
+    "1->3": 0.8749999999999999,
+    "1->7": 0.8749999999999999,
+    "1->8": 0.875,
+    "10->1": 0.8749999999999999,
+    "10->11": 0.875,
+    "10->12": 0.875,
+    "10->13": 0.8749999999999997,
+    "10->15": 0.8749999999999998,
+    "10->4": 0.875,
+    "10->8": 0.8749999999999999,
+    "10->9": 0.875,
+    "11->10": 0.875,
+    "11->12": 0.875,
+    "11->15": 0.875,
+    "11->2": 0.8749999999999999,
+    "11->3": 0.875,
+    "11->6": 0.875,
+    "11->8": 0.8749999999999998,
+    "11->9": 0.875,
+    "12->10": 0.875,
+    "12->11": 0.875,
+    "12->15": 0.875,
+    "12->2": 0.8749999999999999,
+    "12->3": 0.8749999999999999,
+    "12->4": 0.8749999999999999,
+    "12->5": 0.8749999999999999,
+    "12->7": 0.8749999999999997,
+    "13->0": 0.8749999999999999,
+    "13->10": 0.8749999999999999,
+    "13->14": 0.875,
+    "13->4": 0.8749999999999999,
+    "13->5": 0.8749999999999999,
+    "13->7": 0.875,
+    "13->8": 0.875,
+    "13->9": 0.8749999999999999,
+    "14->1": 0.8749999999999999,
+    "14->13": 0.8749999999999999,
+    "14->15": 0.8749999999999999,
+    "14->2": 0.8749999999999999,
+    "14->4": 0.8749999999999999,
+    "14->5": 0.8749999999999999,
+    "14->7": 0.875,
+    "14->8": 0.875,
+    "15->0": 0.8749999999999999,
+    "15->1": 0.875,
+    "15->10": 0.875,
+    "15->11": 0.875,
+    "15->12": 0.8749999999999998,
+    "15->14": 0.8749999999999999,
+    "15->3": 0.875,
+    "15->5": 0.8749999999999999,
+    "2->1": 0.8749999999999999,
+    "2->11": 0.8749999999999998,
+    "2->12": 0.875,
+    "2->14": 0.875,
+    "2->3": 0.8749999999999998,
+    "2->6": 0.875,
+    "2->8": 0.875,
+    "2->9": 0.875,
+    "3->0": 0.8749999999999999,
+    "3->1": 0.8749999999999999,
+    "3->11": 0.875,
+    "3->12": 0.875,
+    "3->15": 0.8749999999999999,
+    "3->2": 0.875,
+    "3->8": 0.8749999999999999,
+    "3->9": 0.8749999999999997,
+    "4->0": 0.875,
+    "4->10": 0.8749999999999999,
+    "4->12": 0.875,
+    "4->13": 0.8749999999999999,
+    "4->14": 0.8749999999999999,
+    "4->5": 0.875,
+    "4->6": 0.875,
+    "4->9": 0.875,
+    "5->0": 0.8749999999999998,
+    "5->12": 0.8749999999999999,
+    "5->13": 0.875,
+    "5->14": 0.875,
+    "5->15": 0.875,
+    "5->4": 0.875,
+    "5->6": 0.8749999999999999,
+    "5->7": 0.875,
+    "6->0": 0.875,
+    "6->11": 0.875,
+    "6->2": 0.875,
+    "6->4": 0.8749999999999999,
+    "6->5": 0.875,
+    "6->7": 0.875,
+    "6->8": 0.875,
+    "6->9": 0.8749999999999996,
+    "7->0": 0.875,
+    "7->1": 0.875,
+    "7->12": 0.875,
+    "7->13": 0.875,
+    "7->14": 0.875,
+    "7->5": 0.875,
+    "7->6": 0.8749999999999999,
+    "7->9": 0.875,
+    "8->1": 0.875,
+    "8->10": 0.875,
+    "8->11": 0.875,
+    "8->13": 0.875,
+    "8->14": 0.875,
+    "8->2": 0.875,
+    "8->3": 0.875,
+    "8->6": 0.875,
+    "9->10": 0.8749999999999999,
+    "9->11": 0.8749999999999999,
+    "9->13": 0.875,
+    "9->2": 0.8749999999999999,
+    "9->3": 0.8749999999999999,
+    "9->4": 0.8749999999999998,
+    "9->6": 0.8749999999999998,
+    "9->7": 0.875
+  },
+  "lp": {
+    "directed_edges": 128,
+    "expected_load_max": 0.875,
+    "expected_load_min": 0.875,
+    "formulation": "subset-aware per-source routing probabilities x[source,destination,candidate_subset,relay]",
+    "optimal_normalized_max_load": 0.875,
+    "subset_groups": 588,
+    "theoretical_normalized_average": 0.875,
+    "variables": 952
+  },
+  "simulation_reference": {
+    "plain_local_max": 780,
+    "plain_local_spread": 601,
+    "structural_weight_max": 578,
+    "structural_weight_spread": 229,
+    "subset_lp_runtime_max": 517,
+    "subset_lp_runtime_spread": 89,
+    "target_tokens_per_link": 116.66666666666667,
+    "tokens_per_source": 1000
+  },
+  "sources": [
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            1,
+            3,
+            6
+          ],
+          "destination": 2,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                1,
+                3,
+                6
+              ],
+              "relay_probabilities": {
+                "1": 0.0681818182,
+                "3": 0.9318181818,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            3,
+            6,
+            13
+          ],
+          "destination": 8,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                1,
+                3,
+                6,
+                13
+              ],
+              "relay_probabilities": {
+                "1": 0.175,
+                "13": 0.0,
+                "3": 0.825,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            3,
+            4,
+            6,
+            7,
+            13
+          ],
+          "destination": 9,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                3,
+                4,
+                6,
+                7,
+                13
+              ],
+              "relay_probabilities": {
+                "13": 0.7222222222,
+                "3": 0.0,
+                "4": 0.0,
+                "6": 0.2777777778,
+                "7": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            4,
+            13,
+            15
+          ],
+          "destination": 10,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                1,
+                4,
+                13,
+                15
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "13": 0.375,
+                "15": 0.025,
+                "4": 0.6
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            3,
+            6,
+            15
+          ],
+          "destination": 11,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                3,
+                6,
+                15
+              ],
+              "relay_probabilities": {
+                "15": 0.0681818182,
+                "3": 0.9318181818,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            3,
+            4,
+            5,
+            7,
+            15
+          ],
+          "destination": 12,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                3,
+                4,
+                5,
+                7,
+                15
+              ],
+              "relay_probabilities": {
+                "15": 0.0277777778,
+                "3": 0.0,
+                "4": 0.0,
+                "5": 0.9166666667,
+                "7": 0.0555555556
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            4,
+            5,
+            7,
+            13,
+            15
+          ],
+          "destination": 14,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.5714285714,
+              "candidate_subset": [
+                1,
+                4,
+                5,
+                7,
+                13,
+                15
+              ],
+              "relay_probabilities": {
+                "1": 0.09375,
+                "13": 0.0,
+                "15": 0.90625,
+                "4": 0.0,
+                "5": 0.0,
+                "7": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 0,
+      "subset_rows": 37,
+      "weights": 60
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            0,
+            10,
+            14
+          ],
+          "destination": 4,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                0,
+                10,
+                14
+              ],
+              "relay_probabilities": {
+                "0": 0.3409090909,
+                "10": 0.0,
+                "14": 0.6590909091
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            7,
+            14,
+            15
+          ],
+          "destination": 5,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                0,
+                7,
+                14,
+                15
+              ],
+              "relay_probabilities": {
+                "0": 0.95,
+                "14": 0.0,
+                "15": 0.0,
+                "7": 0.05
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            2,
+            7,
+            8
+          ],
+          "destination": 6,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                0,
+                2,
+                7,
+                8
+              ],
+              "relay_probabilities": {
+                "0": 0.0,
+                "2": 0.175,
+                "7": 0.825,
+                "8": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            3,
+            7,
+            10
+          ],
+          "destination": 9,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                2,
+                3,
+                7,
+                10
+              ],
+              "relay_probabilities": {
+                "10": 0.0,
+                "2": 0.0,
+                "3": 0.6,
+                "7": 0.4
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            3,
+            8,
+            10,
+            15
+          ],
+          "destination": 11,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                2,
+                3,
+                8,
+                10,
+                15
+              ],
+              "relay_probabilities": {
+                "10": 0.0,
+                "15": 0.0,
+                "2": 0.1666666667,
+                "3": 0.0,
+                "8": 0.8333333333
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            3,
+            7,
+            10,
+            15
+          ],
+          "destination": 12,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                2,
+                3,
+                7,
+                10,
+                15
+              ],
+              "relay_probabilities": {
+                "10": 0.3611111111,
+                "15": 0.0,
+                "2": 0.0,
+                "3": 0.6388888889,
+                "7": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            7,
+            8,
+            10,
+            14
+          ],
+          "destination": 13,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                0,
+                7,
+                8,
+                10,
+                14
+              ],
+              "relay_probabilities": {
+                "0": 0.8333333333,
+                "10": 0.0,
+                "14": 0.0,
+                "7": 0.1666666667,
+                "8": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 1,
+      "subset_rows": 37,
+      "weights": 60
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            1,
+            3,
+            6
+          ],
+          "destination": 0,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                1,
+                3,
+                6
+              ],
+              "relay_probabilities": {
+                "1": 0.3409090909,
+                "3": 0.6590909091,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            9,
+            12,
+            14
+          ],
+          "destination": 4,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                6,
+                9,
+                12,
+                14
+              ],
+              "relay_probabilities": {
+                "12": 0.725,
+                "14": 0.0,
+                "6": 0.275,
+                "9": -0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            12,
+            14
+          ],
+          "destination": 5,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                6,
+                12,
+                14
+              ],
+              "relay_probabilities": {
+                "12": 0.3181818182,
+                "14": 0.6818181818,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            6,
+            9,
+            12,
+            14
+          ],
+          "destination": 7,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                1,
+                6,
+                9,
+                12,
+                14
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "12": 0.6944444444,
+                "14": 0.3055555556,
+                "6": 0.0,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            8,
+            9,
+            11,
+            12
+          ],
+          "destination": 10,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                1,
+                8,
+                9,
+                11,
+                12
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "11": 0.0833333333,
+                "12": 0.0,
+                "8": 0.0,
+                "9": 0.9166666667
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            8,
+            9,
+            14
+          ],
+          "destination": 13,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                8,
+                9,
+                14
+              ],
+              "relay_probabilities": {
+                "14": 0.8409090909,
+                "8": 0.0,
+                "9": 0.1590909091
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            3,
+            11,
+            12,
+            14
+          ],
+          "destination": 15,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                1,
+                3,
+                11,
+                12,
+                14
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "11": 0.1944444444,
+                "12": 0.0,
+                "14": 0.8055555556,
+                "3": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 2,
+      "subset_rows": 35,
+      "weights": 56
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            0,
+            9,
+            12
+          ],
+          "destination": 4,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                0,
+                9,
+                12
+              ],
+              "relay_probabilities": {
+                "0": 0.4090909091,
+                "12": 0.0,
+                "9": 0.5909090909
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            12,
+            15
+          ],
+          "destination": 5,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                0,
+                12,
+                15
+              ],
+              "relay_probabilities": {
+                "0": 0.0681818182,
+                "12": 0.1818181818,
+                "15": 0.75
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            2,
+            8,
+            9,
+            11
+          ],
+          "destination": 6,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                0,
+                2,
+                8,
+                9,
+                11
+              ],
+              "relay_probabilities": {
+                "0": 0.0,
+                "11": 0.0,
+                "2": 0.0,
+                "8": 0.5555555556,
+                "9": 0.4444444444
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            1,
+            9,
+            12
+          ],
+          "destination": 7,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                0,
+                1,
+                9,
+                12
+              ],
+              "relay_probabilities": {
+                "0": 0.35,
+                "1": 0.65,
+                "12": 0.0,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            8,
+            9,
+            11,
+            12,
+            15
+          ],
+          "destination": 10,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.5714285714,
+              "candidate_subset": [
+                1,
+                8,
+                9,
+                11,
+                12,
+                15
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "11": 0.0,
+                "12": 0.0,
+                "15": 1.0,
+                "8": 0.0,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            8,
+            9
+          ],
+          "destination": 13,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                0,
+                8,
+                9
+              ],
+              "relay_probabilities": {
+                "0": 0.0,
+                "8": 0.6590909091,
+                "9": 0.3409090909
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            2,
+            8,
+            15
+          ],
+          "destination": 14,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                1,
+                2,
+                8,
+                15
+              ],
+              "relay_probabilities": {
+                "1": 0.85,
+                "15": 0.0,
+                "2": 0.0,
+                "8": 0.15
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 3,
+      "subset_rows": 35,
+      "weights": 56
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            0,
+            10,
+            14
+          ],
+          "destination": 1,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                0,
+                10,
+                14
+              ],
+              "relay_probabilities": {
+                "0": 0.5681818182,
+                "10": 0.4318181818,
+                "14": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            9,
+            12,
+            14
+          ],
+          "destination": 2,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                6,
+                9,
+                12,
+                14
+              ],
+              "relay_probabilities": {
+                "12": 0.175,
+                "14": 0.0,
+                "6": 0.825,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            9,
+            12
+          ],
+          "destination": 3,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                0,
+                9,
+                12
+              ],
+              "relay_probabilities": {
+                "0": 0.3409090909,
+                "12": 0.0,
+                "9": 0.6590909091
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            5,
+            6,
+            9,
+            12,
+            13,
+            14
+          ],
+          "destination": 7,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.5,
+              "candidate_subset": [
+                0,
+                5,
+                6,
+                9,
+                12,
+                13,
+                14
+              ],
+              "relay_probabilities": {
+                "0": 0.8214285714,
+                "12": 0.0,
+                "13": 0.0,
+                "14": 0.0,
+                "5": 0.1785714286,
+                "6": 0.0,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            10,
+            13,
+            14
+          ],
+          "destination": 8,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                6,
+                10,
+                13,
+                14
+              ],
+              "relay_probabilities": {
+                "10": 0.075,
+                "13": 0.0,
+                "14": 0.2,
+                "6": 0.725
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            9,
+            10,
+            12
+          ],
+          "destination": 11,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                6,
+                9,
+                10,
+                12
+              ],
+              "relay_probabilities": {
+                "10": 0.0,
+                "12": 0.175,
+                "6": 0.825,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            5,
+            10,
+            12,
+            14
+          ],
+          "destination": 15,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                0,
+                5,
+                10,
+                12,
+                14
+              ],
+              "relay_probabilities": {
+                "0": 0.0,
+                "10": 0.0,
+                "12": 1.0,
+                "14": 0.0,
+                "5": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 4,
+      "subset_rows": 37,
+      "weights": 60
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            0,
+            7,
+            14,
+            15
+          ],
+          "destination": 1,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                0,
+                7,
+                14,
+                15
+              ],
+              "relay_probabilities": {
+                "0": 0.05,
+                "14": 0.925,
+                "15": 0.025,
+                "7": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            12,
+            14
+          ],
+          "destination": 2,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                6,
+                12,
+                14
+              ],
+              "relay_probabilities": {
+                "12": 0.4090909091,
+                "14": 0.5909090909,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            12,
+            15
+          ],
+          "destination": 3,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                0,
+                12,
+                15
+              ],
+              "relay_probabilities": {
+                "0": -0.0,
+                "12": 0.75,
+                "15": 0.25
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            13,
+            14
+          ],
+          "destination": 8,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                6,
+                13,
+                14
+              ],
+              "relay_probabilities": {
+                "13": 0.4318181818,
+                "14": 0.5681818182,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            4,
+            6,
+            7,
+            13
+          ],
+          "destination": 9,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                4,
+                6,
+                7,
+                13
+              ],
+              "relay_probabilities": {
+                "13": 0.0,
+                "4": 0.0,
+                "6": 0.675,
+                "7": 0.325
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            4,
+            12,
+            13,
+            15
+          ],
+          "destination": 10,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                4,
+                12,
+                13,
+                15
+              ],
+              "relay_probabilities": {
+                "12": 0.825,
+                "13": 0.175,
+                "15": 0.0,
+                "4": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            12,
+            15
+          ],
+          "destination": 11,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                6,
+                12,
+                15
+              ],
+              "relay_probabilities": {
+                "12": 0.5227272727,
+                "15": 0.4772727273,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 5,
+      "subset_rows": 31,
+      "weights": 48
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            0,
+            2,
+            7,
+            8
+          ],
+          "destination": 1,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                0,
+                2,
+                7,
+                8
+              ],
+              "relay_probabilities": {
+                "0": 0.15,
+                "2": 0.825,
+                "7": 0.0,
+                "8": 0.025
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            2,
+            8,
+            9,
+            11
+          ],
+          "destination": 3,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                0,
+                2,
+                8,
+                9,
+                11
+              ],
+              "relay_probabilities": {
+                "0": 0.0,
+                "11": 0.9722222222,
+                "2": 0.0277777778,
+                "8": 0.0,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            4,
+            8,
+            9,
+            11
+          ],
+          "destination": 10,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                4,
+                8,
+                9,
+                11
+              ],
+              "relay_probabilities": {
+                "11": 0.85,
+                "4": 0.15,
+                "8": 0.0,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            4,
+            5,
+            7,
+            11
+          ],
+          "destination": 12,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                2,
+                4,
+                5,
+                7,
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0,
+                "2": 0.0,
+                "4": 0.0,
+                "5": 0.0,
+                "7": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            4,
+            5,
+            7,
+            8,
+            9
+          ],
+          "destination": 13,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.5714285714,
+              "candidate_subset": [
+                0,
+                4,
+                5,
+                7,
+                8,
+                9
+              ],
+              "relay_probabilities": {
+                "0": 0.0,
+                "4": 1.0,
+                "5": 0.0,
+                "7": 0.0,
+                "8": 0.0,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            4,
+            5,
+            7,
+            8
+          ],
+          "destination": 14,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                2,
+                4,
+                5,
+                7,
+                8
+              ],
+              "relay_probabilities": {
+                "2": 0.3333333333,
+                "4": 0.6388888889,
+                "5": 0.0277777778,
+                "7": 0.0,
+                "8": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            5,
+            11
+          ],
+          "destination": 15,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                0,
+                5,
+                11
+              ],
+              "relay_probabilities": {
+                "0": 0.75,
+                "11": 0.25,
+                "5": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 6,
+      "subset_rows": 39,
+      "weights": 64
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            1,
+            6,
+            9,
+            12,
+            14
+          ],
+          "destination": 2,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                1,
+                6,
+                9,
+                12,
+                14
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "12": 0.0833333333,
+                "14": 0.0,
+                "6": 0.0,
+                "9": 0.9166666667
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            1,
+            9,
+            12
+          ],
+          "destination": 3,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                0,
+                1,
+                9,
+                12
+              ],
+              "relay_probabilities": {
+                "0": 0.075,
+                "1": 0.925,
+                "12": 0.0,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            5,
+            6,
+            9,
+            12,
+            13,
+            14
+          ],
+          "destination": 4,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.5,
+              "candidate_subset": [
+                0,
+                5,
+                6,
+                9,
+                12,
+                13,
+                14
+              ],
+              "relay_probabilities": {
+                "0": 0.0,
+                "12": 0.0,
+                "13": 0.0357142857,
+                "14": 0.0,
+                "5": 0.1785714286,
+                "6": 0.7857142857,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            6,
+            13,
+            14
+          ],
+          "destination": 8,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                1,
+                6,
+                13,
+                14
+              ],
+              "relay_probabilities": {
+                "1": 0.75,
+                "13": 0.25,
+                "14": 0.0,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            9,
+            12,
+            13
+          ],
+          "destination": 10,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                1,
+                9,
+                12,
+                13
+              ],
+              "relay_probabilities": {
+                "1": 0.725,
+                "12": 0.0,
+                "13": 0.275,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            9,
+            12
+          ],
+          "destination": 11,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                6,
+                9,
+                12
+              ],
+              "relay_probabilities": {
+                "12": 0.1590909091,
+                "6": 0.0,
+                "9": 0.8409090909
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            1,
+            5,
+            12,
+            14
+          ],
+          "destination": 15,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                0,
+                1,
+                5,
+                12,
+                14
+              ],
+              "relay_probabilities": {
+                "0": 0.0,
+                "1": 0.9722222222,
+                "12": 0.0277777778,
+                "14": 0.0,
+                "5": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 7,
+      "subset_rows": 39,
+      "weights": 64
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            1,
+            3,
+            6,
+            13
+          ],
+          "destination": 0,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                1,
+                3,
+                6,
+                13
+              ],
+              "relay_probabilities": {
+                "1": 0.175,
+                "13": 0.825,
+                "3": 0.0,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            10,
+            13,
+            14
+          ],
+          "destination": 4,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                6,
+                10,
+                13,
+                14
+              ],
+              "relay_probabilities": {
+                "10": 0.0,
+                "13": 1.0,
+                "14": 0.0,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            13,
+            14
+          ],
+          "destination": 5,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                6,
+                13,
+                14
+              ],
+              "relay_probabilities": {
+                "13": 0.8409090909,
+                "14": 0.1590909091,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            6,
+            13,
+            14
+          ],
+          "destination": 7,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                1,
+                6,
+                13,
+                14
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "13": 0.0,
+                "14": 0.55,
+                "6": 0.45
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            3,
+            6,
+            10,
+            11,
+            13
+          ],
+          "destination": 9,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.5714285714,
+              "candidate_subset": [
+                2,
+                3,
+                6,
+                10,
+                11,
+                13
+              ],
+              "relay_probabilities": {
+                "10": 0.0,
+                "11": 0.0,
+                "13": 0.0,
+                "2": 1.0,
+                "3": 0.0,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            3,
+            10,
+            11
+          ],
+          "destination": 12,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                2,
+                3,
+                10,
+                11
+              ],
+              "relay_probabilities": {
+                "10": 0.0,
+                "11": 0.025,
+                "2": 0.725,
+                "3": 0.25
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            3,
+            10,
+            11,
+            14
+          ],
+          "destination": 15,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                1,
+                3,
+                10,
+                11,
+                14
+              ],
+              "relay_probabilities": {
+                "1": 0.0555555556,
+                "10": 0.0,
+                "11": 0.0,
+                "14": 0.0,
+                "3": 0.9444444444
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 8,
+      "subset_rows": 37,
+      "weights": 60
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            3,
+            4,
+            6,
+            7,
+            13
+          ],
+          "destination": 0,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                3,
+                4,
+                6,
+                7,
+                13
+              ],
+              "relay_probabilities": {
+                "13": 0.0,
+                "3": 0.0,
+                "4": 0.0,
+                "6": 0.0,
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            3,
+            7,
+            10
+          ],
+          "destination": 1,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                2,
+                3,
+                7,
+                10
+              ],
+              "relay_probabilities": {
+                "10": 0.25,
+                "2": 0.0,
+                "3": 0.75,
+                "7": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            4,
+            6,
+            7,
+            13
+          ],
+          "destination": 5,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                4,
+                6,
+                7,
+                13
+              ],
+              "relay_probabilities": {
+                "13": 0.0,
+                "4": 0.025,
+                "6": 0.0,
+                "7": 0.975
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            3,
+            6,
+            10,
+            11,
+            13
+          ],
+          "destination": 8,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.5714285714,
+              "candidate_subset": [
+                2,
+                3,
+                6,
+                10,
+                11,
+                13
+              ],
+              "relay_probabilities": {
+                "10": 0.0,
+                "11": 0.0,
+                "13": 0.0,
+                "2": 1.0,
+                "3": 0.0,
+                "6": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            3,
+            4,
+            7,
+            10,
+            11
+          ],
+          "destination": 12,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.5714285714,
+              "candidate_subset": [
+                2,
+                3,
+                4,
+                7,
+                10,
+                11
+              ],
+              "relay_probabilities": {
+                "10": 0.09375,
+                "11": 0.0,
+                "2": 0.0,
+                "3": 0.0,
+                "4": 0.90625,
+                "7": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            4,
+            7,
+            13
+          ],
+          "destination": 14,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                2,
+                4,
+                7,
+                13
+              ],
+              "relay_probabilities": {
+                "13": 0.025,
+                "2": 0.0,
+                "4": 0.15,
+                "7": 0.825
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            3,
+            10,
+            11
+          ],
+          "destination": 15,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                3,
+                10,
+                11
+              ],
+              "relay_probabilities": {
+                "10": 0.5909090909,
+                "11": 0.3409090909,
+                "3": 0.0681818182
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 9,
+      "subset_rows": 39,
+      "weights": 64
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            1,
+            4,
+            13,
+            15
+          ],
+          "destination": 0,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                1,
+                4,
+                13,
+                15
+              ],
+              "relay_probabilities": {
+                "1": 0.275,
+                "13": 0.0,
+                "15": 0.55,
+                "4": 0.175
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            8,
+            9,
+            11,
+            12
+          ],
+          "destination": 2,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                1,
+                8,
+                9,
+                11,
+                12
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "11": 1.0,
+                "12": 0.0,
+                "8": 0.0,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            8,
+            9,
+            11,
+            12,
+            15
+          ],
+          "destination": 3,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.5714285714,
+              "candidate_subset": [
+                1,
+                8,
+                9,
+                11,
+                12,
+                15
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "11": 0.1875,
+                "12": 0.0,
+                "15": 0.8125,
+                "8": 0.0,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            4,
+            12,
+            13,
+            15
+          ],
+          "destination": 5,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                4,
+                12,
+                13,
+                15
+              ],
+              "relay_probabilities": {
+                "12": 0.0,
+                "13": 0.0,
+                "15": 0.0,
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            4,
+            8,
+            9,
+            11
+          ],
+          "destination": 6,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                4,
+                8,
+                9,
+                11
+              ],
+              "relay_probabilities": {
+                "11": 0.475,
+                "4": 0.0,
+                "8": 0.0,
+                "9": 0.525
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            9,
+            12,
+            13
+          ],
+          "destination": 7,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                1,
+                9,
+                12,
+                13
+              ],
+              "relay_probabilities": {
+                "1": 0.075,
+                "12": -0.0,
+                "13": 0.925,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            4,
+            8,
+            13,
+            15
+          ],
+          "destination": 14,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                1,
+                4,
+                8,
+                13,
+                15
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "13": 1.0,
+                "15": 0.0,
+                "4": 0.0,
+                "8": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 10,
+      "subset_rows": 39,
+      "weights": 64
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            3,
+            6,
+            15
+          ],
+          "destination": 0,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                3,
+                6,
+                15
+              ],
+              "relay_probabilities": {
+                "15": 0.25,
+                "3": 0.0,
+                "6": 0.75
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            3,
+            8,
+            10,
+            15
+          ],
+          "destination": 1,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                2,
+                3,
+                8,
+                10,
+                15
+              ],
+              "relay_probabilities": {
+                "10": 0.0,
+                "15": 1.0,
+                "2": 0.0,
+                "3": 0.0,
+                "8": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            9,
+            10,
+            12
+          ],
+          "destination": 4,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                6,
+                9,
+                10,
+                12
+              ],
+              "relay_probabilities": {
+                "10": 0.825,
+                "12": 0.0,
+                "6": 0.0,
+                "9": 0.175
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            12,
+            15
+          ],
+          "destination": 5,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                6,
+                12,
+                15
+              ],
+              "relay_probabilities": {
+                "12": 0.25,
+                "15": 0.0,
+                "6": 0.75
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            6,
+            9,
+            12
+          ],
+          "destination": 7,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                6
+              ],
+              "relay_probabilities": {
+                "6": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                6,
+                9,
+                12
+              ],
+              "relay_probabilities": {
+                "12": 0.0,
+                "6": 0.3409090909,
+                "9": 0.6590909091
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            8,
+            9,
+            10
+          ],
+          "destination": 13,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                8,
+                9,
+                10
+              ],
+              "relay_probabilities": {
+                "10": 0.75,
+                "8": 0.0,
+                "9": 0.25
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            8,
+            15
+          ],
+          "destination": 14,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                2,
+                8,
+                15
+              ],
+              "relay_probabilities": {
+                "15": 0.0,
+                "2": 0.3863636364,
+                "8": 0.6136363636
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 11,
+      "subset_rows": 31,
+      "weights": 48
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            3,
+            4,
+            5,
+            7,
+            15
+          ],
+          "destination": 0,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                3,
+                4,
+                5,
+                7,
+                15
+              ],
+              "relay_probabilities": {
+                "15": 0.0,
+                "3": 0.0,
+                "4": 0.0,
+                "5": 0.9722222222,
+                "7": 0.0277777778
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            3,
+            7,
+            10,
+            15
+          ],
+          "destination": 1,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                2,
+                3,
+                7,
+                10,
+                15
+              ],
+              "relay_probabilities": {
+                "10": 0.0,
+                "15": 0.0,
+                "2": 0.0,
+                "3": 0.1944444444,
+                "7": 0.8055555556
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            4,
+            5,
+            7,
+            11
+          ],
+          "destination": 6,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                2,
+                4,
+                5,
+                7,
+                11
+              ],
+              "relay_probabilities": {
+                "11": 0.0833333333,
+                "2": 0.0,
+                "4": 0.0,
+                "5": 0.9166666667,
+                "7": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            3,
+            10,
+            11
+          ],
+          "destination": 8,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                2,
+                3,
+                10,
+                11
+              ],
+              "relay_probabilities": {
+                "10": 0.75,
+                "11": 0.025,
+                "2": 0.225,
+                "3": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            3,
+            4,
+            7,
+            10,
+            11
+          ],
+          "destination": 9,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.5714285714,
+              "candidate_subset": [
+                2,
+                3,
+                4,
+                7,
+                10,
+                11
+              ],
+              "relay_probabilities": {
+                "10": 0.96875,
+                "11": 0.0,
+                "2": 0.03125,
+                "3": 0.0,
+                "4": 0.0,
+                "7": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            4,
+            5,
+            7,
+            10
+          ],
+          "destination": 13,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                4,
+                5,
+                7,
+                10
+              ],
+              "relay_probabilities": {
+                "10": -0.0,
+                "4": 0.225,
+                "5": 0.0,
+                "7": 0.775
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            4,
+            5,
+            7,
+            15
+          ],
+          "destination": 14,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                2,
+                4,
+                5,
+                7,
+                15
+              ],
+              "relay_probabilities": {
+                "15": 0.0,
+                "2": 0.0,
+                "4": 0.0,
+                "5": 1.0,
+                "7": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 12,
+      "subset_rows": 41,
+      "weights": 68
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            0,
+            7,
+            8,
+            10,
+            14
+          ],
+          "destination": 1,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                0,
+                7,
+                8,
+                10,
+                14
+              ],
+              "relay_probabilities": {
+                "0": 0.0,
+                "10": 0.0,
+                "14": 0.0,
+                "7": 0.0,
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            8,
+            9,
+            14
+          ],
+          "destination": 2,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                8,
+                9,
+                14
+              ],
+              "relay_probabilities": {
+                "14": 0.0681818182,
+                "8": 0.9318181818,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            8,
+            9
+          ],
+          "destination": 3,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                0,
+                8,
+                9
+              ],
+              "relay_probabilities": {
+                "0": 0.25,
+                "8": 0.75,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            4,
+            5,
+            7,
+            8,
+            9
+          ],
+          "destination": 6,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.5714285714,
+              "candidate_subset": [
+                0,
+                4,
+                5,
+                7,
+                8,
+                9
+              ],
+              "relay_probabilities": {
+                "0": 0.0,
+                "4": 1.0,
+                "5": 0.0,
+                "7": 0.0,
+                "8": 0.0,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            8,
+            9,
+            10
+          ],
+          "destination": 11,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                8,
+                9,
+                10
+              ],
+              "relay_probabilities": {
+                "10": 0.8409090909,
+                "8": 0.1590909091,
+                "9": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                9
+              ],
+              "relay_probabilities": {
+                "9": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            4,
+            5,
+            7,
+            10
+          ],
+          "destination": 12,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                4,
+                5,
+                7,
+                10
+              ],
+              "relay_probabilities": {
+                "10": 0.425,
+                "4": 0.0,
+                "5": 0.0,
+                "7": 0.575
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            5,
+            10,
+            14
+          ],
+          "destination": 15,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                0,
+                5,
+                10,
+                14
+              ],
+              "relay_probabilities": {
+                "0": 0.0,
+                "10": 0.175,
+                "14": 0.0,
+                "5": 0.825
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 13,
+      "subset_rows": 35,
+      "weights": 56
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            1,
+            4,
+            5,
+            7,
+            13,
+            15
+          ],
+          "destination": 0,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.5714285714,
+              "candidate_subset": [
+                1,
+                4,
+                5,
+                7,
+                13,
+                15
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "13": 0.0,
+                "15": 0.0,
+                "4": 0.8125,
+                "5": 0.1875,
+                "7": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            2,
+            8,
+            15
+          ],
+          "destination": 3,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                1,
+                2,
+                8,
+                15
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "15": 0.0,
+                "2": 1.0,
+                "8": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            4,
+            5,
+            7,
+            8
+          ],
+          "destination": 6,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                2,
+                4,
+                5,
+                7,
+                8
+              ],
+              "relay_probabilities": {
+                "2": 0.7222222222,
+                "4": 0.0277777778,
+                "5": 0.0,
+                "7": 0.0,
+                "8": 0.25
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            4,
+            7,
+            13
+          ],
+          "destination": 9,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                2,
+                4,
+                7,
+                13
+              ],
+              "relay_probabilities": {
+                "13": 0.175,
+                "2": 0.0,
+                "4": 0.825,
+                "7": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            4,
+            8,
+            13,
+            15
+          ],
+          "destination": 10,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                1,
+                4,
+                8,
+                13,
+                15
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "13": 0.0,
+                "15": 0.0,
+                "4": 0.0833333333,
+                "8": 0.9166666667
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                13
+              ],
+              "relay_probabilities": {
+                "13": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            8,
+            15
+          ],
+          "destination": 11,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                2,
+                8,
+                15
+              ],
+              "relay_probabilities": {
+                "15": 0.2045454545,
+                "2": 0.7954545455,
+                "8": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                8
+              ],
+              "relay_probabilities": {
+                "8": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            2,
+            4,
+            5,
+            7,
+            15
+          ],
+          "destination": 12,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                2
+              ],
+              "relay_probabilities": {
+                "2": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                2,
+                4,
+                5,
+                7,
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0,
+                "2": 0.0,
+                "4": 0.0,
+                "5": 0.0,
+                "7": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                4
+              ],
+              "relay_probabilities": {
+                "4": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                7
+              ],
+              "relay_probabilities": {
+                "7": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                15
+              ],
+              "relay_probabilities": {
+                "15": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 14,
+      "subset_rows": 39,
+      "weights": 64
+    },
+    {
+      "destinations": [
+        {
+          "common_relays": [
+            1,
+            3,
+            11,
+            12,
+            14
+          ],
+          "destination": 2,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                1,
+                3,
+                11,
+                12,
+                14
+              ],
+              "relay_probabilities": {
+                "1": 0.8333333333,
+                "11": 0.1388888889,
+                "12": 0.0277777778,
+                "14": 0.0,
+                "3": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            5,
+            10,
+            12,
+            14
+          ],
+          "destination": 4,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                0,
+                5,
+                10,
+                12,
+                14
+              ],
+              "relay_probabilities": {
+                "0": 0.0,
+                "10": 0.0,
+                "12": 0.0,
+                "14": 0.0,
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            5,
+            11
+          ],
+          "destination": 6,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                0,
+                5,
+                11
+              ],
+              "relay_probabilities": {
+                "0": 0.75,
+                "11": 0.25,
+                "5": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            1,
+            5,
+            12,
+            14
+          ],
+          "destination": 7,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                0,
+                1,
+                5,
+                12,
+                14
+              ],
+              "relay_probabilities": {
+                "0": 0.0,
+                "1": 0.0,
+                "12": 0.0,
+                "14": 0.0,
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                12
+              ],
+              "relay_probabilities": {
+                "12": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            1,
+            3,
+            10,
+            11,
+            14
+          ],
+          "destination": 8,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                1
+              ],
+              "relay_probabilities": {
+                "1": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.6428571429,
+              "candidate_subset": [
+                1,
+                3,
+                10,
+                11,
+                14
+              ],
+              "relay_probabilities": {
+                "1": 0.0,
+                "10": 0.0,
+                "11": 1.0,
+                "14": 0.0,
+                "3": 0.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            3,
+            10,
+            11
+          ],
+          "destination": 9,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                3
+              ],
+              "relay_probabilities": {
+                "3": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7857142857,
+              "candidate_subset": [
+                3,
+                10,
+                11
+              ],
+              "relay_probabilities": {
+                "10": 0.0454545455,
+                "11": 0.8409090909,
+                "3": 0.1136363636
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                11
+              ],
+              "relay_probabilities": {
+                "11": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "common_relays": [
+            0,
+            5,
+            10,
+            14
+          ],
+          "destination": 13,
+          "subsets": [
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                0
+              ],
+              "relay_probabilities": {
+                "0": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.7142857143,
+              "candidate_subset": [
+                0,
+                5,
+                10,
+                14
+              ],
+              "relay_probabilities": {
+                "0": 0.075,
+                "10": 0.0,
+                "14": 0.0,
+                "5": 0.925
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                5
+              ],
+              "relay_probabilities": {
+                "5": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                10
+              ],
+              "relay_probabilities": {
+                "10": 1.0
+              }
+            },
+            {
+              "candidate_probability": 0.0714285714,
+              "candidate_subset": [
+                14
+              ],
+              "relay_probabilities": {
+                "14": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "source": 15,
+      "subset_rows": 37,
+      "weights": 60
+    }
+  ],
+  "table_size": {
+    "avg_weights_per_source": 59.5,
+    "max_weights_per_source": 68,
+    "min_weights_per_source": 48,
+    "total_subset_rows": 588,
+    "total_weights": 952
+  },
+  "topology": {
+    "degree": 8,
+    "num_nodes": 16,
+    "topk": 2
+  }
+}
