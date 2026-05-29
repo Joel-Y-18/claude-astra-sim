@@ -58,17 +58,37 @@ def candidate_distribution(
     sampling_mode: str,
 ) -> tuple[dict[tuple[int, ...], float], tuple[int, ...]]:
     """Return P(candidate_subset | source,dest selected)."""
+    case_dist, common = candidate_case_distribution(neighbors, source, dest, topk, sampling_mode)
+    merged: Counter[tuple[int, ...]] = Counter()
+    for (subset, _pays_residual), probability in case_dist.items():
+        merged[subset] += probability
+    return dict(merged), common
+
+
+def candidate_case_distribution(
+    neighbors: dict[int, set[int]],
+    source: int,
+    dest: int,
+    topk: int,
+    sampling_mode: str,
+) -> tuple[dict[tuple[tuple[int, ...], bool], float], tuple[int, ...]]:
+    """Return P((candidate_subset, pays_residual) | source,dest selected).
+
+    `pays_residual` is true when no common relay is already in the token's
+    destination set, so runtime falls back to the full common set and pays the
+    residual A->D hop.
+    """
     all_dests = [node for node in neighbors if node != source]
     common = tuple(sorted(neighbors[source] & neighbors[dest]))
     others = [node for node in all_dests if node != dest]
 
-    counts: Counter[tuple[int, ...]] = Counter()
+    counts: Counter[tuple[tuple[int, ...], bool]] = Counter()
     if sampling_mode == "distinct":
         total = 0
         for rest in itertools.combinations(others, topk - 1):
             token_dests = set(rest) | {dest}
             free = tuple(sorted(set(common) & token_dests))
-            counts[free if free else common] += 1
+            counts[(free if free else common, not free)] += 1
             total += 1
     elif sampling_mode == "replacement_dedup":
         total = len(all_dests) ** topk - (len(all_dests) - 1) ** topk
@@ -78,7 +98,8 @@ def candidate_distribution(
                 allowed_size = 1 + subset_size + other_count
                 required_size = 1 + subset_size
                 count = _required_seen_count(allowed_size, required_size, topk)
-                counts[tuple(subset) if subset else common] += count
+                free = tuple(subset)
+                counts[(free if free else common, not free)] += count
     else:
         raise ValueError(f"unknown sampling mode: {sampling_mode}")
 

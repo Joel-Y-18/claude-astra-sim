@@ -1128,13 +1128,15 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--lp-weights-file",
                     default=os.path.join(_REPO_ROOT,
                                          "oric/microbench/routing_analysis/"
-                                         "subset_aware_lp_weights_topk8.json"),
+                                         "subset_aware_lp_weights_replacement_"
+                                         "dedup_topk8_residual_bg.json"),
                     help="JSON weight table for --mid-policy=subset_lp, "
                          "produced by oric/microbench/routing_analysis/"
-                         "solve_subset_aware_lp.py. The table provides "
-                         "relay probabilities per (source, dest, candidate "
-                         "subset); regenerate it for a different topology / "
-                         "top-k if needed.")
+                         "solve_subset_aware_lp.py. The default targets the "
+                         "K_eff distribution after replacement-dedup with a "
+                         "background-residual penalty in the LP objective; "
+                         "regenerate it for a different topology / top-k if "
+                         "needed.")
     ap.add_argument("--seed", type=lambda s: int(s, 0), default=0xdeadbeef,
                     help="RNG seed for token-router sampling AND mid-forwarder choice. "
                          "Vary this to measure run-to-run variance under the same "

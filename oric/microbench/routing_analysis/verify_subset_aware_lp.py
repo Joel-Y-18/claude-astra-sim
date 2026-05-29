@@ -22,11 +22,13 @@ def simulate(weights_path: Path, tokens_per_source: int, token_seed_base: int, t
     topk = data["topology"]["topk"]
     num_nodes = data["topology"]["num_nodes"]
     sampling_mode = data["topology"].get("sampling_mode", "distinct")
+    residual_background = data["topology"].get("residual_background", False)
     neighbors = neighbor_sets()
     edges = directed_edges()
 
     matrix = [[0 for _ in range(num_nodes)] for _ in range(num_nodes)]
     local_count = defaultdict(int)
+    residual_count = defaultdict(int)
     stats = defaultdict(int)
 
     for source in range(num_nodes):
@@ -52,6 +54,18 @@ def simulate(weights_path: Path, tokens_per_source: int, token_seed_base: int, t
                 else:
                     candidate_subset = common[dest]
                     stats["case2"] += 1
+
+                if residual_background and not free:
+                    min_count = min(residual_count[(source, dest, relay)] for relay in candidate_subset)
+                    tied = [
+                        relay
+                        for relay in candidate_subset
+                        if residual_count[(source, dest, relay)] == min_count
+                    ]
+                    relay = tie_rng.choice(tied)
+                    residual_count[(source, dest, relay)] += 1
+                    matrix[relay][dest] += 1
+                    continue
 
                 relay_probs = table[(source, dest, candidate_subset)]
                 positive_relays = [

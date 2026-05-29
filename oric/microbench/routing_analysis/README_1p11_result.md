@@ -117,6 +117,65 @@ So a `1.3-1.4` forward spread in the microbench is expected unless the
 the spread metric is changed to include the residual `A -> D` traffic that the
 round-robin branch is trying to protect.
 
+## Residual-Background LP
+
+The follow-up fix keeps the microbench's good behavior for no-free-relay cases:
+round-robin still handles the residual branch so the paid first hop stays
+balanced. Instead of optimizing that branch directly, the solver computes its
+expected second-hop contribution as fixed background load:
+
+```text
+fixed[relay,destination] += P(destination selected and no free relay) / |common_relays|
+```
+
+The LP then optimizes only the free-ride cases while constraining:
+
+```text
+fixed_residual_load[relay,destination] + free_lp_load[relay,destination] <= T
+```
+
+Generate the residual-background weights with:
+
+```bash
+python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --residual-background
+python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --sampling-mode replacement_dedup --residual-background
+```
+
+Generated files:
+
+```text
+subset_aware_lp_weights_topk8_residual_bg.json
+subset_aware_lp_weights_replacement_dedup_topk8_residual_bg.json
+```
+
+Verify the residual-background files with:
+
+```bash
+python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_topk8_residual_bg.json
+python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_replacement_dedup_topk8_residual_bg.json --tokens-per-source 5120
+```
+
+Observed verifier results:
+
+```text
+distinct topk=8:
+  LP normalized max load = 0.8778
+  target tokens/link     = 466.67
+  min / max / spread     = 428 / 512 / 84
+  max / target           = 512 / 466.67 = 1.097x
+
+replacement_dedup topk=8:
+  LP normalized max load = 0.9730
+  target tokens/link     = 1900.28
+  min / max / spread     = 1049 / 2221 / 1172
+  max / target           = 2221 / 1900.28 = 1.169x
+```
+
+The important production-facing point is that this table matches the hybrid
+runtime policy: round-robin for no-free residual cases, LP probabilities for
+free-ride cases. That lets the optimized free-ride weights counterbalance the
+second-hop imbalance introduced by residual round-robin.
+
 ## Distinct Top-K Variants
 
 The original distinct-destination LP can also be generated for other `topk` values:

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +18,7 @@ from scipy.optimize import linprog
 
 from routing_common import (
     NEIGHBORS,
+    candidate_case_distribution,
     candidate_distribution,
     destination_selected_probability,
     directed_edges,
@@ -25,19 +27,32 @@ from routing_common import (
 )
 
 
-def solve_subset_lp(num_nodes: int, topk: int, sampling_mode: str):
+def solve_subset_lp(num_nodes: int, topk: int, sampling_mode: str, residual_background: bool):
     neighbors = neighbor_sets()
     edges = directed_edges()
+    fixed_loads = {edge: 0.0 for edge in edges}
 
     groups = []
     for source in range(num_nodes):
         for dest in range(num_nodes):
             if dest != source and dest not in neighbors[source]:
-                dist, _common = candidate_distribution(
-                    neighbors, source, dest, topk, sampling_mode
-                )
-                for subset, probability in sorted(dist.items()):
-                    groups.append((source, dest, subset, probability))
+                if residual_background:
+                    case_dist, common = candidate_case_distribution(
+                        neighbors, source, dest, topk, sampling_mode
+                    )
+                    for (subset, pays_residual), probability in sorted(case_dist.items()):
+                        if pays_residual:
+                            share = probability / len(common)
+                            for relay in common:
+                                fixed_loads[(relay, dest)] += share
+                        else:
+                            groups.append((source, dest, subset, probability))
+                else:
+                    dist, _common = candidate_distribution(
+                        neighbors, source, dest, topk, sampling_mode
+                    )
+                    for subset, probability in sorted(dist.items()):
+                        groups.append((source, dest, subset, probability))
 
     variables = []
     for source, dest, subset, _probability in groups:
@@ -75,7 +90,7 @@ def solve_subset_lp(num_nodes: int, topk: int, sampling_mode: str):
                 row[idx] = subset_probability[(source, variable_dest, subset)]
         row[max_load_index] = -1.0
         inequalities.append(row)
-        inequality_rhs.append(0.0)
+        inequality_rhs.append(-fixed_loads[(relay, dest)])
 
     result = linprog(
         c=objective,
@@ -89,22 +104,31 @@ def solve_subset_lp(num_nodes: int, topk: int, sampling_mode: str):
     if not result.success:
         raise RuntimeError(result.message)
 
-    return result, variables, groups, edges, subset_probability, neighbors
+    return result, variables, groups, edges, subset_probability, neighbors, fixed_loads
 
 
-def build_artifact(num_nodes: int, topk: int, tokens_per_source: int, sampling_mode: str):
-    result, variables, groups, edges, subset_probability, neighbors = solve_subset_lp(
-        num_nodes, topk, sampling_mode
+def build_artifact(
+    num_nodes: int,
+    topk: int,
+    tokens_per_source: int,
+    sampling_mode: str,
+    residual_background: bool,
+):
+    result, variables, groups, edges, subset_probability, neighbors, fixed_loads = solve_subset_lp(
+        num_nodes, topk, sampling_mode, residual_background
     )
     values = result.x[: len(variables)]
 
-    expected_link_loads = {f"{relay}->{dest}": 0.0 for relay, dest in edges}
+    expected_link_loads = {f"{relay}->{dest}": fixed_loads[(relay, dest)] for relay, dest in edges}
     for value, (source, dest, subset, relay) in zip(values, variables):
         expected_link_loads[f"{relay}->{dest}"] += (
             subset_probability[(source, dest, subset)] * float(value)
         )
 
     variable_index = {variable: idx for idx, variable in enumerate(variables)}
+    groups_by_pair: dict[tuple[int, int], list[tuple[tuple[int, ...], float]]] = defaultdict(list)
+    for source, dest, subset, probability in groups:
+        groups_by_pair[(source, dest)].append((subset, probability))
     sources = []
     total_weights = 0
     total_rows = 0
@@ -114,11 +138,11 @@ def build_artifact(num_nodes: int, topk: int, tokens_per_source: int, sampling_m
         destinations = []
         non_direct_dests = non_direct_destinations(source, neighbors)
         for dest in non_direct_dests:
-            dist, common = candidate_distribution(
+            _case_dist, common = candidate_case_distribution(
                 neighbors, source, dest, topk, sampling_mode
             )
             subsets = []
-            for subset, probability in sorted(dist.items()):
+            for subset, probability in sorted(groups_by_pair[(source, dest)]):
                 relay_probs = {
                     str(relay): round(
                         float(values[variable_index[(source, dest, subset, relay)]]), 10
@@ -153,7 +177,7 @@ def build_artifact(num_nodes: int, topk: int, tokens_per_source: int, sampling_m
     dest_selected_probability = destination_selected_probability(num_nodes, topk, sampling_mode)
     target_tokens_per_link = tokens_per_source * non_direct * dest_selected_probability / 8
 
-    return {
+    artifact = {
         "topology": {
             "num_nodes": num_nodes,
             "degree": 8,
@@ -186,6 +210,11 @@ def build_artifact(num_nodes: int, topk: int, tokens_per_source: int, sampling_m
         "expected_link_loads": expected_link_loads,
         "sources": sources,
     }
+    if residual_background:
+        artifact["topology"]["residual_background"] = True
+        artifact["lp"]["fixed_residual_load_min"] = round(min(fixed_loads.values()), 12)
+        artifact["lp"]["fixed_residual_load_max"] = round(max(fixed_loads.values()), 12)
+    return artifact
 
 
 def write_summary(path: Path) -> None:
@@ -251,6 +280,14 @@ def main() -> None:
         choices=("distinct", "replacement_dedup"),
         default="distinct",
     )
+    parser.add_argument(
+        "--residual-background",
+        action="store_true",
+        help=(
+            "Treat no-free-relay fallback as fixed round-robin second-hop load "
+            "and optimize only free subsets."
+        ),
+    )
     parser.add_argument("--tokens-per-source", type=int, default=1000)
     parser.add_argument(
         "--out-dir",
@@ -265,10 +302,13 @@ def main() -> None:
         topk=args.topk,
         tokens_per_source=args.tokens_per_source,
         sampling_mode=args.sampling_mode,
+        residual_background=args.residual_background,
     )
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     suffix = f"topk{args.topk}" if args.sampling_mode == "distinct" else f"{args.sampling_mode}_topk{args.topk}"
+    if args.residual_background:
+        suffix = f"{suffix}_residual_bg"
     json_path = args.out_dir / f"subset_aware_lp_weights_{suffix}.json"
     json_path.write_text(json.dumps(artifact, indent=2, sort_keys=True), encoding="utf-8")
 
