@@ -367,41 +367,94 @@ the bad branch and the gap reaches +0.48 ms at K=8; at NE=16 (K_eff
 = 8) the same configuration costs only +0.0 — +0.4 ms because case 1
 is rare. Both directions confirm round-robin in case 1.
 
-Walking the same K-sweep with this policy:
+Walking the K-sweep on uniform K_eff distribution (NE=256, alpha=1000):
 
-| K | uniform max-link MB / max÷avg | subset_lp max-link MB / max÷avg | forward imbalance |
-|---|------------------------------:|---------------------------------:|------------------:|
-| 1 | 17.5 / 1.38                   | 17.3 / 1.37                      | 1.71 → 1.59       |
-| 2 | 29.5 / 1.33                   | 29.5 / 1.33                      | 1.64 → 1.63       |
-| 4 | 48.8 / 1.33                   | 48.6 / 1.32                      | 1.58 → 1.63       |
-| 8 | **76.4 / 1.30**               | **71.2 / 1.22**                  | **1.62 → 1.40**   |
+| K | uniform mid: max-link MB / edge max÷avg | subset_lp: max-link MB / edge max÷avg | forward |
+|---|----------------------------------------:|--------------------------------------:|--------:|
+| 1 | 17.7 / 1.40                              | 17.4 / 1.38                            | 1.66 → 1.66 |
+| 2 | 31.0 / 1.40                              | 30.9 / 1.40                            | 1.63 → 1.67 |
+| 4 | 50.0 / 1.36                              | 48.6 / 1.32                            | 1.59 → 1.49 |
+| 8 | **78.6 / 1.33**                          | **66.1 / 1.12**                        | **1.65 → 1.17** |
 
-K=1, 2 are case-1-dominated, so `subset_lp` matches `least_loaded`.
-At K=8 the LP cuts forward imbalance from 1.62 → 1.40 (close to the
-LP optimum 1.31) without inflating residual (case-1 round robin keeps
-it at 2.31, vs 3.08 if we used the LP's case-1 weights too), giving a
-~6.8 % drop in max-link bytes.
+K=1, 2 are case-1-dominated (no free-ride to spread), so `subset_lp`
+matches the `uniform` mid policy on edge max÷avg. At K=8 the new LP
+cuts forward imbalance from 1.65 → 1.17 (right at the LP min-max
+floor 1.08) **without** inflating residual — case-1 round-robin
+keeps residual at ~2.4 and the LP table now lowers forward in the
+case-2/3 branch via the background-residual-aware objective. Net
+result: edge max÷avg 1.33 → 1.12, max-link bytes -16 %.
 
-ASTRA-sim wall (DSv3 default, 100 GB/s, seed `0xdeadbeef`):
+### LP weight tables explained
 
-```
-K=8 dispatch  switch  5.34 ms
-              piggyback uniform     6.11 ms (+14.4 % vs switch)
-              piggyback subset_lp   5.70 ms ( +6.7 % vs switch)
+The LP solver in `oric/microbench/routing_analysis/solve_subset_aware_lp.py`
+emits multiple weight tables that differ in two axes:
 
-K=1 dispatch  switch  1.06 ms
-              piggyback uniform     1.40 ms (+32.1 % vs switch)
-              piggyback subset_lp   1.39 ms (+31.1 % vs switch)
-```
+| File suffix | K_eff assumption | Objective |
+|---|---|---|
+| `topk{K}.json` | K *distinct* destination GPUs / token | minimise max forward (`D→C`) load only |
+| `replacement_dedup_topk8.json` | realistic K_eff ≈ 6.5 (after expert-to-GPU dedup) | minimise max forward only |
+| `topk8_residual_bg.json` | K=8 distinct | minimise max forward **and** balance the case-1 multi-hop residual |
+| `replacement_dedup_topk8_residual_bg.json` (**default**) | K_eff ≈ 6.5 | minimise max forward **and** balance the case-1 multi-hop residual |
 
-`subset_lp` more than halves the K=8 expander overhead vs the switch
-baseline (+14.4 % → +6.7 %) and is a no-op (within run-to-run noise)
-at K=1 — exactly the expected case-1-vs-case-2/3 split. Use
-`subset_lp` whenever K ≥ 4 on this expander; `uniform` /
-`least_loaded` are fine at low K and avoid the small bookkeeping
-overhead.
+The "K_eff" correction matters because sampling 8 *distinct* experts
+without replacement, then mapping each to a GPU bucket of 16 experts,
+yields ~6.5 distinct destination GPUs per token (some picks collide
+on the same GPU). The "+ residual" correction matters because
+case-1 round-robin still produces a non-uniform residual footprint
+on the chosen relays — the LP can be told about this footprint and
+balance the forward placement *given* it.
 
-The LP table is regenerated with:
+### ASTRA-sim wall (K=8 dispatch, NE=256, 100 GB/s, seed `0xdeadbeef`)
+
+| Distribution | Topology / mode / relay policy | Wall (ms) | Δ vs same-distribution switch |
+|---|---|---:|---:|
+| Uniform α=1000 | **Switch** | **5.32** | — |
+| Uniform | Expander / Regular | 9.08 | +70.7 % |
+| Uniform | Expander / Piggyback / random relay | 6.29 | +18.2 % |
+| Uniform | Expander / Piggyback / LP – fwd[K=8] | 5.65 | +6.2 % |
+| Uniform | Expander / Piggyback / LP – fwd[K_eff=6.5] | 5.67 | +6.6 % |
+| Uniform | Expander / Piggyback / LP – fwd+resid[K=8] | 5.46 | +2.6 % |
+| Uniform | Expander / Piggyback / **LP – fwd+resid[K_eff=6.5]** (default) | **5.29** | **-0.6 %** |
+| File (DSv3) | **Switch** | **5.61** | — |
+| File | Expander / Regular | 8.95 | +59.5 % |
+| File | Expander / Piggyback / random relay | 6.18 | +10.2 % |
+| File | Expander / Piggyback / LP – fwd[K=8] | 5.66 | +0.9 % |
+| File | Expander / Piggyback / LP – fwd[K_eff=6.5] | 5.75 | +2.5 % |
+| File | Expander / Piggyback / LP – fwd+resid[K=8] | 5.57 | -0.7 % |
+| File | Expander / Piggyback / **LP – fwd+resid[K_eff=6.5]** (default) | **5.54** | **-1.2 %** |
+
+### Max-link / edge imbalance for the same K=8 grid (analytical)
+
+| Distribution | Mode / relay policy | Edge max÷avg | Forward max÷avg | Residual max÷avg | Max-link MB | Total GB |
+|---|---|---:|---:|---:|---:|---:|
+| Uniform | Regular | 1.373 | 1.650 | 1.643 | 113.03 | 10.54 |
+| Uniform | Piggyback / random relay | 1.330 | 1.647 | 2.344 | 78.59 | 7.56 |
+| Uniform | Piggyback / LP – fwd[K=8] | 1.194 | 1.342 | 2.487 | 70.59 | 7.56 |
+| Uniform | Piggyback / LP – fwd[K_eff=6.5] | 1.200 | 1.351 | 2.426 | 70.88 | 7.56 |
+| Uniform | Piggyback / LP – fwd+resid[K=8] | 1.154 | 1.251 | 2.411 | 68.18 | 7.56 |
+| Uniform | Piggyback / **LP – fwd+resid[K_eff=6.5]** (default) | **1.119** | **1.169** | 2.436 | **66.10** | 7.56 |
+| File | Regular | 1.359 | 1.596 | 1.648 | 111.88 | 10.53 |
+| File | Piggyback / random relay | 1.307 | 1.637 | 2.297 | 77.21 | 7.56 |
+| File | Piggyback / LP – fwd[K=8] | 1.196 | 1.356 | 2.432 | 70.68 | 7.56 |
+| File | Piggyback / LP – fwd[K_eff=6.5] | 1.217 | 1.395 | 2.381 | 71.87 | 7.56 |
+| File | Piggyback / LP – fwd+resid[K=8] | 1.178 | 1.264 | 2.408 | 69.62 | 7.56 |
+| File | Piggyback / **LP – fwd+resid[K_eff=6.5]** (default) | **1.172** | **1.255** | 2.392 | **69.24** | 7.56 |
+
+LP min-max floor on this expander is **1.08** edge max÷avg; switch
+is **1.0** by definition (one outgoing link per NPU). Both `_resid_bg`
+LP tables push edge max÷avg into the 1.10 — 1.18 band, close to the
+floor without inflating residual the way `subset_lp_nosplit` would.
+
+### Headlines
+
+- **Regular mode pays a 60 — 70 % expander tax** on either distribution.
+- **Piggyback / random relay** alone closes most of the gap (+10 — +18 %).
+- **Adding LP relay selection** drops uniform from +18 % to +2.5 % (forward-only LP) and to **-0.6 %** (forward + residual LP, default).
+- **The default LP makes the expander match-or-beat the switch** on both distributions (-0.6 % uniform, -1.2 % file) — the entire +6 % baseline expander tax has been erased on K=8 dispatch.
+- **The two LP refinements compose** — going from `LP – fwd[K=8]` (the original) to `LP – fwd+resid[K_eff=6.5]` (default) cuts edge max÷avg from 1.194 → 1.119 on uniform and 1.196 → 1.172 on file.
+- **The `uniform_alpha=1000` distribution is statistically flat** — per-(src, dst) hit max÷mean = 1.041 (within 0.5 % of the literal flat distribution). The original "uniform expander wall > file expander wall" oddity was a routing-vs-topology alignment coincidence under random relay, ~3 % in wall, not a distribution-variance issue.
+
+The LP table family is regenerated with:
 
 ```bash
 extern/MLSynth/mlsynth_venv/bin/python \

@@ -163,8 +163,8 @@ compute-bound under the system config's roofline (peak 800 TFLOPS / mem-bw
 | `--token-distribution` | `file` | Or `uniform` (high-alpha Dirichlet). |
 | `--distribution-file`  | DSv3 256-expert traffic matrix | Used when `--token-distribution=file`. |
 | `--routes-file`        | `expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json` | Defines expander adjacency for variant=`expander`. |
-| `--mid-policy {uniform, mass_weighted, least_loaded, subset_lp}` | `uniform` | Inside the greedy free-ride candidate set (see "Mid policy" below). |
-| `--lp-weights-file PATH` | `oric/microbench/routing_analysis/subset_aware_lp_weights_topk8.json` | Required by `--mid-policy=subset_lp`. |
+| `--mid-policy {uniform, mass_weighted, least_loaded, subset_lp, subset_lp_nosplit}` | `uniform` | Inside the greedy free-ride candidate set (see "Mid policy" below). |
+| `--lp-weights-file PATH` | `oric/microbench/routing_analysis/subset_aware_lp_weights_replacement_dedup_topk8_residual_bg.json` | Required by `--mid-policy=subset_lp{,_nosplit}`. The default targets K_eff under replacement-dedup with a background-residual penalty. |
 | `--seed <int>`         | `0xdeadbeef` | Decimal or `0x...` hex; controls *all* randomness. |
 
 ## Per-token algorithm
@@ -199,22 +199,32 @@ piggyback, else `F`; always `F` for regular):
 | `uniform`       | Random pick with equal probability. Default. |
 | `mass_weighted` | Weighted by per-rank expert mass `p_D / Σ p_F`; matches MLSynth's deterministic split. |
 | `least_loaded`  | Online round-robin: per-`(A, C, D)` pick counter, argmin (random tie-break), increment after every multi-hop assignment. Local — flattens within-source choices. |
-| `subset_lp`     | Case split: case 1 (`F ∩ D(t)` empty, every `D` bills `A→D` residual) round-robins via the `least_loaded` counter; case 2/3 (free-ride available) uses weighted least-loaded against precomputed LP weights from `oric/microbench/routing_analysis/subset_aware_lp_weights_topk8.json` (score = `count[D] / lp_prob[D]`, prob-0 relays skipped). |
+| `subset_lp`     | Case split: case 1 (`F ∩ D(t)` empty, every `D` bills `A→D` residual) round-robins via the `least_loaded` counter; case 2/3 (free-ride available) uses weighted least-loaded against precomputed LP weights (default `oric/microbench/routing_analysis/subset_aware_lp_weights_replacement_dedup_topk8_residual_bg.json`, score = `count[D] / lp_prob[D]`, prob-0 relays skipped). |
+| `subset_lp_nosplit` | LP weights for *every* multi-hop pick (case 1 too). Drops forward to the LP floor but inflates case-1 residual (3.5 — 4.8); slower than `subset_lp` in every NE × LP combination tested. Use only as a sanity reference. |
 
 `subset_lp` is the recommended policy at K≥4 piggyback; it achieves the
 LP-optimal forward placement in case 2/3 (the case that dominates at
 high K) without inflating residual on the chosen relays.
 
-K=8 piggyback dispatch wall, DSv3 default, 100 GB/s, seed `0xdeadbeef`:
+K=8 piggyback dispatch wall, NE=256, 100 GB/s, seed `0xdeadbeef`,
+default LP `_replacement_dedup_topk8_residual_bg`:
 
-| Policy        | Expander wall | Δ vs switch (5.34 ms) |
-|---------------|--------------:|-----------------------:|
-| `uniform`     | 6.11 ms       | +14.4 %                |
-| `least_loaded`| ~6.10 ms      | +14.2 %                |
-| `subset_lp`   | **5.70 ms**   | **+6.7 %**             |
+| Distribution | Mid policy / mode | Expander wall | Δ vs switch |
+|---|---|--------------:|-------------:|
+| Uniform α=1000 (switch 5.32 ms) | regular (no piggyback) | 9.08 ms | +70.7 % |
+| Uniform α=1000 | `uniform` mid | 6.29 ms | +18.2 % |
+| Uniform α=1000 | `subset_lp` (default LP) | **5.29 ms** | **-0.6 %** |
+| File DSv3 (switch 5.61 ms) | regular | 8.95 ms | +59.5 % |
+| File DSv3 | `uniform` mid | 6.18 ms | +10.2 % |
+| File DSv3 | `subset_lp` (default LP) | **5.54 ms** | **-1.2 %** |
 
-K=1 / K=2 cases are case-1-dominated, so `subset_lp` collapses to
-`least_loaded` and the wall is within noise of `uniform`.
+The default `_residual_bg` LP table erases the entire +6 — +18 %
+expander tax on K=8 dispatch — the expander matches-or-beats the
+switch on both uniform and file distributions. K=1 / K=2 are
+case-1-dominated, so `subset_lp` collapses to `least_loaded` and the
+wall is within run-to-run noise of `uniform`. See `README.md` for
+the full LP-table comparison (`LP – fwd[K=8]`, `LP – fwd[K_eff=6.5]`,
+`LP – fwd+resid[K=8]`, `LP – fwd+resid[K_eff=6.5]`).
 
 ## Outputs
 
@@ -390,7 +400,8 @@ extra wall `phase=both, --experts-compute=sized` adds over
   ties are broken among free-ride forwarders; the residual-vs-free-ride
   split is determined by the greedy filter, not by the policy.
 - **`mid-policy subset_lp` needs the LP table to match the routes file**.
-  The default LP weights at `oric/microbench/routing_analysis/subset_aware_lp_weights_topk8.json`
+  The default LP weights at
+  `oric/microbench/routing_analysis/subset_aware_lp_weights_replacement_dedup_topk8_residual_bg.json`
   bake in the seed-315 16-node degree-8 expander adjacency. If you point
   `--routes-file` at a different graph, regenerate the LP first with
   `extern/MLSynth/mlsynth_venv/bin/python oric/microbench/routing_analysis/solve_subset_aware_lp.py`
