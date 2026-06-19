@@ -2,6 +2,10 @@
 
 This directory contains an offline LP for balancing second-hop physical links in the 16-node degree-8 expander for `topk=8`.
 
+For a reader-facing explanation of the optimization, including the two relay
+cases, structural expander imbalance, local weights, and the residual-background
+extension, start with `routing_optimization_explainer.md`.
+
 ## What Was Computed
 
 The LP computes probabilities:

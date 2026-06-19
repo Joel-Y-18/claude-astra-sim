@@ -161,8 +161,18 @@ def make_compute(idgen: IdGen, name: str,
 
 def make_comm(idgen: IdGen, node_type: int, src: int, dst: int, size: int,
               name: str, parents: Optional[List[ChakraNode]] = None,
-              ep_direct_route: bool = False) -> ChakraNode:
-    """Create a COMM_SEND_NODE or COMM_RECV_NODE (chosen by node_type)."""
+              ep_direct_route: bool = False, tag: int = 0) -> ChakraNode:
+    """Create a COMM_SEND_NODE or COMM_RECV_NODE (chosen by node_type).
+
+    `tag` becomes the Chakra `comm_tag` attribute, which the ns-3 frontend uses
+    (together with src, dst) as the flow-matching key. Distinct logical flows
+    that share the same (src, dst) pair — e.g. a relay D's own direct dispatch
+    to C and a token it forwards from origin A to C — MUST carry different tags
+    or the ns-3 backend collapses them onto one queue-pair and loses callbacks
+    (deadlock). We tag every flow with its logical origin/root rank; see the
+    emit_* helpers. The analytical backend ignores the tag, so this is inert
+    there.
+    """
     is_send = node_type == COMM_SEND_NODE
     n = ChakraNode()
     n.id = next(idgen)
@@ -172,7 +182,7 @@ def make_comm(idgen: IdGen, node_type: int, src: int, dst: int, size: int,
     n.attr.append(ChakraAttr(name="comm_size", int64_val=size))
     n.attr.append(ChakraAttr(name="comm_src", int32_val=src))
     n.attr.append(ChakraAttr(name="comm_dst", int32_val=dst))
-    n.attr.append(ChakraAttr(name="comm_tag", int32_val=0))
+    n.attr.append(ChakraAttr(name="comm_tag", int32_val=tag))
     n.attr.append(ChakraAttr(name="is_ep_comm", bool_val=True))
     if ep_direct_route:
         n.attr.append(ChakraAttr(name="ep_direct_route", bool_val=True))
@@ -188,16 +198,16 @@ def make_comm(idgen: IdGen, node_type: int, src: int, dst: int, size: int,
 
 def make_send(idgen: IdGen, src: int, dst: int, size: int, name: str,
               parents: Optional[List[ChakraNode]] = None,
-              ep_direct_route: bool = False) -> ChakraNode:
+              ep_direct_route: bool = False, tag: int = 0) -> ChakraNode:
     return make_comm(idgen, COMM_SEND_NODE, src, dst, size, name,
-                     parents=parents, ep_direct_route=ep_direct_route)
+                     parents=parents, ep_direct_route=ep_direct_route, tag=tag)
 
 
 def make_recv(idgen: IdGen, src: int, dst: int, size: int, name: str,
               parents: Optional[List[ChakraNode]] = None,
-              ep_direct_route: bool = False) -> ChakraNode:
+              ep_direct_route: bool = False, tag: int = 0) -> ChakraNode:
     return make_comm(idgen, COMM_RECV_NODE, src, dst, size, name,
-                     parents=parents, ep_direct_route=ep_direct_route)
+                     parents=parents, ep_direct_route=ep_direct_route, tag=tag)
 
 
 # ---------------------------------------------------------------------------
@@ -653,9 +663,10 @@ def emit_dispatch_flat(idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
             continue
         size = R.total_size(rank, dst)
         if size > 0:
+            # origin of this flow is the sender (rank); tag = origin.
             sends.append(make_send(idgen, rank, dst, size,
                                    f"{name_prefix}_dispatch_send_to_{dst}",
-                                   parents=[starter]))
+                                   parents=[starter], tag=rank))
     for src in range(ep_size):
         if src == rank:
             continue
@@ -663,7 +674,7 @@ def emit_dispatch_flat(idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
         if size > 0:
             recvs.append(make_recv(idgen, src, rank, size,
                                    f"{name_prefix}_dispatch_recv_from_{src}",
-                                   parents=[starter]))
+                                   parents=[starter], tag=src))
     return sends, recvs
 
 
@@ -692,13 +703,16 @@ def emit_dispatch_decomposed(idgen: IdGen, rank: int, ep_size: int,
             if size <= 0:
                 continue
             if src == rank:
+                # direct A->D flow; origin is the sender A (== rank), tag = A.
                 sends.append(make_send(idgen, rank, dst, size,
                                        f"{name_prefix}_dispatch_send_to_{dst}",
-                                       parents=[starter], ep_direct_route=True))
+                                       parents=[starter], ep_direct_route=True,
+                                       tag=rank))
             if dst == rank:
                 rcv = make_recv(idgen, src, rank, size,
                                 f"{name_prefix}_dispatch_recv_from_{src}",
-                                parents=[starter], ep_direct_route=True)
+                                parents=[starter], ep_direct_route=True,
+                                tag=src)
                 recvs.append(rcv)
                 direct_recv_cache[(src, rank)] = rcv
 
@@ -711,13 +725,18 @@ def emit_dispatch_decomposed(idgen: IdGen, rank: int, ep_size: int,
                 if D == rank:
                     dep_recv = direct_recv_cache.get((A, rank))
                     parents = [dep_recv] if dep_recv is not None else [starter]
+                    # forwarded flow D->C; origin is A (!= relay D), tag = A.
+                    # This separates it from D's own direct dispatch to C
+                    # (tag = D) on the shared (D, C) ns-3 queue pair.
                     sends.append(make_send(idgen, rank, C, size,
                                            f"{name_prefix}_dispatch_pig_fwd_{A}_to_{C}",
-                                           parents=parents, ep_direct_route=True))
+                                           parents=parents, ep_direct_route=True,
+                                           tag=A))
                 if C == rank:
                     fwd_rcv = make_recv(idgen, D, rank, size,
                                         f"{name_prefix}_dispatch_pig_recv_{A}_via_{D}",
-                                        parents=[starter], ep_direct_route=True)
+                                        parents=[starter], ep_direct_route=True,
+                                        tag=A)
                     recvs.append(fwd_rcv)
 
     return sends, recvs
@@ -736,9 +755,11 @@ def emit_combine_flat(idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
         # Combine bytes back to A == bytes A originally dispatched to rank.
         size = R.total_size(dst, rank)
         if size > 0:
+            # combine returns tokens to their original dispatcher A == dst;
+            # root of this flow is A == dst, tag = dst.
             sends.append(make_send(idgen, rank, dst, size,
                                    f"{name_prefix}_combine_send_to_{dst}",
-                                   parents=[starter]))
+                                   parents=[starter], tag=dst))
     for src in range(ep_size):
         if src == rank:
             continue
@@ -748,7 +769,7 @@ def emit_combine_flat(idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
         if size > 0:
             recvs.append(make_recv(idgen, src, rank, size,
                                    f"{name_prefix}_combine_recv_from_{src}",
-                                   parents=[starter]))
+                                   parents=[starter], tag=rank))
     return sends, recvs
 
 
@@ -775,13 +796,17 @@ def emit_combine_pbfr(idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
                 if size <= 0:
                     continue
                 if C == rank:
+                    # leaf C -> mid D for root A; tag = root A separates
+                    # different roots relayed by the same leaf onto the same D.
                     sends.append(make_send(idgen, rank, D, size,
                                            f"{name_prefix}_combine_pig_send_{C}_to_{A}_via_{D}",
-                                           parents=[starter], ep_direct_route=True))
+                                           parents=[starter], ep_direct_route=True,
+                                           tag=A))
                 if D == rank:
                     fwd_rcv = make_recv(idgen, C, rank, size,
                                         f"{name_prefix}_combine_pig_fwd_recv_{C}_to_{A}",
-                                        parents=[starter], ep_direct_route=True)
+                                        parents=[starter], ep_direct_route=True,
+                                        tag=A)
                     recvs.append(fwd_rcv)
                     fused_leaf_recvs_at_mid[A].append(fwd_rcv)
 
@@ -794,13 +819,16 @@ def emit_combine_pbfr(idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
                 continue
             if D == rank:
                 deps = [starter] + fused_leaf_recvs_at_mid.get(A, [])
+                # fused mid D -> root A; tag = root A.
                 sends.append(make_send(idgen, rank, A, size,
                                        f"{name_prefix}_combine_send_to_{A}",
-                                       parents=deps, ep_direct_route=True))
+                                       parents=deps, ep_direct_route=True,
+                                       tag=A))
             if A == rank:
                 recvs.append(make_recv(idgen, D, rank, size,
                                        f"{name_prefix}_combine_recv_from_{D}",
-                                       parents=[starter], ep_direct_route=True))
+                                       parents=[starter], ep_direct_route=True,
+                                       tag=rank))
 
     return sends, recvs
 
