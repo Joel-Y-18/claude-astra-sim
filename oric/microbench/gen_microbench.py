@@ -24,13 +24,13 @@ Each invocation writes Chakra .et traces for two variants under one phase:
                                                  the A->D push already exists
                                                  for D's own consumption; bill
                                                  residual only when D ∉
-                                                 dest_set, and dedupe per
+                                                 dest_set, and deduplicate per
                                                  (token, D).
                                      regular   = each (token, C) routed
                                                  independently. Pick D
                                                  uniformly from F(A, C); always
                                                  bill its A->D byte (no greedy,
-                                                 no dedup, no buffer sharing
+                                                 no deduplication, no buffer sharing
                                                  with D's own direct push).
                 --exp-combine-mode   pbfr      = leaf C -> D + fused D -> A
                                                  in-network reduce mirror of
@@ -354,8 +354,7 @@ def compute_per_token_routing(
     """Run the per-token routing simulation and aggregate counts.
 
     For each token at source A:
-      * sample K experts from the per-source distribution (with replacement; we
-        dedupe within a token's destination set)
+      * sample K distinct experts from the per-source distribution
       * map experts -> destination GPUs (static experts_per_gpu chunking)
       * for each unique destination GPU C in dest_set(t):
           - if C ∈ N(A): direct_count[A][C] += 1
@@ -395,7 +394,7 @@ def compute_per_token_routing(
                               residual on its case-1 favourites.
               forward_count[A][D][C] += 1
               bill A->D residual:
-                piggyback   only when D ∉ dest_set, and deduped per
+                piggyback   only when D ∉ dest_set, and deduplicated per
                             (token, D) so multiple multi-hop C's relayed
                             through the same D collapse into one A->D push.
                 regular     always — every (token, C) is routed
@@ -586,7 +585,7 @@ def compute_per_token_routing(
                 # Bill A->D residual. Piggyback only bills when D is not
                 # already in the token's dest_set (so the A->D push exists
                 # for D's own consumption and the relay rides for free)
-                # and dedupes per (token, D). Regular routes each (token, C)
+                # and deduplicates per (token, D). Regular routes each (token, C)
                 # independently — the relay's A->D byte is always billed,
                 # even if D is also a direct destination of t (no implicit
                 # buffer sharing with D's own A->D push).
@@ -647,8 +646,8 @@ def compute_per_token_routing(
 #
 # Switch is hard-wired to the two flat primitives. Both expander modes share
 # the same emitter pair; what differs across modes is the per-token routing
-# decisions in compute_per_token_routing (greedy free-ride + dedup vs.
-# uniform F + no dedup), which feed the emitters via RoutingResult.
+# decisions in compute_per_token_routing (greedy free-ride + deduplication vs.
+# uniform F + no deduplication), which feed the emitters via RoutingResult.
 # ---------------------------------------------------------------------------
 
 
@@ -1156,13 +1155,14 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--lp-weights-file",
                     default=os.path.join(_REPO_ROOT,
                                          "oric/microbench/routing_analysis/"
-                                         "subset_aware_lp_weights_replacement_"
-                                         "dedup_topk8_residual_bg.json"),
+                                         "subset_aware_lp_weights_expert_"
+                                         "deduplicated_topk8_residual_bg.json"),
                     help="JSON weight table for --mid-policy=subset_lp, "
                          "produced by oric/microbench/routing_analysis/"
                          "solve_subset_aware_lp.py. The default targets the "
-                         "K_eff distribution after replacement-dedup with a "
-                         "background-residual penalty in the LP objective; "
+                         "K_eff distribution after distinct expert picks are "
+                         "deduplicated by GPU, with a background-residual "
+                         "penalty in the LP objective; "
                          "regenerate it for a different topology / top-k if "
                          "needed.")
     ap.add_argument("--seed", type=lambda s: int(s, 0), default=0xdeadbeef,
@@ -1186,11 +1186,11 @@ def parse_args() -> argparse.Namespace:
                          "billing. 'piggyback' applies greedy free-ride "
                          "(prefer D in F(A,C) ∩ dest_set(t), so the relay "
                          "rides for free), only bills A->D residual when D "
-                         "is not already a direct destination, and dedupes "
+                         "is not already a direct destination, and deduplicates "
                          "those residuals per (token, D). 'regular' picks D "
                          "uniformly from F(A, C) and bills every (token, C) "
                          "relay's A->D byte independently — no greedy, no "
-                         "dedup, and no buffer sharing with D's own direct "
+                         "deduplication, and no buffer sharing with D's own direct "
                          "push. Switch always uses flat dispatch.")
     ap.add_argument("--exp-combine-mode",
                     choices=("regular", "pbfr"),
@@ -1200,7 +1200,7 @@ def parse_args() -> argparse.Namespace:
                          "returns. 'pbfr' bills D->A bytes mirroring the "
                          "dispatch piggyback push (in-network reduced); "
                          "'regular' inherits the regular dispatch routing "
-                         "decisions, so D->A bytes inflate by the un-dedupped "
+                         "decisions, so D->A bytes inflate by bytes that were not deduplicated "
                          "residual count. Pair the same setting on both "
                          "flags (piggyback+pbfr or regular+regular) for a "
                          "well-defined ablation. Switch always uses flat "
@@ -1337,7 +1337,7 @@ def main() -> int:
     print()
 
     # `--exp-dispatch-mode` drives the per-token mid-selection rule (greedy
-    # free-ride + dedup vs uniform F + no dedup). `--exp-combine-mode` is
+    # free-ride + deduplication vs uniform F + no deduplication). `--exp-combine-mode` is
     # documented separately for clarity but the per-token decisions feed
     # both halves of the trace, so a half-optimised mix (e.g. dispatch
     # piggyback + combine regular) isn't a real configuration; we just

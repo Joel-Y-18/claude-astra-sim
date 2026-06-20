@@ -37,14 +37,14 @@ echo "------------------------------------------------------------------" | tee 
 printf "%-10s %-34s %-10s %s\n" "dist" "config" "variant" "wall_ms" | tee -a "$SUMMARY"
 
 # config label -> gen flags (expander mode + relay policy)
-# LP tables: forward-only vs forward+residual, K=8 vs K_eff(replacement-dedup).
+# LP tables: forward-only vs forward+residual, K=8 vs K_eff(expert-to-GPU deduplication).
 declare -a CONFIGS=(
   "regular|--exp-dispatch-mode regular --mid-policy uniform"
   "pig_random|--exp-dispatch-mode piggyback --mid-policy uniform"
   "pig_lp_fwd_k8|--exp-dispatch-mode piggyback --mid-policy subset_lp --lp-weights-file $LP_DIR/subset_aware_lp_weights_topk8.json"
-  "pig_lp_fwd_keff|--exp-dispatch-mode piggyback --mid-policy subset_lp --lp-weights-file $LP_DIR/subset_aware_lp_weights_replacement_dedup_topk8.json"
+  "pig_lp_fwd_keff|--exp-dispatch-mode piggyback --mid-policy subset_lp --lp-weights-file $LP_DIR/subset_aware_lp_weights_expert_deduplicated_topk8.json"
   "pig_lp_resid_k8|--exp-dispatch-mode piggyback --mid-policy subset_lp --lp-weights-file $LP_DIR/subset_aware_lp_weights_topk8_residual_bg.json"
-  "pig_lp_resid_keff_default|--exp-dispatch-mode piggyback --mid-policy subset_lp --lp-weights-file $LP_DIR/subset_aware_lp_weights_replacement_dedup_topk8_residual_bg.json"
+  "pig_lp_resid_keff_default|--exp-dispatch-mode piggyback --mid-policy subset_lp --lp-weights-file $LP_DIR/subset_aware_lp_weights_expert_deduplicated_topk8_residual_bg.json"
 )
 
 # Parse the "<variant> <wall>" lines that run_microbench_ns3.sh prints.

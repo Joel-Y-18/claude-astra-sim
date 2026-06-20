@@ -69,32 +69,34 @@ This is a token-count balance result, not a full ASTRA-sim timing or bandwidth r
 
 ## Simulator-Style Sampling
 
-The simulator uses 8 draws with replacement followed by dedup, giving an effective destination-set size around `6.4`. Generate weights matched to that sampling with:
+The simulator samples 8 distinct experts and then deduplicates the destination
+GPUs, because multiple experts can live on the same GPU. Generate weights
+matched to that sampling with:
 
 ```bash
-python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --sampling-mode replacement_dedup
+python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --sampling-mode expert_deduplicated --experts-per-gpu 4
 ```
 
 This writes:
 
 ```text
-subset_aware_lp_weights_replacement_dedup_topk8.json
+subset_aware_lp_weights_expert_deduplicated_topk8.json
 ```
 
 Verify at `5120` tokens/source with:
 
 ```bash
-python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_replacement_dedup_topk8.json --tokens-per-source 5120
+python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_expert_deduplicated_topk8.json --tokens-per-source 5120
 ```
 
-Observed replacement-dedup verifier result:
+Observed expert-deduplicated verifier result:
 
 ```text
-total second-hop tokens = 243,321
-average link load       = 243,321 / 128 = 1,901.0
-target from expectation = 1,900.28
-max link load           = 2,063
-max / expected avg      = 2,063 / 1,900.28 = 1.086x
+total second-hop tokens = 255,591
+average link load       = 255,591 / 128 = 1,996.8
+target from expectation = 1,992.80
+max link load           = 2,134
+max / expected avg      = 2,134 / 1,992.80 = 1.071x
 ```
 
 Important microbench caveat: `oric/microbench/gen_microbench.py` currently does
@@ -107,8 +109,8 @@ spread is not the same metric as `verify_subset_aware_lp.py`, which applies the
 LP to every candidate subset including the fallback full-`F` subset.
 
 For 256 experts, fallback/no-free cases are much more common than in the
-16-expert case because 8 distinct expert picks collapse to only about 6.1-6.4
-unique GPU destinations. Reproducing the 256-expert sampling in a token-count
+16-expert case because 8 distinct expert picks collapse to fewer unique GPU
+destinations. Reproducing the 256-expert sampling in a token-count
 check gives:
 
 ```text
@@ -142,21 +144,21 @@ Generate the residual-background weights with:
 
 ```bash
 python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --residual-background
-python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --sampling-mode replacement_dedup --residual-background
+python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --sampling-mode expert_deduplicated --experts-per-gpu 4 --residual-background
 ```
 
 Generated files:
 
 ```text
 subset_aware_lp_weights_topk8_residual_bg.json
-subset_aware_lp_weights_replacement_dedup_topk8_residual_bg.json
+subset_aware_lp_weights_expert_deduplicated_topk8_residual_bg.json
 ```
 
 Verify the residual-background files with:
 
 ```bash
 python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_topk8_residual_bg.json
-python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_replacement_dedup_topk8_residual_bg.json --tokens-per-source 5120
+python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_expert_deduplicated_topk8_residual_bg.json --tokens-per-source 5120
 ```
 
 Observed verifier results:
@@ -168,11 +170,11 @@ distinct topk=8:
   min / max / spread     = 428 / 512 / 84
   max / target           = 512 / 466.67 = 1.097x
 
-replacement_dedup topk=8:
-  LP normalized max load = 0.9730
-  target tokens/link     = 1900.28
-  min / max / spread     = 1049 / 2221 / 1172
-  max / target           = 2221 / 1900.28 = 1.169x
+expert_deduplicated topk=8:
+  LP normalized max load = 0.9497
+  target tokens/link     = 1992.80
+  min / max / spread     = 1113 / 2254 / 1141
+  max / target           = 2254 / 1992.80 = 1.131x
 ```
 
 The important production-facing point is that this table matches the hybrid

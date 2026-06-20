@@ -65,9 +65,9 @@ Relay D  -> Destination C
 ```
 
 We call this the residual bandwidth case. It is the part that still pays the
-bandwidth tax. For top-k=8, under the replacement-then-deduplicate sampling used
-by the simulator, this residual branch is about `10.6%` of the non-direct relay
-traffic.
+bandwidth tax. For top-k=8, when 8 distinct expert picks are mapped onto GPUs
+with 4 experts per GPU and then deduplicated, this residual branch is about
+`9.0%` of the non-direct relay traffic.
 
 This distinction matters because the two cases should not be optimized the same
 way. In the first case, choosing a relay only changes the second-hop link. In the

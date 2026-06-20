@@ -27,7 +27,13 @@ from routing_common import (
 )
 
 
-def solve_subset_lp(num_nodes: int, topk: int, sampling_mode: str, residual_background: bool):
+def solve_subset_lp(
+    num_nodes: int,
+    topk: int,
+    sampling_mode: str,
+    residual_background: bool,
+    experts_per_gpu: int,
+):
     neighbors = neighbor_sets()
     edges = directed_edges()
     fixed_loads = {edge: 0.0 for edge in edges}
@@ -38,7 +44,7 @@ def solve_subset_lp(num_nodes: int, topk: int, sampling_mode: str, residual_back
             if dest != source and dest not in neighbors[source]:
                 if residual_background:
                     case_dist, common = candidate_case_distribution(
-                        neighbors, source, dest, topk, sampling_mode
+                        neighbors, source, dest, topk, sampling_mode, experts_per_gpu
                     )
                     for (subset, pays_residual), probability in sorted(case_dist.items()):
                         if pays_residual:
@@ -49,7 +55,7 @@ def solve_subset_lp(num_nodes: int, topk: int, sampling_mode: str, residual_back
                             groups.append((source, dest, subset, probability))
                 else:
                     dist, _common = candidate_distribution(
-                        neighbors, source, dest, topk, sampling_mode
+                        neighbors, source, dest, topk, sampling_mode, experts_per_gpu
                     )
                     for subset, probability in sorted(dist.items()):
                         groups.append((source, dest, subset, probability))
@@ -113,9 +119,10 @@ def build_artifact(
     tokens_per_source: int,
     sampling_mode: str,
     residual_background: bool,
+    experts_per_gpu: int,
 ):
     result, variables, groups, edges, subset_probability, neighbors, fixed_loads = solve_subset_lp(
-        num_nodes, topk, sampling_mode, residual_background
+        num_nodes, topk, sampling_mode, residual_background, experts_per_gpu
     )
     values = result.x[: len(variables)]
 
@@ -139,7 +146,7 @@ def build_artifact(
         non_direct_dests = non_direct_destinations(source, neighbors)
         for dest in non_direct_dests:
             _case_dist, common = candidate_case_distribution(
-                neighbors, source, dest, topk, sampling_mode
+                neighbors, source, dest, topk, sampling_mode, experts_per_gpu
             )
             subsets = []
             for subset, probability in sorted(groups_by_pair[(source, dest)]):
@@ -174,7 +181,9 @@ def build_artifact(
         )
 
     non_direct = num_nodes - 1 - 8
-    dest_selected_probability = destination_selected_probability(num_nodes, topk, sampling_mode)
+    dest_selected_probability = destination_selected_probability(
+        num_nodes, topk, sampling_mode, experts_per_gpu
+    )
     target_tokens_per_link = tokens_per_source * non_direct * dest_selected_probability / 8
 
     artifact = {
@@ -183,6 +192,7 @@ def build_artifact(
             "degree": 8,
             "topk": topk,
             "sampling_mode": sampling_mode,
+            "experts_per_gpu": experts_per_gpu,
             "dest_selected_probability": dest_selected_probability,
         },
         "lp": {
@@ -247,11 +257,19 @@ The full weight table is in `subset_aware_lp_weights_topk8.json`. Regenerate it 
 python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py
 ```
 
-Regenerate weights for simulator-style sampling, i.e. 8 draws with replacement
-followed by dedup, with:
+Regenerate weights for simulator-style sampling, i.e. 8 distinct expert picks
+followed by expert-to-GPU deduplication, with:
 
 ```bash
-python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --sampling-mode replacement_dedup
+python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --sampling-mode expert_deduplicated --experts-per-gpu 4
+```
+
+When the runtime keeps round-robin for no-free-relay fallback, generate the
+residual-background variant:
+
+```bash
+python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --residual-background
+python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --sampling-mode expert_deduplicated --experts-per-gpu 4 --residual-background
 ```
 
 Verify the runtime spread from the generated weights with:
@@ -260,10 +278,16 @@ Verify the runtime spread from the generated weights with:
 python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py
 ```
 
-Verify the replacement-dedup weights with:
+Verify the expert-deduplicated weights with:
 
 ```bash
-python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_replacement_dedup_topk8.json --tokens-per-source 5120
+python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_expert_deduplicated_topk8.json --tokens-per-source 5120
+```
+
+Verify the residual-background expert-deduplicated weights with:
+
+```bash
+python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_expert_deduplicated_topk8_residual_bg.json --tokens-per-source 5120
 ```
 
 Each GPU only needs its own source entry. Table size is small: max `716` probabilities for one source GPU, `6952` probabilities total.
@@ -277,7 +301,7 @@ def main() -> None:
     parser.add_argument("--topk", type=int, default=8)
     parser.add_argument(
         "--sampling-mode",
-        choices=("distinct", "replacement_dedup"),
+        choices=("distinct", "expert_deduplicated"),
         default="distinct",
     )
     parser.add_argument(
@@ -287,6 +311,12 @@ def main() -> None:
             "Treat no-free-relay fallback as fixed round-robin second-hop load "
             "and optimize only free subsets."
         ),
+    )
+    parser.add_argument(
+        "--experts-per-gpu",
+        type=int,
+        default=4,
+        help="Experts per GPU for --sampling-mode=expert_deduplicated.",
     )
     parser.add_argument("--tokens-per-source", type=int, default=1000)
     parser.add_argument(
@@ -303,6 +333,7 @@ def main() -> None:
         tokens_per_source=args.tokens_per_source,
         sampling_mode=args.sampling_mode,
         residual_background=args.residual_background,
+        experts_per_gpu=args.experts_per_gpu,
     )
     args.out_dir.mkdir(parents=True, exist_ok=True)
 

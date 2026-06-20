@@ -42,11 +42,24 @@ def non_direct_destinations(source: int, neighbors: dict[int, set[int]]) -> list
     return sorted(set(neighbors) - {source} - neighbors[source])
 
 
-def _required_seen_count(allowed_size: int, required_size: int, draws: int) -> int:
-    """Count draw sequences where all required labels appear at least once."""
+def _comb(n: int, k: int) -> int:
+    if k < 0 or k > n:
+        return 0
+    return comb(n, k)
+
+
+def _required_expert_group_count(
+    required_groups: int,
+    optional_experts: int,
+    topk: int,
+    experts_per_gpu: int,
+) -> int:
+    """Count expert subsets where every required GPU group is represented."""
     return sum(
-        (-1) ** missing * comb(required_size, missing) * (allowed_size - missing) ** draws
-        for missing in range(required_size + 1)
+        (-1) ** missing
+        * comb(required_groups, missing)
+        * _comb(optional_experts + (required_groups - missing) * experts_per_gpu, topk)
+        for missing in range(required_groups + 1)
     )
 
 
@@ -56,9 +69,12 @@ def candidate_distribution(
     dest: int,
     topk: int,
     sampling_mode: str,
+    experts_per_gpu: int = 4,
 ) -> tuple[dict[tuple[int, ...], float], tuple[int, ...]]:
     """Return P(candidate_subset | source,dest selected)."""
-    case_dist, common = candidate_case_distribution(neighbors, source, dest, topk, sampling_mode)
+    case_dist, common = candidate_case_distribution(
+        neighbors, source, dest, topk, sampling_mode, experts_per_gpu
+    )
     merged: Counter[tuple[int, ...]] = Counter()
     for (subset, _pays_residual), probability in case_dist.items():
         merged[subset] += probability
@@ -71,6 +87,7 @@ def candidate_case_distribution(
     dest: int,
     topk: int,
     sampling_mode: str,
+    experts_per_gpu: int = 4,
 ) -> tuple[dict[tuple[tuple[int, ...], bool], float], tuple[int, ...]]:
     """Return P((candidate_subset, pays_residual) | source,dest selected).
 
@@ -90,15 +107,19 @@ def candidate_case_distribution(
             free = tuple(sorted(set(common) & token_dests))
             counts[(free if free else common, not free)] += 1
             total += 1
-    elif sampling_mode == "replacement_dedup":
-        total = len(all_dests) ** topk - (len(all_dests) - 1) ** topk
+    elif sampling_mode == "expert_deduplicated":
+        total_experts = len(all_dests) * experts_per_gpu
+        total = _comb(total_experts, topk) - _comb(total_experts - experts_per_gpu, topk)
         other_count = len(all_dests) - 1 - len(common)
         for subset_size in range(len(common) + 1):
             for subset in itertools.combinations(common, subset_size):
-                allowed_size = 1 + subset_size + other_count
-                required_size = 1 + subset_size
-                count = _required_seen_count(allowed_size, required_size, topk)
                 free = tuple(subset)
+                count = _required_expert_group_count(
+                    required_groups=1 + subset_size,
+                    optional_experts=other_count * experts_per_gpu,
+                    topk=topk,
+                    experts_per_gpu=experts_per_gpu,
+                )
                 counts[(free if free else common, not free)] += count
     else:
         raise ValueError(f"unknown sampling mode: {sampling_mode}")
@@ -106,11 +127,17 @@ def candidate_case_distribution(
     return {subset: count / total for subset, count in counts.items()}, common
 
 
-def destination_selected_probability(num_nodes: int, topk: int, sampling_mode: str) -> float:
+def destination_selected_probability(
+    num_nodes: int,
+    topk: int,
+    sampling_mode: str,
+    experts_per_gpu: int = 4,
+) -> float:
     if sampling_mode == "distinct":
         return topk / (num_nodes - 1)
-    if sampling_mode == "replacement_dedup":
-        return 1 - ((num_nodes - 2) / (num_nodes - 1)) ** topk
+    if sampling_mode == "expert_deduplicated":
+        total_experts = (num_nodes - 1) * experts_per_gpu
+        return 1 - _comb(total_experts - experts_per_gpu, topk) / _comb(total_experts, topk)
     raise ValueError(f"unknown sampling mode: {sampling_mode}")
 
 
@@ -119,11 +146,18 @@ def sample_destination_set(
     topk: int,
     sampling_mode: str,
     rng: random.Random,
+    experts_per_gpu: int = 4,
 ) -> list[int]:
     if sampling_mode == "distinct":
         return sorted(rng.sample(all_dests, topk))
-    if sampling_mode == "replacement_dedup":
-        return sorted({rng.choice(all_dests) for _ in range(topk)})
+    if sampling_mode == "expert_deduplicated":
+        expert_to_gpu = [
+            gpu
+            for gpu in all_dests
+            for _expert in range(experts_per_gpu)
+        ]
+        expert_indices = rng.sample(range(len(expert_to_gpu)), topk)
+        return sorted({expert_to_gpu[index] for index in expert_indices})
     raise ValueError(f"unknown sampling mode: {sampling_mode}")
 
 

@@ -26,11 +26,11 @@ The full weight table is in `subset_aware_lp_weights_topk8.json`. Regenerate it 
 python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py
 ```
 
-Regenerate weights for simulator-style sampling, i.e. 8 draws with replacement
-followed by dedup, with:
+Regenerate weights for simulator-style sampling, i.e. 8 distinct expert picks
+followed by expert-to-GPU deduplication, with:
 
 ```bash
-python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --sampling-mode replacement_dedup
+python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --sampling-mode expert_deduplicated --experts-per-gpu 4
 ```
 
 When the runtime keeps round-robin for no-free-relay fallback, generate the
@@ -38,13 +38,8 @@ residual-background variant:
 
 ```bash
 python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --residual-background
-python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --sampling-mode replacement_dedup --residual-background
+python3 oric/microbench/routing_analysis/solve_subset_aware_lp.py --sampling-mode expert_deduplicated --experts-per-gpu 4 --residual-background
 ```
-
-Those files are named with the `_residual_bg` suffix. In this mode, the solver
-adds the expected no-free round-robin second-hop load as fixed background in the
-min-max objective, while the table still contains LP probabilities only for the
-free-ride subsets.
 
 Verify the runtime spread from the generated weights with:
 
@@ -52,16 +47,16 @@ Verify the runtime spread from the generated weights with:
 python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py
 ```
 
-Verify the replacement-dedup weights with:
+Verify the expert-deduplicated weights with:
 
 ```bash
-python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_replacement_dedup_topk8.json --tokens-per-source 5120
+python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_expert_deduplicated_topk8.json --tokens-per-source 5120
 ```
 
-Verify the residual-background replacement-dedup weights with:
+Verify the residual-background expert-deduplicated weights with:
 
 ```bash
-python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_replacement_dedup_topk8_residual_bg.json --tokens-per-source 5120
+python3 oric/microbench/routing_analysis/verify_subset_aware_lp.py --weights oric/microbench/routing_analysis/subset_aware_lp_weights_expert_deduplicated_topk8_residual_bg.json --tokens-per-source 5120
 ```
 
 Each GPU only needs its own source entry. Table size is small: max `716` probabilities for one source GPU, `6952` probabilities total.

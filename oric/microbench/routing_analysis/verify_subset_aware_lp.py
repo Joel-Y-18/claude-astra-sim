@@ -22,6 +22,7 @@ def simulate(weights_path: Path, tokens_per_source: int, token_seed_base: int, t
     topk = data["topology"]["topk"]
     num_nodes = data["topology"]["num_nodes"]
     sampling_mode = data["topology"].get("sampling_mode", "distinct")
+    experts_per_gpu = data["topology"].get("experts_per_gpu", 4)
     residual_background = data["topology"].get("residual_background", False)
     neighbors = neighbor_sets()
     edges = directed_edges()
@@ -44,7 +45,9 @@ def simulate(weights_path: Path, tokens_per_source: int, token_seed_base: int, t
         tie_rng = random.Random(tie_seed_base + source)
 
         for _ in range(tokens_per_source):
-            dests = sample_destination_set(all_dests, topk, sampling_mode, token_rng)
+            dests = sample_destination_set(
+                all_dests, topk, sampling_mode, token_rng, experts_per_gpu
+            )
             direct_dests = set(dests) & direct
             for dest in [node for node in dests if node in indirect]:
                 free = tuple(sorted(set(common[dest]) & direct_dests))
