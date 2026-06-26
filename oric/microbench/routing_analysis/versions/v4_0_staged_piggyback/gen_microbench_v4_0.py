@@ -307,6 +307,11 @@ class RoutingResult:
     residual_count: Dict[int, Dict[int, int]]
     # forward_count[A][D][C]: tokens D forwards from A to leaf C
     forward_count: Dict[int, Dict[int, Dict[int, int]]]
+    # forward_dep_count[A][D][C][(P, stage)]: subset of forward_count[A][D][C]
+    # where relay D first receives origin-A's token from prior relay P at
+    # staged-forward depth `stage`.
+    # Remaining forwards depend on direct A->D receipt, or starter if absent.
+    forward_dep_count: Dict[int, Dict[int, Dict[int, Dict[Tuple[int, int], int]]]]
     # multi_count[A][C]: tokens A sent destined for non-neighbor C (sum_D forward_count[A][D][C])
     multi_count: Dict[int, Dict[int, int]]
     # total_count[A][C]: tokens A originally targeted C (direct or multi)
@@ -437,6 +442,10 @@ def compute_per_token_routing(
     direct_count: Dict[int, Dict[int, int]] = {a: defaultdict(int) for a in range(ep_size)}
     residual_count: Dict[int, Dict[int, int]] = {a: defaultdict(int) for a in range(ep_size)}
     forward_count: Dict[int, Dict[int, Dict[int, int]]] = {a: defaultdict(lambda: defaultdict(int)) for a in range(ep_size)}
+    forward_dep_count: Dict[int, Dict[int, Dict[int, Dict[Tuple[int, int], int]]]] = {
+        a: defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
+        for a in range(ep_size)
+    }
     total_count: Dict[int, Dict[int, int]] = {a: defaultdict(int) for a in range(ep_size)}
     multi_count: Dict[int, Dict[int, int]] = {a: defaultdict(int) for a in range(ep_size)}
     # Per-(A, C, D) round-robin counter shared by `least_loaded` and the
@@ -579,12 +588,16 @@ def compute_per_token_routing(
 
             if exp_dispatch_mode == "piggyback_staged":
                 reached: Set[int] = set()
+                reached_from: Dict[int, Optional[int]] = {}
+                reached_stage: Dict[int, int] = {}
                 remaining: Set[int] = set()
                 for C in sorted(dest_set):
                     total_count[A][C] += 1
                     if C in nA:
                         direct_count[A][C] += 1
                         reached.add(C)
+                        reached_from[C] = None
+                        reached_stage[C] = 0
                     else:
                         multi_count[A][C] += 1
                         remaining.add(C)
@@ -620,11 +633,18 @@ def compute_per_token_routing(
 
                     D = choose_relay(best_C, best_candidates, is_case1)
                     forward_count[A][D][best_C] += 1
+                    parent_relay = reached_from.get(D)
+                    if parent_relay is not None:
+                        forward_dep_count[A][D][best_C][
+                            (parent_relay, reached_stage[D])
+                        ] += 1
                     if D not in reached and D not in residual_D_seen:
                         residual_count[A][D] += 1
                         residual_D_seen.add(D)
                     remaining.remove(best_C)
                     reached.add(best_C)
+                    reached_from[best_C] = D
+                    reached_stage[best_C] = reached_stage.get(D, 0) + 1
                 continue
 
             for C in dest_set:
@@ -691,6 +711,13 @@ def compute_per_token_routing(
         direct_count={a: dict(d) for a, d in direct_count.items()},
         residual_count={a: dict(d) for a, d in residual_count.items()},
         forward_count={a: {d: dict(cv) for d, cv in dv.items()} for a, dv in forward_count.items()},
+        forward_dep_count={
+            a: {
+                d: {c: dict(pv) for c, pv in cv.items()}
+                for d, cv in dv.items()
+            }
+            for a, dv in forward_dep_count.items()
+        },
         multi_count={a: dict(d) for a, d in multi_count.items()},
         total_count={a: dict(d) for a, d in total_count.items()},
         expert_apps_per_rank=expert_apps_per_rank,
@@ -767,6 +794,7 @@ def emit_dispatch_decomposed(idgen: IdGen, rank: int, ep_size: int,
     sends: List[ChakraNode] = []
     recvs: List[ChakraNode] = []
     direct_recv_cache: Dict[Tuple[int, int], ChakraNode] = {}
+    forward_recv_cache: Dict[Tuple[int, int, int, int], List[ChakraNode]] = {}
 
     for src in range(ep_size):
         for dst in range(ep_size):
@@ -792,25 +820,58 @@ def emit_dispatch_decomposed(idgen: IdGen, rank: int, ep_size: int,
     for A, per_mid in R.forward_count.items():
         for D, per_leaf in per_mid.items():
             for C, count in per_leaf.items():
-                size = count * R.bytes_per_token
-                if size <= 0:
+                if count <= 0:
+                    continue
+                if C == rank:
+                    dep_counts = R.forward_dep_count.get(A, {}).get(D, {}).get(C, {})
+                    direct_count = count - sum(dep_counts.values())
+                    recv_groups: List[Tuple[int, str]] = []
+                    if direct_count > 0:
+                        recv_groups.append((direct_count, "direct"))
+                    for (parent_relay, parent_stage), dep_count in sorted(dep_counts.items()):
+                        if dep_count > 0:
+                            recv_groups.append((dep_count, f"via_{parent_relay}_s{parent_stage}"))
+                    for group_idx, (group_count, group_name) in enumerate(recv_groups):
+                        size = group_count * R.bytes_per_token
+                        fwd_rcv = make_recv(
+                            idgen, D, rank, size,
+                            f"{name_prefix}_dispatch_pig_recv_{A}_via_{D}_{group_name}_dep{group_idx}",
+                            parents=[starter], ep_direct_route=True, tag=A,
+                        )
+                        recvs.append(fwd_rcv)
+                        stage = 1 if group_name == "direct" else int(group_name.rsplit("s", 1)[1]) + 1
+                        forward_recv_cache.setdefault((A, D, rank, stage), []).append(fwd_rcv)
+
+    for A, per_mid in R.forward_count.items():
+        for D, per_leaf in per_mid.items():
+            for C, count in per_leaf.items():
+                if count <= 0:
                     continue
                 if D == rank:
-                    dep_recv = direct_recv_cache.get((A, rank))
-                    parents = [dep_recv] if dep_recv is not None else [starter]
-                    # forwarded flow D->C; origin is A (!= relay D), tag = A.
-                    # This separates it from D's own direct dispatch to C
-                    # (tag = D) on the shared (D, C) ns-3 queue pair.
-                    sends.append(make_send(idgen, rank, C, size,
-                                           f"{name_prefix}_dispatch_pig_fwd_{A}_to_{C}",
-                                           parents=parents, ep_direct_route=True,
-                                           tag=A))
-                if C == rank:
-                    fwd_rcv = make_recv(idgen, D, rank, size,
-                                        f"{name_prefix}_dispatch_pig_recv_{A}_via_{D}",
-                                        parents=[starter], ep_direct_route=True,
-                                        tag=A)
-                    recvs.append(fwd_rcv)
+                    dep_counts = R.forward_dep_count.get(A, {}).get(D, {}).get(C, {})
+                    direct_count = count - sum(dep_counts.values())
+                    send_groups: List[Tuple[int, List[ChakraNode]]] = []
+                    if direct_count > 0:
+                        dep_recv = direct_recv_cache.get((A, rank))
+                        send_groups.append(
+                            (direct_count, [dep_recv] if dep_recv is not None else [starter])
+                        )
+                    for (parent_relay, parent_stage), dep_count in sorted(dep_counts.items()):
+                        if dep_count <= 0:
+                            continue
+                        dep_recv = forward_recv_cache.get((A, parent_relay, rank, parent_stage))
+                        send_groups.append(
+                            (dep_count, dep_recv if dep_recv else [starter])
+                        )
+                    for group_idx, (group_count, parents) in enumerate(send_groups):
+                        size = group_count * R.bytes_per_token
+                        # forwarded flow D->C; origin is A (!= relay D), tag = A.
+                        # This separates it from D's own direct dispatch to C
+                        # (tag = D) on the shared (D, C) ns-3 queue pair.
+                        sends.append(make_send(idgen, rank, C, size,
+                                               f"{name_prefix}_dispatch_pig_fwd_{A}_to_{C}_dep{group_idx}",
+                                               parents=parents, ep_direct_route=True,
+                                               tag=A))
 
     return sends, recvs
 

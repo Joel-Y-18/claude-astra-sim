@@ -27,16 +27,16 @@ In the validated trace generator, `subset_lp_rr` uses those probabilities as loa
 
 Validation used token-level trace matrices and ASTRA dispatch-only.
 The optimizer objective models the staged second-hop/link-placement load. Full trace evaluation also includes residual first-hop bytes, so the trace table is the authoritative end-to-end traffic metric.
-As in V4.0, staged ASTRA timings are optimistic until chained relay dependencies are modeled in the trace emission.
+Stage-aware chained relay dependencies are now modeled in the trace emission. The 32-node ASTRA rows below predate that fix and should be rerun once a checked-in 32-node microbench ASTRA config exists.
 
 32-node generated expander, `K=8`, 128 experts:
 
 | method | expander GB | residual tax | edge spread | ASTRA dispatch |
 |---|---:|---:|---:|---:|
 | old one-shot RR | 22.77 | 6.03 GB | 1.272 | 9.06 ms |
-| staged RR | 18.63 | 1.89 GB | 1.153 | 6.72 ms optimistic |
-| staged + MC weights, 200 samples/source | 18.64 | 1.89 GB | 1.124 | 6.55 ms optimistic |
-| staged + MC weights, 500 samples/source | 18.64 | 1.89 GB | 1.086 | 6.32 ms optimistic |
+| staged RR | 18.63 | 1.89 GB | 1.153 | 6.72 ms pre-fix |
+| staged + MC weights, 200 samples/source | 18.64 | 1.89 GB | 1.124 | 6.55 ms pre-fix |
+| staged + MC weights, 500 samples/source | 18.64 | 1.89 GB | 1.086 | 6.32 ms pre-fix |
 
 16-node generated expander, staged `K=8`, 64 experts:
 
@@ -52,7 +52,7 @@ As in V4.0, staged ASTRA timings are optimistic until chained relay dependencies
 
 ## Outcome
 
-Staged routing removed most of the bandwidth tax, and staged MC weights improved link balance on top. On 32-node `K=8`, trace edge spread improved from `1.153` to `1.086` after MC weighting. The ASTRA timing rows are useful directional checks but need a chained-dependency rerun before being used as final wall-time numbers.
+Staged routing removed most of the bandwidth tax, and staged MC weights improved link balance on top. On 32-node `K=8`, trace edge spread improved from `1.153` to `1.086` after MC weighting. The 32-node ASTRA timing rows are useful historical directional checks, but should be rerun with the dependency-fixed trace generator before being used as final wall-time numbers.
 
 ## Caveats
 
