@@ -210,6 +210,12 @@ def make_comm(idgen: IdGen, node_type: int, src: int, dst: int, size: int,
     return n
 
 
+def forward_tag(ep_size: int, origin: int, group_idx: int) -> int:
+    """Return a tag for a split forwarded flow from logical source `origin`."""
+    assert group_idx < ep_size, "forward split group id exceeds tag encoding"
+    return ep_size + origin * ep_size + group_idx
+
+
 def make_send(idgen: IdGen, src: int, dst: int, size: int, name: str,
               parents: Optional[List[ChakraNode]] = None,
               ep_direct_route: bool = False, tag: int = 0) -> ChakraNode:
@@ -836,7 +842,8 @@ def emit_dispatch_decomposed(idgen: IdGen, rank: int, ep_size: int,
                         fwd_rcv = make_recv(
                             idgen, D, rank, size,
                             f"{name_prefix}_dispatch_pig_recv_{A}_via_{D}_{group_name}_dep{group_idx}",
-                            parents=[starter], ep_direct_route=True, tag=A,
+                            parents=[starter], ep_direct_route=True,
+                            tag=forward_tag(ep_size, A, group_idx),
                         )
                         recvs.append(fwd_rcv)
                         stage = 1 if group_name == "direct" else int(group_name.rsplit("s", 1)[1]) + 1
@@ -865,13 +872,15 @@ def emit_dispatch_decomposed(idgen: IdGen, rank: int, ep_size: int,
                         )
                     for group_idx, (group_count, parents) in enumerate(send_groups):
                         size = group_count * R.bytes_per_token
-                        # forwarded flow D->C; origin is A (!= relay D), tag = A.
+                        # forwarded flow D->C; origin is A (!= relay D), tag
+                        # also includes the dependency split to keep send/recv
+                        # matching unambiguous in ASTRA.
                         # This separates it from D's own direct dispatch to C
                         # (tag = D) on the shared (D, C) ns-3 queue pair.
                         sends.append(make_send(idgen, rank, C, size,
                                                f"{name_prefix}_dispatch_pig_fwd_{A}_to_{C}_dep{group_idx}",
                                                parents=parents, ep_direct_route=True,
-                                               tag=A))
+                                               tag=forward_tag(ep_size, A, group_idx)))
 
     return sends, recvs
 

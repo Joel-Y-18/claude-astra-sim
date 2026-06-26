@@ -83,12 +83,12 @@ MC-trained per-link weights for this mode, explicitly passed to the trace genera
 
 ## ASTRA Dispatch Validation
 
-The trace emitter now models chained relay dependencies for forwards whose relay was itself reached earlier in the same token. The 16-node rows below were rerun after the fix. The 32-node rows are retained as pre-fix historical context because the checked-in microbench runner currently has only 16-node ASTRA configs.
+The trace emitter now models chained relay dependencies for forwards whose relay was itself reached earlier in the same token. Split staged forward-flow tags are used so ASTRA can match dependency-split send/recv groups. The rows below were rerun after the dependency and tag fixes.
 
 | graph | switch | one-shot RR | staged endpoint-only RR | staged middle+endpoint RR |
 |---|---:|---:|---:|---:|
 | 16 | 5.56 ms | 5.44 ms | 5.18 ms | 5.18 ms |
-| 32 | 5.98 ms | 9.06 ms | 6.72 ms pre-fix | 6.68 ms pre-fix |
+| 32 | 5.98 ms | 9.06 ms | 6.72 ms | 6.68 ms |
 
 Load-balanced:
 
@@ -120,4 +120,5 @@ Treating the residual middle relay as reached is conceptually correct and helps 
 ## Caveats
 
 - The trace generator now requires `--lp-weights-file` explicitly for `subset_lp*` policies. For the load-balanced rows here, pass the staged MC JSON generated for the same topology/top-k/dispatch mode.
-- Stage-aware dependencies are implemented for staged dispatch. The regenerated 32-node byte/spread rows are unchanged, but 32-node ASTRA wall time still needs a checked-in 32-node microbench config for a clean rerun.
+- Stage-aware dependencies are implemented for staged dispatch. Split forward-flow tags are required when multiple dependency groups share the same physical `(src,dst)` pair.
+- `meta.json` records the policy mode but not the exact `--lp-weights-file` path, so preserve run commands when comparing weight artifacts.

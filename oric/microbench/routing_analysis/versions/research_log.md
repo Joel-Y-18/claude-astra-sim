@@ -86,7 +86,9 @@ Outcome: greatly reduced residual bandwidth tax on the 32-node expander.
 
 Validation: token trace bytes/spread and ASTRA dispatch-only.
 
-Update: stage-aware chained relay dependencies were added to trace emission. The 16-node staged ASTRA rerun completed; 32-node ASTRA rows need a checked-in 32-node microbench config before clean rerun.
+Update: stage-aware chained relay dependencies and split forward-flow tags were added to trace emission. The 16-node and 32-node staged ASTRA reruns completed cleanly.
+
+Current 32-node ASTRA result: switch `5.98 ms`, one-shot RR `9.06 ms`, staged endpoint RR `6.72 ms`.
 
 ## V4.1: Staged Piggyback With MC Per-Link Weights
 
@@ -98,7 +100,9 @@ Outcome: after staged routing removes most bandwidth tax, MC weights further red
 
 Validation: token trace spread and ASTRA dispatch-only.
 
-Caveat: the optimizer balances staged second-hop/link-placement load; full trace validation includes residual first-hop bytes. Historical 32-node ASTRA rows predate the staged dependency fix.
+Caveat: the optimizer balances staged second-hop/link-placement load; full trace validation includes residual first-hop bytes.
+
+Current 32-node ASTRA result: staged endpoint RR `6.72 ms`, staged endpoint weighted `6.32 ms`.
 
 ## V4.2: Staged Piggyback With Residual Middle Reached
 
@@ -110,4 +114,6 @@ Outcome: slightly reduces residual bandwidth beyond V4.0/V4.1, especially on the
 
 Validation: relay-availability distributions, token trace bytes/spread, and ASTRA dispatch-only.
 
-Caveat: staged-mid MC training uses the same reached-set rule, but only approximates the exact runtime fallback-selection dynamics. Historical 32-node ASTRA rows predate the staged dependency fix.
+Caveat: staged-mid MC training uses the same reached-set rule, but only approximates the exact runtime fallback-selection dynamics.
+
+Current 32-node ASTRA result: staged-mid RR `6.68 ms`, staged-mid weighted `6.25 ms`.

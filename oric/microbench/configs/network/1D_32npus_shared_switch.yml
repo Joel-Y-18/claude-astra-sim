@@ -1,0 +1,5 @@
+# Single shared switch for the 32-NPU EP-only microbench.
+topology: [ Switch ]
+npus_count: [ 32 ]
+bandwidth: [ 100.0 ]
+latency: [ 500.0 ]

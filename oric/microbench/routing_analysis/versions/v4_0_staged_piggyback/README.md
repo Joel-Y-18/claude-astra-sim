@@ -25,20 +25,25 @@ Use staged piggybacking within a token:
 ## Files
 
 - `gen_microbench_v4_0.py`: snapshot of the trace generator with `--exp-dispatch-mode piggyback_staged`.
+- Active 32-node ASTRA support lives in:
+  - `../../../configs/system/1D_32npus.json`
+  - `../../../configs/network/1D_32npus_fc.yml`
+  - `../../../configs/network/1D_32npus_shared_switch.yml`
+  - `../../../run_microbench_32.sh`
 
 ## Validation
 
 Validation used token-level byte matrices and ASTRA dispatch-only runs.
-The trace generator now emits stage-aware dependencies when a later relay was itself reached by an earlier staged forward.
+The trace generator now emits stage-aware dependencies when a later relay was itself reached by an earlier staged forward. Split staged forward groups also get distinct `comm_tag` values so ASTRA can match send/recv flows unambiguously.
 
 32-node generated expander, `K=8`, 128 experts:
 
 | method | expander GB | residual tax | spread | ASTRA dispatch |
 |---|---:|---:|---:|---:|
 | old one-shot RR | 22.77 | 6.03 GB | 1.272 | 9.06 ms |
-| staged RR | 18.63 | 1.89 GB | 1.153 | 6.72 ms pre-fix 32-node run |
+| staged RR | 18.63 | 1.89 GB | 1.153 | 6.72 ms |
 
-Switch baseline for the same `K=8` run was `5.98 ms`. The checked-in runner only has 16-node ASTRA configs, so the 32-node wall-time row above is retained as historical context; the byte/spread numbers were regenerated after the dependency fix and stayed unchanged.
+Switch baseline for the same `K=8` run was `5.98 ms`. The 32-node run uses `100 GB/s` switch bandwidth and `12.5 GB/s` per directed expander edge, i.e. `8 * 12.5 = 100 GB/s` aggregate degree bandwidth.
 
 Availability also improved:
 
@@ -55,4 +60,4 @@ Staged piggybacking directly attacked the bandwidth tax and made the 32-node exp
 ## Caveats
 
 - V4.0 marks only the endpoint as reached after residual fallback. V4.2 adds the residual middle relay too.
-- Stage-aware dependencies are now emitted for chained forwards. The 16-node staged rerun completed at `5.18 ms` expander vs `5.56 ms` switch; 32-node ASTRA needs a checked-in 32-node microbench config before it can be rerun cleanly.
+- Stage-aware dependencies are now emitted for chained forwards. Split forward-flow tags were needed for 32-node ASTRA completion because multiple dependency groups can share the same `(src,dst)` pair.

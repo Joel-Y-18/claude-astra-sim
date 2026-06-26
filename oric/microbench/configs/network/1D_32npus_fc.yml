@@ -1,0 +1,7 @@
+# 1D fully-connected 32-NPU network for the expander EP-only microbench.
+# The expander trace emits only direct expander-neighbour sends. With degree 8,
+# each direct edge gets 12.5 GB/s so each GPU has 8 * 12.5 = 100 GB/s.
+topology: [ FullyConnected ]
+npus_count: [ 32 ]
+bandwidth: [ 12.5 ]
+latency: [ 500.0 ]
