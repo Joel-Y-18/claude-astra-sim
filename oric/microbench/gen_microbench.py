@@ -26,6 +26,27 @@ Each invocation writes Chakra .et traces for two variants under one phase:
                                                  residual only when D ∉
                                                  dest_set, and deduplicate per
                                                  (token, D).
+                                     piggyback_staged = first handle direct
+                                                 token destinations, then
+                                                 repeatedly route any indirect
+                                                 destination that has an
+                                                 already reached token
+                                                 destination as relay. Every
+                                                 handled destination becomes
+                                                 reached immediately and can
+                                                 relay later destinations for
+                                                 the same token. If no
+                                                 remaining destination has a
+                                                 reached relay, fall back to
+                                                 a normal direct-neighbor
+                                                 relay and bill residual.
+                                     piggyback_staged_mid = same staged
+                                                 policy, but when residual
+                                                 fallback uses A->D->C, both
+                                                 the middle relay D and
+                                                 endpoint C become reached
+                                                 for later destinations in
+                                                 the same token.
                                      regular   = each (token, C) routed
                                                  independently. Pick D
                                                  uniformly from F(A, C); always
@@ -431,7 +452,10 @@ def compute_per_token_routing(
     # carries the same A->D cost.
     route_load: Optional[Dict[int, Dict[int, Dict[int, int]]]] = (
         {a: defaultdict(lambda: defaultdict(int)) for a in range(ep_size)}
-        if mid_policy in ("least_loaded", "subset_lp", "subset_lp_nosplit") else None
+        if mid_policy in ("least_loaded", "subset_lp", "subset_lp_rr", "subset_lp_nosplit") else None
+    )
+    route_rr_next: Optional[Dict[Tuple[int, int], int]] = (
+        defaultdict(int) if mid_policy in ("round_robin", "subset_lp_rr") else None
     )
     # subset_lp mid policy state: subset_load[(A, C, subset)][D] = number of
     # times D has been picked under that exact runtime candidate subset. The
@@ -442,9 +466,9 @@ def compute_per_token_routing(
     # subset (those weights concentrate residual on whichever D the LP
     # chose to balance forward against the case-2/3 free-ride slack).
     subset_load: Optional[Dict[Tuple[int, int, Tuple[int, ...]], Dict[int, int]]] = (
-        {} if mid_policy in ("subset_lp", "subset_lp_nosplit") else None
+        {} if mid_policy in ("subset_lp", "subset_lp_rr", "subset_lp_nosplit") else None
     )
-    if mid_policy in ("subset_lp", "subset_lp_nosplit") and not lp_weights:
+    if mid_policy in ("subset_lp", "subset_lp_rr", "subset_lp_nosplit") and not lp_weights:
         raise ValueError(f"--mid-policy={mid_policy} requires --lp-weights-file")
     # Per-rank expert-application count. Includes local picks (A == r) — a
     # rank's FFN compute time covers tokens it received over the wire AND
@@ -488,6 +512,65 @@ def compute_per_token_routing(
             expert_apps_per_rank[r] += int(rank_app_counts[r])
 
         nA = adjacency.get(A, set())
+
+        def choose_relay(C: int, candidates: List[int], is_case1: bool) -> int:
+            """Pick a relay according to the configured mid policy."""
+            if mid_policy == "uniform":
+                return py_rng.choice(candidates)
+            if mid_policy == "round_robin":
+                key = (A, C)
+                idx = route_rr_next[key] % len(candidates)
+                route_rr_next[key] += 1
+                return candidates[idx]
+            if mid_policy == "mass_weighted":
+                weights = np.array([gpu_mass[d] for d in candidates])
+                if weights.sum() <= 0:
+                    return py_rng.choice(candidates)
+                return candidates[int(rng.choice(len(candidates), p=weights / weights.sum()))]
+            if mid_policy == "least_loaded":
+                loads = route_load[A][C]
+                min_load = min(loads[d] for d in candidates)
+                tied = [d for d in candidates if loads[d] == min_load]
+                relay = py_rng.choice(tied)
+                loads[relay] += 1
+                return relay
+
+            # subset_lp / subset_lp_rr / subset_lp_nosplit
+            use_lp = (mid_policy == "subset_lp_nosplit") or (not is_case1)
+            if not use_lp:
+                if mid_policy == "subset_lp_rr":
+                    key = (A, C)
+                    idx = route_rr_next[key] % len(candidates)
+                    route_rr_next[key] += 1
+                    return candidates[idx]
+                loads = route_load[A][C]
+                min_load = min(loads[d] for d in candidates)
+                tied = [d for d in candidates if loads[d] == min_load]
+                relay = py_rng.choice(tied)
+                loads[relay] += 1
+                return relay
+
+            subset_key = tuple(candidates)
+            relay_probs = lp_weights.get((A, C, subset_key))
+            if relay_probs is None:
+                return py_rng.choice(candidates)
+            positive = [d for d in candidates if relay_probs.get(d, 0.0) > 1e-12]
+            if len(positive) == 1:
+                return positive[0]
+            full_key = (A, C, subset_key)
+            loads = subset_load.get(full_key)
+            if loads is None:
+                loads = {d: 0 for d in positive}
+                subset_load[full_key] = loads
+            best_score = min(loads[d] / relay_probs[d] for d in positive)
+            tied = [
+                d for d in positive
+                if loads[d] / relay_probs[d] - best_score <= 1e-12
+            ]
+            relay = py_rng.choice(tied)
+            loads[relay] += 1
+            return relay
+
         for t in range(tokens_per_rank):
             dest_set = set(int(g) for g in gpu_picks[t])
             dest_set.discard(A)  # self-routing already lives on A; not on the wire
@@ -500,6 +583,59 @@ def compute_per_token_routing(
             # C using D as forwarder, inflating A->D bytes when a token has
             # multiple multi-hop C's that pick the same forwarder.
             residual_D_seen: Set[int] = set()
+
+            if exp_dispatch_mode in ("piggyback_staged", "piggyback_staged_mid"):
+                reached: Set[int] = set()
+                remaining: Set[int] = set()
+                for C in sorted(dest_set):
+                    total_count[A][C] += 1
+                    if C in nA:
+                        direct_count[A][C] += 1
+                        reached.add(C)
+                    else:
+                        multi_count[A][C] += 1
+                        remaining.add(C)
+
+                while remaining:
+                    best_C: Optional[int] = None
+                    best_candidates: List[int] = []
+                    is_case1 = False
+                    for C in sorted(remaining):
+                        candidates = sorted(reached & adjacency.get(C, set()))
+                        if candidates and (
+                            best_C is None or len(candidates) > len(best_candidates)
+                        ):
+                            best_C = C
+                            best_candidates = candidates
+
+                    if best_C is None:
+                        # No reached relay exists yet. Pay one residual hop
+                        # for the remaining destination with the largest direct
+                        # common-relay set, then let it unlock later routes.
+                        scored = [
+                            (len(nA & adjacency.get(C, set())), -C, C)
+                            for C in remaining
+                        ]
+                        _, _, best_C = max(scored)
+                        best_candidates = sorted(nA & adjacency.get(best_C, set()))
+                        is_case1 = True
+
+                    if not best_candidates:
+                        remaining.remove(best_C)
+                        reached.add(best_C)
+                        continue
+
+                    D = choose_relay(best_C, best_candidates, is_case1)
+                    forward_count[A][D][best_C] += 1
+                    if D not in reached and D not in residual_D_seen:
+                        residual_count[A][D] += 1
+                        residual_D_seen.add(D)
+                    if is_case1 and exp_dispatch_mode == "piggyback_staged_mid":
+                        reached.add(D)
+                    remaining.remove(best_C)
+                    reached.add(best_C)
+                continue
+
             for C in dest_set:
                 total_count[A][C] += 1
                 if C in nA:
@@ -520,67 +656,14 @@ def compute_per_token_routing(
                 # full A->D byte. is_case1 tags the "no free-ride available"
                 # path so policies that distinguish residual-paying picks
                 # from free-ride picks (subset_lp) can branch on it.
-                if exp_dispatch_mode == "piggyback":
+                if exp_dispatch_mode in ("piggyback", "piggyback_staged", "piggyback_staged_mid"):
                     F_in_S = F & dest_set
                     is_case1 = not F_in_S
                     candidates = sorted(F) if is_case1 else sorted(F_in_S)
                 else:  # regular
                     is_case1 = True
                     candidates = sorted(F)
-                if mid_policy == "uniform":
-                    D = py_rng.choice(candidates)
-                elif mid_policy == "mass_weighted":
-                    weights = np.array([gpu_mass[d] for d in candidates])
-                    if weights.sum() <= 0:
-                        D = py_rng.choice(candidates)
-                    else:
-                        D = candidates[int(rng.choice(len(candidates), p=weights / weights.sum()))]
-                elif mid_policy == "least_loaded":
-                    # Online per-(A, C, D) load balancer: among the
-                    # policy-allowed candidates, take the D with the smallest
-                    # route counter; random tie-break via py_rng so the seed
-                    # still controls choice. The counter is updated on every
-                    # multi-hop assignment (cases 1, 2, 3 of the F/dest_set
-                    # decomposition), so case-2 forced picks influence later
-                    # case-1 / case-3 decisions for other destinations.
-                    loads = route_load[A][C]
-                    min_load = min(loads[d] for d in candidates)
-                    tied = [d for d in candidates if loads[d] == min_load]
-                    D = py_rng.choice(tied)
-                    loads[D] += 1
-                else:  # subset_lp / subset_lp_nosplit
-                    # `subset_lp` case-splits: case 1 (no free-ride) round
-                    # robins via the per-(A, C, D) counter, case 2/3 uses
-                    # weighted least-loaded against the LP table.
-                    # `subset_lp_nosplit` always uses the LP table.
-                    use_lp = (mid_policy == "subset_lp_nosplit") or (not is_case1)
-                    if not use_lp:
-                        loads = route_load[A][C]
-                        min_load = min(loads[d] for d in candidates)
-                        tied = [d for d in candidates if loads[d] == min_load]
-                        D = py_rng.choice(tied)
-                        loads[D] += 1
-                    else:
-                        subset_key = tuple(candidates)
-                        relay_probs = lp_weights.get((A, C, subset_key))
-                        if relay_probs is None:
-                            D = py_rng.choice(candidates)
-                        else:
-                            positive = [d for d in candidates
-                                        if relay_probs.get(d, 0.0) > 1e-12]
-                            if len(positive) == 1:
-                                D = positive[0]
-                            else:
-                                full_key = (A, C, subset_key)
-                                loads = subset_load.get(full_key)
-                                if loads is None:
-                                    loads = {d: 0 for d in positive}
-                                    subset_load[full_key] = loads
-                                best_score = min(loads[d] / relay_probs[d] for d in positive)
-                                tied = [d for d in positive
-                                        if loads[d] / relay_probs[d] - best_score <= 1e-12]
-                                D = py_rng.choice(tied)
-                                loads[D] += 1
+                D = choose_relay(C, candidates, is_case1)
                 forward_count[A][D][C] += 1
                 # Bill A->D residual. Piggyback only bills when D is not
                 # already in the token's dest_set (so the A->D push exists
@@ -589,7 +672,7 @@ def compute_per_token_routing(
                 # independently — the relay's A->D byte is always billed,
                 # even if D is also a direct destination of t (no implicit
                 # buffer sharing with D's own A->D push).
-                if exp_dispatch_mode == "piggyback":
+                if exp_dispatch_mode in ("piggyback", "piggyback_staged"):
                     if D not in dest_set and D not in residual_D_seen:
                         residual_count[A][D] += 1
                         residual_D_seen.add(D)
@@ -996,6 +1079,8 @@ SWITCH_COMBINE  = (emit_combine_flat,  bytes_matrix_combine_flat)
 EXP_DISPATCH_MODES = {
     "regular":   (emit_dispatch_decomposed, bytes_matrix_dispatch_decomposed),
     "piggyback": (emit_dispatch_decomposed, bytes_matrix_dispatch_decomposed),
+    "piggyback_staged": (emit_dispatch_decomposed, bytes_matrix_dispatch_decomposed),
+    "piggyback_staged_mid": (emit_dispatch_decomposed, bytes_matrix_dispatch_decomposed),
 }
 EXP_COMBINE_MODES = {
     "regular": (emit_combine_pbfr, bytes_matrix_combine_pbfr),
@@ -1131,22 +1216,25 @@ def parse_args() -> argparse.Namespace:
                                          "oric/expander_switch_graph/expander_32n_8d_seed315/"
                                          "routes_16n_8d_min_hops_seed315_b.json"))
     ap.add_argument("--mid-policy",
-                    choices=["uniform", "mass_weighted", "least_loaded",
-                             "subset_lp", "subset_lp_nosplit"],
+                    choices=["uniform", "round_robin", "mass_weighted", "least_loaded",
+                             "subset_lp", "subset_lp_rr", "subset_lp_nosplit"],
                     default="uniform",
                     help="Forwarder selection rule applied INSIDE the "
                          "candidate set chosen by --exp-dispatch-mode "
                          "(F ∩ dest_set if non-empty for piggyback, else F; "
                          "F for regular). 'uniform' picks any candidate with "
-                         "equal probability. 'mass_weighted' picks "
+                         "equal probability. 'round_robin' cycles through the "
+                         "sorted candidates per (source, destination). "
+                         "'mass_weighted' picks "
                          "proportional to per-rank expert mass (matches "
                          "MLSynth's deterministic split). 'least_loaded' "
                          "applies online load balancing: per-(A, C, D) route "
                          "counter, pick D in candidates with the smallest "
                          "counter (random tie-break), increment after every "
                          "multi-hop assignment. 'subset_lp' splits by case: "
-                         "case 1 (no free-ride, candidates == F) round-robins "
-                         "via the same per-(A, C, D) counter; case 2/3 "
+                         "case 1 (no free-ride, candidates == F) uses a "
+                         "per-(A, C, D) least-loaded counter; 'subset_lp_rr' "
+                         "uses a strict cyclic pointer for that case. case 2/3 "
                          "(F ∩ dest_set non-empty) consults a subset-aware "
                          "LP table (see --lp-weights-file) and picks D with "
                          "weighted least-loaded score = count[D] / lp_prob[D] "
@@ -1177,7 +1265,7 @@ def parse_args() -> argparse.Namespace:
                          "FWD combine only. 'both' = dispatch then combine "
                          "serialised by a barrier compute.")
     ap.add_argument("--exp-dispatch-mode",
-                    choices=("regular", "piggyback"),
+                    choices=("regular", "piggyback", "piggyback_staged", "piggyback_staged_mid"),
                     default="piggyback",
                     help="Expander dispatch mode (default: piggyback = "
                          "optimised). Both modes emit aggregated A->D direct "
@@ -1263,7 +1351,12 @@ def main() -> int:
     args = parse_args()
 
     # Mode shorthand for naming + display: piggyback->pb, regular->reg, pbfr->pbfr.
-    DISP_SHORT = {"regular": "reg", "piggyback": "pb"}
+    DISP_SHORT = {
+        "regular": "reg",
+        "piggyback": "pb",
+        "piggyback_staged": "pbstage",
+        "piggyback_staged_mid": "pbstagemid",
+    }
     COMB_SHORT = {"regular": "reg", "pbfr": "pbfr"}
 
     if args.name is None:
@@ -1343,14 +1436,17 @@ def main() -> int:
     # piggyback + combine regular) isn't a real configuration; we just
     # surface the mismatch as a warning rather than fail.
     if (args.exp_dispatch_mode, args.exp_combine_mode) not in {
-            ("piggyback", "pbfr"), ("regular", "regular")}:
+            ("piggyback", "pbfr"),
+            ("piggyback_staged", "pbfr"),
+            ("piggyback_staged_mid", "pbfr"),
+            ("regular", "regular")}:
         print(f"[warn] --exp-dispatch-mode={args.exp_dispatch_mode} paired with "
               f"--exp-combine-mode={args.exp_combine_mode} mixes optimisation "
               f"levels; the routing decisions baked into the trace follow "
               f"--exp-dispatch-mode.", file=sys.stderr)
 
     lp_weights: Optional[LpWeights] = None
-    if args.mid_policy in ("subset_lp", "subset_lp_nosplit"):
+    if args.mid_policy in ("subset_lp", "subset_lp_rr", "subset_lp_nosplit"):
         lp_weights = load_lp_weights(args.lp_weights_file)
         print(f"  lp table:   "
               f"{os.path.relpath(args.lp_weights_file, _REPO_ROOT)} "
