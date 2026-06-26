@@ -119,5 +119,5 @@ Treating the residual middle relay as reached is conceptually correct and helps 
 
 ## Caveats
 
-- The default `--lp-weights-file` in the trace generator is an older non-staged artifact. For the load-balanced rows here, pass the staged MC JSON explicitly.
+- The trace generator now requires `--lp-weights-file` explicitly for `subset_lp*` policies. For the load-balanced rows here, pass the staged MC JSON generated for the same topology/top-k/dispatch mode.
 - The staged ASTRA dependency caveat from V4.0/V4.1 still applies.

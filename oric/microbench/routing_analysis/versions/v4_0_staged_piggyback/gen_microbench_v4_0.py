@@ -1231,18 +1231,11 @@ def parse_args() -> argparse.Namespace:
                          "to converge on the LP's global min-max forward "
                          "placement.")
     ap.add_argument("--lp-weights-file",
-                    default=os.path.join(_REPO_ROOT,
-                                         "oric/microbench/routing_analysis/"
-                                         "subset_aware_lp_weights_expert_"
-                                         "deduplicated_topk8_residual_bg.json"),
+                    default=None,
                     help="JSON weight table for --mid-policy=subset_lp, "
-                         "produced by oric/microbench/routing_analysis/"
-                         "solve_subset_aware_lp.py. The default targets the "
-                         "K_eff distribution after distinct expert picks are "
-                         "deduplicated by GPU, with a background-residual "
-                         "penalty in the LP objective; "
-                         "regenerate it for a different topology / top-k if "
-                         "needed.")
+                         "--mid-policy=subset_lp_rr, or "
+                         "--mid-policy=subset_lp_nosplit. Must be generated "
+                         "for the selected topology, top-k, and dispatch mode.")
     ap.add_argument("--seed", type=lambda s: int(s, 0), default=0xdeadbeef,
                     help="RNG seed for token-router sampling AND mid-forwarder choice. "
                          "Vary this to measure run-to-run variance under the same "
@@ -1429,6 +1422,11 @@ def main() -> int:
 
     lp_weights: Optional[LpWeights] = None
     if args.mid_policy in ("subset_lp", "subset_lp_rr", "subset_lp_nosplit"):
+        if not args.lp_weights_file:
+            raise SystemExit(
+                f"--mid-policy={args.mid_policy} requires --lp-weights-file "
+                "generated for the selected topology/top-k/dispatch mode"
+            )
         lp_weights = load_lp_weights(args.lp_weights_file)
         print(f"  lp table:   "
               f"{os.path.relpath(args.lp_weights_file, _REPO_ROOT)} "
