@@ -2,27 +2,36 @@
 
 Measures the **software overhead** of the expander store-and-forward EP relay
 (`A -> D -> C`) that the analytical microbench (`oric/microbench/`) assumes is
-free. Two numbers:
+free. The paper-ready measurement plan is in
+[`GPU_OVERHEAD_STUDY.md`](GPU_OVERHEAD_STUDY.md). The benchmark separates:
 
 1. **GPU resource the relay consumes** — the metadata-driven forward-copy
    (gather) kernel on the relay GPU `D`, reported as wall time + achieved HBM
-   bandwidth. The relay is **memory-bound, not FLOP-bound** (the routing
-   decision is a few integer ops per token), so bandwidth is the honest
-   "GPU stolen from expert compute" metric.
-2. **Added collective latency** — 2-hop relay (`A -> D -> C`) minus an
-   idealized 1-hop `A -> C` of the same payload.
+   bandwidth, launch geometry, and theoretical residency. Measured active
+   warps and achieved occupancy come from Nsight Compute.
+2. **Added collective latency**, decomposed into the fundamental second hop,
+   the larger coalesced first-hop transfer, and metadata gather/pack cost.
+
+The relay is memory- and transport-bound, not FLOP-bound. Report integer
+instructions and memory traffic alongside occupancy; do not summarize its GPU
+cost as FLOPs alone.
+
+For a new GPU server, start with [`SERVER_RUNBOOK.md`](SERVER_RUNBOOK.md). It
+contains repository-sync checks, environment discovery, smoke tests, full-run
+commands, profiling, and the expected handoff report.
 
 ## Experiment 1: isolated relay (3 GPUs)
 
 Minimal isolating case — `PE0=A` (source), `PE1=D` (relay), `PE2=C` (dest) —
 no contention, so the per-relay cost is clean.
 
-### NVSHMEM version (faithful, recommended)
+### NVSHMEM version (recommended transport baseline)
 
-`exp1_relay_nvshmem.cu`. The forward `put` is issued on `D`'s CUDA stream right
-after the gather kernel, gated by an on-stream signal-wait, so the per-iteration
-data path never returns to the host. This is the property NCCL cannot give and
-the reason NVSHMEM is the right transport.
+`exp1_relay_nvshmem.cu`. The forward `put` is ordered on `D`'s CUDA stream after
+the gather and gated by an on-stream signal wait. This version uses NVSHMEM's
+host-enqueued stream APIs: it removes a host synchronization between receive
+and forward, but the host still knows the fixed destination and enqueues the
+operation. It is **not yet** the final metadata-decoded device API path.
 
 ```bash
 cd oric/microbench/relay_overhead
@@ -45,6 +54,31 @@ contrast.
 torchrun --nproc_per_node=3 exp1_isolated_relay.py --hidden 7168 --tokens 5120
 ```
 
+Both implementations print four latency rows:
+
+| Path | Meaning |
+|---|---|
+| `direct` | Same `Nf` destination rows sent `A -> C`; switched/full-mesh lower bound. |
+| `two_hop` | Same rows sent `A -> D -> C`; isolates hop serialization. |
+| `coalesced` | `A -> D` carries `N` local+forward rows, then a contiguous `Nf` view goes to C. |
+| `metadata` | Same wire bytes as `coalesced`, plus metadata-indexed gather on D. |
+
+The important software delta is `metadata - coalesced`. The important topology
+delta is `two_hop - direct`. Do not use only `metadata - direct`, because that
+mixes software, bytes, and path length.
+
+### Warp and SM profiling
+
+```bash
+make profile-ncu \
+  SM=90 NVSHMEM_HOME=/opt/nvshmem \
+  MPI_HOME=/usr/lib/x86_64-linux-gnu/openmpi
+```
+
+This profiles `gather_rows` only on relay rank 1 and writes an Nsight Compute
+report under `profiles/`. Metric names and the interpretation of "SMs used" are
+documented in `GPU_OVERHEAD_STUDY.md`.
+
 ## Notes / likely tweaks
 
 - `SM` must match the GPU (90=H100, 80=A100, 86=A10). Wrong arch → launch errors.
@@ -56,3 +90,6 @@ torchrun --nproc_per_node=3 exp1_isolated_relay.py --hidden 7168 --tokens 5120
 - The gather forwards the first `Nf` received rows (identity index). Experiment
   2 will replace this with the real per-token marker decode + multi-destination
   scatter on the full 16-rank expander.
+- The current code does not calculate relay choices on the GPU. That planner is
+  a separate ablation in the study design and must be integrated before making
+  an end-to-end device-planning claim.

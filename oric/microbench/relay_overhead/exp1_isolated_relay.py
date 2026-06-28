@@ -11,7 +11,18 @@ zero when it decomposes a multi-hop EP send into A->D (direct) + D->C (forward):
      achieved HBM bandwidth -- NOT FLOPs, because the relay is memory-bound,
      not compute-bound (the routing decision is a handful of integer ops/token).
   2. Added end-to-end latency of the 2-hop relay path vs an idealized 1-hop
-     A->C send of the same payload.
+     A->C send of the same destination payload.
+
+The communication path is split into four ablations:
+
+  direct:       A sends C's contiguous rows directly to C.
+  two_hop:      A sends those rows to D, which forwards the same view to C.
+  coalesced:    A sends a larger D-owned + C-forwarded buffer to D; C's rows
+                are contiguous, so D can forward a view without gathering.
+  metadata:     same bytes as coalesced, but D gathers C's rows using metadata.
+
+`two_hop - direct` is the unavoidable extra-hop/serialization cost.
+`metadata - coalesced` isolates the metadata-driven relay software tax.
 
 Topology for this experiment is the minimal isolating case: 3 ranks.
   rank 0 = A (source)
@@ -20,9 +31,9 @@ Topology for this experiment is the minimal isolating case: 3 ranks.
 
 Transport here is NCCL point-to-point (torch.distributed). This is an UPPER
 BOUND on the relay overhead: NCCL forces a host round-trip between "recv done
--> inspect metadata -> enqueue forward". The NVSHMEM device-initiated version
-(device-side put from inside the relay kernel) removes that round-trip and is
-the next artifact; this file establishes the baseline number and the harness.
+-> inspect metadata -> enqueue forward". The NVSHMEM stream-ordered version
+removes that synchronization point. A metadata-decoded device-side NVSHMEM put
+is still the final implementation milestone.
 
 Run
 ---
@@ -30,7 +41,7 @@ Run
   torchrun --nproc_per_node=3 oric/microbench/relay_overhead/exp1_isolated_relay.py \
       --hidden 7168 --tokens 5120 --forward-fraction 0.467 --iters 200
 
-Defaults match a Qwen2-57B microbatch token (hidden=3584, bf16). The forward
+Defaults match a DeepSeek-V3 microbenchmark point (hidden=7168, bf16). The forward
 fraction defaults to (N-1-degree)/(N-1) = 7/15 = 0.467, the share of a source's
 destinations that are non-direct on the 16-node degree-8 expander (i.e. the
 fraction of received tokens a relay must forward on average).
@@ -51,8 +62,8 @@ C_RANK = 2  # destination
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--tokens", type=int, default=4096, help="tokens A sends to D per iteration")
-    p.add_argument("--hidden", type=int, default=3584, help="hidden dim per token (Qwen2-57B=3584, DSv3=7168)")
+    p.add_argument("--tokens", type=int, default=5120, help="tokens A sends to D per iteration")
+    p.add_argument("--hidden", type=int, default=7168, help="hidden dim per token (DSv3=7168)")
     p.add_argument("--dtype", choices=["bf16", "fp16", "fp8"], default="bf16")
     p.add_argument(
         "--forward-fraction",
@@ -119,9 +130,11 @@ def main() -> None:
 
     # Buffers (allocated on every rank; only the relevant ones are touched).
     payload = torch.randn(N, H, device=dev, dtype=torch.float32).to(dt)  # A's send buffer
-    recv_d = torch.empty(N, H, device=dev, dtype=dt)                     # D's recv-from-A buffer
+    recv_d = torch.empty(N, H, device=dev, dtype=dt)                     # D's coalesced recv buffer
+    recv_d_two_hop = torch.empty(Nf, H, device=dev, dtype=dt)            # D's plain relay buffer
     fwd_buf = torch.empty(Nf, H, device=dev, dtype=dt)                   # D's forward staging buffer
-    recv_c_direct = torch.empty(N, H, device=dev, dtype=dt)             # C's recv on the 1-hop baseline
+    direct_payload = payload[:Nf]
+    recv_c_direct = torch.empty(Nf, H, device=dev, dtype=dt)            # C's recv on the 1-hop baseline
     recv_c_relay = torch.empty(Nf, H, device=dev, dtype=dt)            # C's recv on the relay path
     # Metadata: which received tokens get forwarded. In production this is a
     # per-token marker carried in the packet; here it's a precomputed index
@@ -131,11 +144,31 @@ def main() -> None:
     def baseline_direct() -> None:
         # Idealized single hop A -> C (the link the expander does NOT have).
         if rank == A_RANK:
-            dist.isend(payload, dst=C_RANK).wait()
+            dist.isend(direct_payload, dst=C_RANK).wait()
         elif rank == C_RANK:
             dist.irecv(recv_c_direct, src=A_RANK).wait()
 
-    def relay_path() -> None:
+    def two_hop_path() -> None:
+        # Plain store-and-forward: same Nf rows and bytes on both hops.
+        if rank == A_RANK:
+            dist.isend(direct_payload, dst=D_RANK).wait()
+        elif rank == D_RANK:
+            dist.irecv(recv_d_two_hop, src=A_RANK).wait()
+            dist.isend(recv_d_two_hop, dst=C_RANK).wait()
+        elif rank == C_RANK:
+            dist.irecv(recv_c_relay, src=D_RANK).wait()
+
+    def coalesced_path() -> None:
+        # Same wire volume as metadata_path, but C's rows are contiguous.
+        if rank == A_RANK:
+            dist.isend(payload, dst=D_RANK).wait()
+        elif rank == D_RANK:
+            dist.irecv(recv_d, src=A_RANK).wait()
+            dist.isend(recv_d[:Nf], dst=C_RANK).wait()
+        elif rank == C_RANK:
+            dist.irecv(recv_c_relay, src=D_RANK).wait()
+
+    def metadata_path() -> None:
         # A -> D, then D inspects metadata, gathers forward tokens, D -> C.
         if rank == A_RANK:
             dist.isend(payload, dst=D_RANK).wait()
@@ -153,7 +186,11 @@ def main() -> None:
     dist.barrier()
     direct_ms = cuda_time_loop(baseline_direct, args.iters, args.warmup)
     dist.barrier()
-    relay_ms = cuda_time_loop(relay_path, args.iters, args.warmup)
+    two_hop_ms = cuda_time_loop(two_hop_path, args.iters, args.warmup)
+    dist.barrier()
+    coalesced_ms = cuda_time_loop(coalesced_path, args.iters, args.warmup)
+    dist.barrier()
+    metadata_ms = cuda_time_loop(metadata_path, args.iters, args.warmup)
     dist.barrier()
 
     # Relay-kernel-only GPU time is local to D.
@@ -161,17 +198,25 @@ def main() -> None:
 
     # Reduce per-iteration latencies to the cross-rank max (critical path).
     direct_t = torch.tensor([direct_ms], device=dev)
-    relay_t = torch.tensor([relay_ms], device=dev)
+    two_hop_t = torch.tensor([two_hop_ms], device=dev)
+    coalesced_t = torch.tensor([coalesced_ms], device=dev)
+    metadata_t = torch.tensor([metadata_ms], device=dev)
     kernel_t = torch.tensor([kernel_ms], device=dev)
     dist.all_reduce(direct_t, op=dist.ReduceOp.MAX)
-    dist.all_reduce(relay_t, op=dist.ReduceOp.MAX)
+    dist.all_reduce(two_hop_t, op=dist.ReduceOp.MAX)
+    dist.all_reduce(coalesced_t, op=dist.ReduceOp.MAX)
+    dist.all_reduce(metadata_t, op=dist.ReduceOp.MAX)
     dist.all_reduce(kernel_t, op=dist.ReduceOp.MAX)  # only D is non-zero
 
     if rank == 0:
         direct_ms = direct_t.item()
-        relay_ms = relay_t.item()
+        two_hop_ms = two_hop_t.item()
+        coalesced_ms = coalesced_t.item()
+        metadata_ms = metadata_t.item()
         kernel_ms = kernel_t.item()
-        added_ms = relay_ms - direct_ms
+        hop_tax_ms = two_hop_ms - direct_ms
+        coalescing_tax_ms = coalesced_ms - two_hop_ms
+        software_tax_ms = metadata_ms - coalesced_ms
         # The relay kernel reads recv_d[fwd_idx] and writes fwd_buf => 2x bytes_DC moved.
         kernel_gbps = (2 * bytes_DC) / (kernel_ms * 1e-3) / 1e9 if kernel_ms > 0 else 0.0
 
@@ -185,17 +230,21 @@ def main() -> None:
         print(f"  bytes A->D = {mb(bytes_AD):8.2f} MB   bytes D->C = {mb(bytes_DC):8.2f} MB")
         print(f"  iters={args.iters} (warmup={args.warmup})")
         print("-" * 72)
-        print(f"  1-hop baseline  A->C latency : {direct_ms:9.4f} ms")
-        print(f"  2-hop relay     A->D->C      : {relay_ms:9.4f} ms")
-        print(f"  ADDED latency (relay - 1hop) : {added_ms:9.4f} ms  ({added_ms/direct_ms*100:+.1f}%)")
+        print(f"  direct       A->C (Nf rows)  : {direct_ms:9.4f} ms")
+        print(f"  two_hop      A->D->C (Nf)    : {two_hop_ms:9.4f} ms")
+        print(f"  coalesced    A->D (N), D->C  : {coalesced_ms:9.4f} ms")
+        print(f"  metadata     coalesced+gather: {metadata_ms:9.4f} ms")
+        print(f"  fundamental extra-hop tax    : {hop_tax_ms:9.4f} ms")
+        print(f"  coalescing/wire-volume tax    : {coalescing_tax_ms:9.4f} ms")
+        print(f"  metadata relay software tax  : {software_tax_ms:9.4f} ms")
         print("-" * 72)
         print(f"  relay GPU-kernel time on D   : {kernel_ms:9.4f} ms")
         print(f"  relay kernel HBM bandwidth   : {kernel_gbps:9.1f} GB/s  (gather is memory-bound, ~0 FLOPs)")
-        print(f"  kernel as % of added latency : {kernel_ms/added_ms*100:6.1f}%" if added_ms > 0 else
-              "  kernel as % of added latency :    n/a")
+        print(f"  timed gather / software tax  : {kernel_ms/software_tax_ms*100:6.1f}%" if software_tax_ms > 0 else
+              "  timed gather / software tax  :    n/a")
         print("=" * 72)
         print("Note: NCCL P2P is an UPPER BOUND on overhead (host round-trip on D).")
-        print("      The NVSHMEM device-initiated relay removes that round-trip.")
+        print("      The NVSHMEM stream-ordered relay removes that synchronization.")
 
     dist.destroy_process_group()
 

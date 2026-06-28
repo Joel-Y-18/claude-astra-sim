@@ -29,7 +29,11 @@ all: $(TARGET)
 $(TARGET): exp1_relay_nvshmem.cu
 	$(NVCC) $(NVCCFLAGS) $< -o $@ $(LIBS)
 
+profile-ncu: $(TARGET)
+	mkdir -p profiles
+	mpirun -np 3 ./profile_ncu.sh ./$(TARGET) --tokens 5120 --hidden 7168 --iters 1 --warmup 0
+
 clean:
 	rm -f $(TARGET)
 
-.PHONY: all clean
+.PHONY: all clean profile-ncu

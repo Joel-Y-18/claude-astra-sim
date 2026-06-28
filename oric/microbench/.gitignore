@@ -4,3 +4,8 @@ output/
 # Python bytecode cache.
 __pycache__/
 *.pyc
+
+# Real-GPU relay benchmark artifacts.
+relay_overhead/exp1_relay_nvshmem
+relay_overhead/profiles/
+relay_overhead/results/
