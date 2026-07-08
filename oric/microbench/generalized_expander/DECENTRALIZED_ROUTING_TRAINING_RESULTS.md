@@ -1,5 +1,8 @@
 # Decentralized Multicast Routing: Training Results
 
+Canonical policy/version documentation:
+[`V5.4 Source-Local Balanced Lookahead`](versions/v5_4_source_local_balanced_lookahead/README.md).
+
 This document records the 64-GPU training experiments for the decentralized
 source-local multicast policy. These are not inference experiments.
 

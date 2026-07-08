@@ -1,0 +1,644 @@
+#!/usr/bin/env python3
+"""Reproduce the paper's 64-GPU EP dispatch evaluation.
+
+The harness supports a fast analytical backend and exact ASTRA-sim traces for
+the same sampled tokens. Results are checkpointed after every (seed, top-k,
+category), so a long ASTRA sweep can be resumed safely.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import gc
+import json
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+import numpy as np
+
+
+HERE = Path(__file__).resolve().parent
+REPO_ROOT = HERE.parents[2]
+GENERALIZED = REPO_ROOT / "oric/microbench/generalized_expander"
+sys.path.insert(0, str(GENERALIZED))
+
+from analyze_generalized_bw import matrix_stats  # noqa: E402
+from gen_microbench_generalized import (  # noqa: E402
+    bytes_matrix_dispatch_flat,
+    bytes_matrix_dispatch_generalized_noopt,
+    bytes_matrix_dispatch_generalized_tree,
+    compute_per_token_routing,
+    load_adjacency,
+    load_external_matrix,
+)
+
+
+DEFAULT_TOP_K = (8, 10, 12, 16, 20)
+DEFAULT_SEEDS = (0xDEADBEEF, 0xCAFEBABE, 0x12345678)
+DEFAULT_ROUTES = (
+    GENERALIZED
+    / "generated/optimized_64n_8d_swaps50000_seed20260626"
+    / "optimized_64n_8d_swaps50000_seed20260626_routes.json"
+)
+DEFAULT_DISTRIBUTION = (
+    REPO_ROOT
+    / "extern/MLSynth/distribution_files/traffic_matrix_256experts_per_iteration.json"
+)
+GENERATOR = GENERALIZED / "gen_microbench_generalized.py"
+ASTRA_RUNNER = GENERALIZED / "run_astra_sim_64.sh"
+
+
+CATEGORY_ORDER = (
+    "switch",
+    "expander_no_opt",
+    "expander_bw_tax_only",
+    "expander_tree_load_balancer",
+)
+
+CATEGORY_DESCRIPTION = {
+    "switch": "flat shared-switch baseline",
+    "expander_no_opt": "independent shortest paths; no token-tree reuse",
+    "expander_bw_tax_only": (
+        "token-local distance-reduction lookahead; no physical-edge load counters"
+    ),
+    "expander_tree_load_balancer": (
+        "distance-reduction lookahead plus source-private physical-edge counters"
+    ),
+}
+
+
+def parse_int(value: str) -> int:
+    return int(value, 0)
+
+
+def result_key(engine: str, seed: int, top_k: int, category: str) -> str:
+    return f"{engine}:seed={seed:08x}:k={top_k}:category={category}"
+
+
+def display_path(path: Path) -> str:
+    try:
+        return str(path.relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
+def maximum_tree_depth(root: int, edges: Iterable[Tuple[int, int]]) -> int:
+    depth = {root: 0}
+    pending = list(edges)
+    while pending:
+        progressed = False
+        deferred = []
+        for parent, child in pending:
+            if parent not in depth:
+                deferred.append((parent, child))
+                continue
+            depth[child] = max(depth.get(child, 0), depth[parent] + 1)
+            progressed = True
+        if not progressed:
+            break
+        pending = deferred
+    return max(depth.values(), default=0)
+
+
+def tree_stats(result: Any) -> Dict[str, Optional[float]]:
+    edge_counts: List[int] = []
+    depths: List[int] = []
+    for root, per_token in result.token_tree_edges.items():
+        for edges in per_token.values():
+            edge_counts.append(len(edges))
+            depths.append(maximum_tree_depth(root, edges))
+    return {
+        "mean_tree_edges": float(np.mean(edge_counts)) if edge_counts else None,
+        "mean_tree_depth": float(np.mean(depths)) if depths else None,
+        "maximum_tree_depth": max(depths) if depths else None,
+    }
+
+
+def matrix_row(
+    *,
+    seed: int,
+    top_k: int,
+    category: str,
+    matrix: np.ndarray,
+    switch_total: float,
+    elapsed_s: float,
+    extra: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    stats = matrix_stats(matrix)
+    row: Dict[str, Any] = {
+        "key": result_key("fast", seed, top_k, category),
+        "engine": "fast",
+        "seed": seed,
+        "seed_hex": f"0x{seed:08x}",
+        "top_k": top_k,
+        "category": category,
+        "description": CATEGORY_DESCRIPTION[category],
+        "total_physical_bytes_gb": stats["total_gb"],
+        "bandwidth_tax_vs_switch": stats["total"] / switch_total,
+        "maximum_entry_mb": stats["maximum_entry_mb"],
+        "maximum_over_average_entry": stats["entry_maximum_divided_by_average"],
+        "maximum_sender_total_mb": stats["maximum_source_total_mb"],
+        "maximum_over_average_sender": stats[
+            "source_total_maximum_divided_by_average"
+        ],
+        "nonzero_entries": stats["nonzero_entries"],
+        "host_seconds": elapsed_s,
+    }
+    row.update(extra or {})
+    return row
+
+
+def load_or_initialize_store(path: Path, configuration: Dict[str, Any]) -> Dict[str, Any]:
+    if not path.exists():
+        return {"configuration": configuration, "results": {}}
+    store = json.loads(path.read_text(encoding="utf-8"))
+    if store.get("configuration") != configuration:
+        raise SystemExit(
+            f"Existing result configuration differs: {path}. "
+            "Use a different --output-dir or pass --force to replace it."
+        )
+    return store
+
+
+def write_store(output_dir: Path, store: Dict[str, Any]) -> None:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    json_path = output_dir / "results.json"
+    json_path.write_text(json.dumps(store, indent=2, sort_keys=True) + "\n")
+
+    rows = sorted(
+        store["results"].values(),
+        key=lambda row: (
+            row["engine"],
+            int(row["top_k"]),
+            int(row["seed"]),
+            CATEGORY_ORDER.index(row["category"]),
+        ),
+    )
+    fieldnames: List[str] = []
+    for row in rows:
+        for field in row:
+            if field not in fieldnames:
+                fieldnames.append(field)
+    with (output_dir / "results.csv").open("w", newline="", encoding="utf-8") as handle:
+        if fieldnames:
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(rows)
+
+    grouped: Dict[Tuple[str, int, str], List[Dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        grouped[(row["engine"], int(row["top_k"]), row["category"])].append(row)
+    summary_rows: List[Dict[str, Any]] = []
+    metric_by_engine = {
+        "fast": (
+            "total_physical_bytes_gb",
+            "bandwidth_tax_vs_switch",
+            "maximum_entry_mb",
+            "maximum_over_average_entry",
+        ),
+        "astra": (
+            "wall_time_ms",
+            "time_ratio_vs_switch",
+            "slowdown_vs_switch",
+            "slowdown_percent_vs_switch",
+        ),
+    }
+    for (engine, top_k, category), group in sorted(
+        grouped.items(), key=lambda item: (
+            item[0][0], item[0][1], CATEGORY_ORDER.index(item[0][2])
+        )
+    ):
+        summary: Dict[str, Any] = {
+            "engine": engine,
+            "top_k": top_k,
+            "category": category,
+            "samples": len(group),
+        }
+        for metric in metric_by_engine[engine]:
+            values = [float(row[metric]) for row in group if row.get(metric) is not None]
+            if not values:
+                continue
+            summary[f"{metric}_mean"] = statistics.fmean(values)
+            summary[f"{metric}_population_stdev"] = statistics.pstdev(values)
+        summary_rows.append(summary)
+    summary_fields: List[str] = []
+    for row in summary_rows:
+        for field in row:
+            if field not in summary_fields:
+                summary_fields.append(field)
+    with (output_dir / "summary.csv").open("w", newline="", encoding="utf-8") as handle:
+        if summary_fields:
+            writer = csv.DictWriter(handle, fieldnames=summary_fields)
+            writer.writeheader()
+            writer.writerows(summary_rows)
+
+
+def compute_routing(
+    *,
+    args: argparse.Namespace,
+    adjacency: Dict[int, set[int]],
+    external_matrix: np.ndarray,
+    seed: int,
+    top_k: int,
+    exp_dispatch_mode: str,
+    staged_path_policy: str,
+) -> Any:
+    return compute_per_token_routing(
+        ep_size=args.ep_size,
+        num_experts=args.num_experts,
+        top_k=top_k,
+        tokens_per_rank=args.tokens_per_rank,
+        bytes_per_token=args.hidden_size * args.bytes_per_val,
+        adjacency=adjacency,
+        distribution="file",
+        external_matrix=external_matrix,
+        dirichlet_alpha=1e6,
+        mid_policy="round_robin",
+        seed=seed,
+        exp_dispatch_mode=exp_dispatch_mode,
+        staged_path_policy=staged_path_policy,
+        max_hops=3,
+    )
+
+
+def run_fast(
+    args: argparse.Namespace,
+    store: Dict[str, Any],
+    output_dir: Path,
+) -> None:
+    adjacency = load_adjacency(str(args.routes_file), args.ep_size)
+    external_matrix = load_external_matrix(str(args.distribution_file), args.num_experts)
+    if external_matrix is None:
+        raise SystemExit("File distribution failed to load; refusing uniform fallback")
+
+    for seed in args.seeds:
+        for top_k in args.top_k:
+            wanted = {
+                category: result_key("fast", seed, top_k, category)
+                for category in args.categories
+            }
+            if not args.force and all(key in store["results"] for key in wanted.values()):
+                print(f"[fast] skip complete seed=0x{seed:x} k={top_k}", flush=True)
+                continue
+
+            print(f"[fast] seed=0x{seed:x} k={top_k}: no-opt + switch", flush=True)
+            started = time.perf_counter()
+            no_opt = compute_routing(
+                args=args,
+                adjacency=adjacency,
+                external_matrix=external_matrix,
+                seed=seed,
+                top_k=top_k,
+                exp_dispatch_mode="regular_generalized",
+                staged_path_policy="interleaved_rr",
+            )
+            switch_matrix = bytes_matrix_dispatch_flat(no_opt)
+            switch_total = float(switch_matrix.sum())
+            elapsed = time.perf_counter() - started
+            if "switch" in args.categories:
+                store["results"][wanted["switch"]] = matrix_row(
+                    seed=seed,
+                    top_k=top_k,
+                    category="switch",
+                    matrix=switch_matrix,
+                    switch_total=switch_total,
+                    elapsed_s=elapsed,
+                )
+            if "expander_no_opt" in args.categories:
+                no_opt_matrix = bytes_matrix_dispatch_generalized_noopt(no_opt)
+                store["results"][wanted["expander_no_opt"]] = matrix_row(
+                    seed=seed,
+                    top_k=top_k,
+                    category="expander_no_opt",
+                    matrix=no_opt_matrix,
+                    switch_total=switch_total,
+                    elapsed_s=elapsed,
+                )
+            del no_opt
+            gc.collect()
+
+            policy_specs = (
+                ("expander_bw_tax_only", "lookahead_distance_reduction"),
+                (
+                    "expander_tree_load_balancer",
+                    "source_local_edge_balance_lookahead",
+                ),
+            )
+            for category, policy in policy_specs:
+                if category not in args.categories:
+                    continue
+                key = wanted[category]
+                if not args.force and key in store["results"]:
+                    continue
+                print(f"[fast] seed=0x{seed:x} k={top_k}: {category}", flush=True)
+                started = time.perf_counter()
+                result = compute_routing(
+                    args=args,
+                    adjacency=adjacency,
+                    external_matrix=external_matrix,
+                    seed=seed,
+                    top_k=top_k,
+                    exp_dispatch_mode="piggyback_generalized",
+                    staged_path_policy=policy,
+                )
+                matrix = bytes_matrix_dispatch_generalized_tree(result)
+                elapsed = time.perf_counter() - started
+                store["results"][key] = matrix_row(
+                    seed=seed,
+                    top_k=top_k,
+                    category=category,
+                    matrix=matrix,
+                    switch_total=switch_total,
+                    elapsed_s=elapsed,
+                    extra=tree_stats(result),
+                )
+                del result
+                gc.collect()
+                write_store(output_dir, store)
+            write_store(output_dir, store)
+
+
+def trace_name(tokens_per_rank: int, seed: int, top_k: int, category: str) -> str:
+    return (
+        f"paper64_file_T{tokens_per_rank}_K{top_k}_"
+        f"seed{seed:08x}_{category}"
+    )
+
+
+def generator_command(
+    args: argparse.Namespace,
+    *,
+    seed: int,
+    top_k: int,
+    category: str,
+    trace_parent: Path,
+) -> Tuple[List[str], str]:
+    name = trace_name(args.tokens_per_rank, seed, top_k, category)
+    variant = "switch" if category == "switch" else "expander"
+    if category in ("switch", "expander_no_opt"):
+        dispatch_mode = "regular_generalized"
+        combine_mode = "regular"
+        path_policy = "interleaved_rr"
+    elif category == "expander_bw_tax_only":
+        dispatch_mode = "piggyback_generalized"
+        combine_mode = "pbfr"
+        path_policy = "lookahead_distance_reduction"
+    else:
+        dispatch_mode = "piggyback_generalized"
+        combine_mode = "pbfr"
+        path_policy = "source_local_edge_balance_lookahead"
+    command = [
+        sys.executable,
+        str(GENERATOR),
+        "--out-dir",
+        str(trace_parent),
+        "--emit-variants",
+        variant,
+        "--compact-meta",
+        "--name",
+        name,
+        "--ep-size",
+        str(args.ep_size),
+        "--num-experts",
+        str(args.num_experts),
+        "--top-k",
+        str(top_k),
+        "--tokens-per-rank",
+        str(args.tokens_per_rank),
+        "--hidden-size",
+        str(args.hidden_size),
+        "--bytes-per-val",
+        str(args.bytes_per_val),
+        "--token-distribution",
+        "file",
+        "--distribution-file",
+        str(args.distribution_file),
+        "--routes-file",
+        str(args.routes_file),
+        "--mid-policy",
+        "round_robin",
+        "--seed",
+        hex(seed),
+        "--phase",
+        "dispatch",
+        "--exp-dispatch-mode",
+        dispatch_mode,
+        "--staged-path-policy",
+        path_policy,
+        "--max-hop-depth",
+        "3",
+        "--exp-combine-mode",
+        combine_mode,
+    ]
+    return command, variant
+
+
+def parse_astra_log(trace_root: Path, variant: str) -> Optional[float]:
+    log = trace_root / "log" / f"run_{variant}_100_GBps.log"
+    if not log.exists():
+        return None
+    walls = [
+        int(value)
+        for value in re.findall(r"Wall time: ([0-9]+)", log.read_text(errors="replace"))
+    ]
+    return max(walls) / 1e6 if len(walls) == 64 else None
+
+
+def run_command(command: Sequence[str], *, env: Optional[Dict[str, str]] = None) -> None:
+    print("+ " + " ".join(command), flush=True)
+    subprocess.run(command, cwd=REPO_ROOT, env=env, check=True)
+
+
+def remove_trace_payload(trace_root: Path, variant: str) -> None:
+    payload = trace_root / variant
+    if payload.exists():
+        shutil.rmtree(payload)
+
+
+def run_astra(
+    args: argparse.Namespace,
+    store: Dict[str, Any],
+    output_dir: Path,
+) -> None:
+    trace_parent = output_dir / "traces"
+    if not args.dry_run:
+        trace_parent.mkdir(parents=True, exist_ok=True)
+    for seed in args.seeds:
+        for top_k in args.top_k:
+            switch_key = result_key("astra", seed, top_k, "switch")
+            for category in args.categories:
+                key = result_key("astra", seed, top_k, category)
+                if not args.force and key in store["results"]:
+                    print(f"[astra] skip {key}", flush=True)
+                    continue
+                command, variant = generator_command(
+                    args,
+                    seed=seed,
+                    top_k=top_k,
+                    category=category,
+                    trace_parent=trace_parent,
+                )
+                trace_root = trace_parent / trace_name(
+                    args.tokens_per_rank, seed, top_k, category
+                )
+                runner_trace_root = display_path(trace_root)
+                wall_ms = None if args.force else parse_astra_log(trace_root, variant)
+                if wall_ms is None:
+                    if args.dry_run:
+                        print("+ " + " ".join(command))
+                        print(
+                            f"+ EP_PACKET_SIZE_KIB={args.packet_size_kib} "
+                            f"{ASTRA_RUNNER} {runner_trace_root} {variant}"
+                        )
+                        continue
+                    if trace_root.exists():
+                        shutil.rmtree(trace_root)
+                    run_command(command)
+                    env = os.environ.copy()
+                    env["EP_PACKET_SIZE_KIB"] = str(args.packet_size_kib)
+                    run_command(
+                        [str(ASTRA_RUNNER), runner_trace_root, variant],
+                        env=env,
+                    )
+                    wall_ms = parse_astra_log(trace_root, variant)
+                if wall_ms is None:
+                    raise RuntimeError(f"ASTRA run has no complete 64-rank wall set: {trace_root}")
+                if category == "switch":
+                    time_ratio = 1.0
+                else:
+                    switch_row = store["results"].get(switch_key)
+                    if switch_row is None:
+                        raise RuntimeError(
+                            "Switch must be included and run before expander categories"
+                        )
+                    time_ratio = wall_ms / float(switch_row["wall_time_ms"])
+                slowdown = time_ratio - 1.0
+                store["results"][key] = {
+                    "key": key,
+                    "engine": "astra",
+                    "seed": seed,
+                    "seed_hex": f"0x{seed:08x}",
+                    "top_k": top_k,
+                    "category": category,
+                    "description": CATEGORY_DESCRIPTION[category],
+                    "wall_time_ms": wall_ms,
+                    "time_ratio_vs_switch": time_ratio,
+                    "slowdown_vs_switch": slowdown,
+                    "slowdown_percent_vs_switch": slowdown * 100.0,
+                    "packet_size_kib": args.packet_size_kib,
+                    "trace_root": display_path(trace_root),
+                }
+                write_store(output_dir, store)
+                if not args.keep_traces:
+                    remove_trace_payload(trace_root, variant)
+
+
+def build_configuration(args: argparse.Namespace) -> Dict[str, Any]:
+    return {
+        "case": "64-GPU paper evaluation",
+        "ep_size": args.ep_size,
+        "num_experts": args.num_experts,
+        "tokens_per_rank": args.tokens_per_rank,
+        "hidden_size": args.hidden_size,
+        "bytes_per_val": args.bytes_per_val,
+        "top_k": list(args.top_k),
+        "seeds": list(args.seeds),
+        "traffic": "file",
+        "distribution_file": display_path(args.distribution_file),
+        "routes_file": display_path(args.routes_file),
+        "phase": "dispatch",
+        "packet_size_kib": args.packet_size_kib,
+        "categories": list(args.categories),
+        "category_description": CATEGORY_DESCRIPTION,
+    }
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=("fast", "astra", "all"), default="fast")
+    parser.add_argument("--top-k", nargs="+", type=int, default=list(DEFAULT_TOP_K))
+    parser.add_argument("--seeds", nargs="+", type=parse_int, default=list(DEFAULT_SEEDS))
+    parser.add_argument(
+        "--categories",
+        nargs="+",
+        choices=CATEGORY_ORDER,
+        default=list(CATEGORY_ORDER),
+    )
+    parser.add_argument("--ep-size", type=int, default=64)
+    parser.add_argument("--num-experts", type=int, default=256)
+    parser.add_argument("--tokens-per-rank", type=int, default=5120)
+    parser.add_argument("--hidden-size", type=int, default=7168)
+    parser.add_argument("--bytes-per-val", type=int, default=2)
+    parser.add_argument("--packet-size-kib", type=int, default=1000)
+    parser.add_argument("--routes-file", type=Path, default=DEFAULT_ROUTES)
+    parser.add_argument("--distribution-file", type=Path, default=DEFAULT_DISTRIBUTION)
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=HERE / "output/64gpu_file_training",
+    )
+    parser.add_argument("--keep-traces", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--force", action="store_true")
+    args = parser.parse_args()
+    args.routes_file = args.routes_file.resolve()
+    args.distribution_file = args.distribution_file.resolve()
+    args.output_dir = args.output_dir.resolve()
+    args.top_k = tuple(args.top_k)
+    args.seeds = tuple(args.seeds)
+    requested_categories = set(args.categories)
+    args.categories = tuple(
+        category for category in CATEGORY_ORDER if category in requested_categories
+    )
+    if "switch" not in args.categories and args.mode in ("astra", "all"):
+        parser.error("ASTRA mode requires the switch category for slowdown calculation")
+    if args.dry_run and args.mode != "astra":
+        parser.error("--dry-run is supported with --mode astra")
+    if args.mode in ("astra", "all") and not args.dry_run:
+        try:
+            args.output_dir.relative_to(REPO_ROOT)
+        except ValueError:
+            parser.error(
+                "ASTRA output must be inside the repository because Docker mounts "
+                f"only {REPO_ROOT}; got {args.output_dir}"
+            )
+    for required in (args.routes_file, args.distribution_file, GENERATOR, ASTRA_RUNNER):
+        if not required.exists():
+            parser.error(f"required path does not exist: {required}")
+    return args
+
+
+def main() -> int:
+    args = parse_args()
+    configuration = build_configuration(args)
+    if args.dry_run:
+        run_astra(args, {"configuration": configuration, "results": {}}, args.output_dir)
+        print("dry-run complete")
+        return 0
+    result_path = args.output_dir / "results.json"
+    if args.force and result_path.exists():
+        result_path.unlink()
+    store = load_or_initialize_store(result_path, configuration)
+    write_store(args.output_dir, store)
+    if args.mode in ("fast", "all"):
+        run_fast(args, store, args.output_dir)
+    if args.mode in ("astra", "all"):
+        run_astra(args, store, args.output_dir)
+    write_store(args.output_dir, store)
+    print(args.output_dir / "results.json")
+    print(args.output_dir / "results.csv")
+    print(args.output_dir / "summary.csv")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
