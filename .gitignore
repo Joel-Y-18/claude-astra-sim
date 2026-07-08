@@ -44,3 +44,21 @@ __pycache__
 
 *rank*.json
 *stage*
+
+# Local crash/debug artifacts
+/core
+/_tmp_sys_variants/
+/.claude/worktrees/
+
+# Microbenchmark simulator payloads (retain compact results outside these dirs)
+/oric/microbench/output*/
+/oric/microbench/inference/output*/
+/oric/microbench/generalized_expander/astra_sim_traces/
+/oric/microbench/generalized_expander/**/dispatch_traces/
+/oric/microbench/generalized_expander/**/full_forward_traces/
+/oric/trace_slicing/output/
+
+# Large generated optimization intermediates; regenerate from the checked-in tools
+/oric/microbench/inference/weights_32_exact_direct/
+/oric/microbench/generalized_expander/file_distribution_expander_matrix/**/weights/
+/oric/microbench/generalized_expander/uniform_distribution_expander_matrix/**/weights/

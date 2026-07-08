@@ -1,0 +1,10 @@
+gpus,num_experts,top_k,phase,traffic_distribution,routing_method,switch_ms,expander_ms,slowdown_percent,switch_bytes_per_direction_gb,expander_bytes_per_direction_gb
+32,128,8,both,file,independent_two_hop,16.970410,29.528731,74.001282,16.742212,29.163137
+32,128,8,both,file,staged_relay_round_robin,16.970410,19.828621,16.842321,16.742212,18.453242
+32,128,8,both,file,staged_relay_trained_weights,16.970410,18.182819,7.144253,16.742212,18.453672
+32,128,10,both,file,independent_two_hop,20.778361,36.219627,74.314168,20.434721,35.599944
+32,128,10,both,file,staged_relay_round_robin,20.778361,23.146971,11.399407,20.434721,21.535166
+32,128,10,both,file,staged_relay_trained_weights,20.778361,21.675007,4.315287,20.434721,21.537374
+32,128,12,both,file,independent_two_hop,24.347057,42.432049,74.279992,23.945478,41.715796
+32,128,12,both,file,staged_relay_round_robin,24.347057,26.794425,10.052008,23.945478,24.611686
+32,128,12,both,file,staged_relay_trained_weights,24.347057,25.045775,2.869825,23.945478,24.611987

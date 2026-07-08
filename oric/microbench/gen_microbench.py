@@ -325,6 +325,16 @@ class RoutingResult:
     # staged-forward depth `stage`.
     # Remaining forwards depend on direct A->D receipt, or starter if absent.
     forward_dep_count: Dict[int, Dict[int, Dict[int, Dict[Tuple[int, int], int]]]]
+    # forward_stage_count[A][D][C][stage]: forwarded tokens on D->C grouped
+    # by depth in the staged dissemination tree. Source->first-holder is
+    # stage 1, so the first forwarded edge is stage 2. Staged combine reverses
+    # these groups from deepest to shallowest.
+    forward_stage_count: Dict[int, Dict[int, Dict[int, Dict[int, int]]]]
+    # token_tree_edges[A][t]: exact directed dissemination tree for source-A
+    # token t. Every edge carries one activation vector. Staged dispatch uses
+    # this to unlock a child send from only that token's parent receive;
+    # staged combine reverses the same tree with exact per-token joins.
+    token_tree_edges: Dict[int, Dict[int, Tuple[Tuple[int, int], ...]]]
     # multi_count[A][C]: tokens A sent destined for non-neighbor C (sum_D forward_count[A][D][C])
     multi_count: Dict[int, Dict[int, int]]
     # total_count[A][C]: tokens A originally targeted C (direct or multi)
@@ -336,6 +346,11 @@ class RoutingResult:
     expert_apps_per_rank: Dict[int, int]
     # per-pair stats for meta.json
     pair_stats: Dict[Tuple[int, int], Dict[str, float]]
+    # Candidate-count histograms for aggressive relaying decisions. Keys
+    # distinguish reuse of an already reached holder from the residual
+    # source-path relay that bootstraps reachability.
+    relay_candidate_histogram: Dict[str, Dict[int, int]]
+    weight_lookup_stats: Dict[str, int]
 
     def direct_size(self, A: int, D: int) -> int:
         return (self.direct_count[A].get(D, 0) + self.residual_count[A].get(D, 0)) * self.bytes_per_token
@@ -459,6 +474,13 @@ def compute_per_token_routing(
         a: defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
         for a in range(ep_size)
     }
+    forward_stage_count: Dict[int, Dict[int, Dict[int, Dict[int, int]]]] = {
+        a: defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
+        for a in range(ep_size)
+    }
+    token_tree_edges: Dict[int, Dict[int, Tuple[Tuple[int, int], ...]]] = {
+        a: {} for a in range(ep_size)
+    }
     total_count: Dict[int, Dict[int, int]] = {a: defaultdict(int) for a in range(ep_size)}
     multi_count: Dict[int, Dict[int, int]] = {a: defaultdict(int) for a in range(ep_size)}
     # Per-(A, C, D) round-robin counter shared by `least_loaded` and the
@@ -493,6 +515,11 @@ def compute_per_token_routing(
     expert_apps_per_rank: Dict[int, int] = {r: 0 for r in range(ep_size)}
     # Per-pair stats: hits=tokens routed to C from A; piggybackable=hit-and-mid-also-in-dest.
     pair_stats: Dict[Tuple[int, int], Dict[str, float]] = {}
+    relay_candidate_histogram: Dict[str, Dict[int, int]] = {
+        "reached_relay": defaultdict(int),
+        "residual_source_path": defaultdict(int),
+    }
+    weight_lookup_stats: Dict[str, int] = defaultdict(int)
 
     for A in range(ep_size):
         probs = _per_source_distribution(
@@ -568,7 +595,9 @@ def compute_per_token_routing(
             subset_key = tuple(candidates)
             relay_probs = lp_weights.get((A, C, subset_key))
             if relay_probs is None:
+                weight_lookup_stats["miss"] += 1
                 return py_rng.choice(candidates)
+            weight_lookup_stats["hit"] += 1
             positive = [d for d in candidates if relay_probs.get(d, 0.0) > 1e-12]
             if len(positive) == 1:
                 return positive[0]
@@ -587,6 +616,7 @@ def compute_per_token_routing(
             return relay
 
         for t in range(tokens_per_rank):
+            tree_edges: List[Tuple[int, int]] = []
             dest_set = set(int(g) for g in gpu_picks[t])
             dest_set.discard(A)  # self-routing already lives on A; not on the wire
             if not dest_set:
@@ -608,6 +638,7 @@ def compute_per_token_routing(
                     total_count[A][C] += 1
                     if C in nA:
                         direct_count[A][C] += 1
+                        tree_edges.append((A, C))
                         reached.add(C)
                         reached_from[C] = None
                         reached_stage[C] = 0
@@ -644,8 +675,18 @@ def compute_per_token_routing(
                         reached.add(best_C)
                         continue
 
+                    histogram_kind = (
+                        "residual_source_path" if is_case1 else "reached_relay"
+                    )
+                    relay_candidate_histogram[histogram_kind][
+                        len(best_candidates)
+                    ] += 1
                     D = choose_relay(best_C, best_candidates, is_case1)
+                    tree_edges.append((D, best_C))
                     forward_count[A][D][best_C] += 1
+                    forward_stage_count[A][D][best_C][
+                        reached_stage.get(D, 0) + 2
+                    ] += 1
                     parent_relay = reached_from.get(D)
                     if parent_relay is not None:
                         forward_dep_count[A][D][best_C][
@@ -654,6 +695,7 @@ def compute_per_token_routing(
                     if D not in reached and D not in residual_D_seen:
                         residual_count[A][D] += 1
                         residual_D_seen.add(D)
+                        tree_edges.append((A, D))
                     if is_case1 and exp_dispatch_mode == "piggyback_staged_mid":
                         reached.add(D)
                         reached_from[D] = None
@@ -662,6 +704,7 @@ def compute_per_token_routing(
                     reached.add(best_C)
                     reached_from[best_C] = D
                     reached_stage[best_C] = reached_stage.get(D, 0) + 1
+                token_tree_edges[A][t] = tuple(tree_edges)
                 continue
 
             for C in dest_set:
@@ -693,6 +736,7 @@ def compute_per_token_routing(
                     candidates = sorted(F)
                 D = choose_relay(C, candidates, is_case1)
                 forward_count[A][D][C] += 1
+                forward_stage_count[A][D][C][2] += 1
                 # Bill A->D residual. Piggyback only bills when D is not
                 # already in the token's dest_set (so the A->D push exists
                 # for D's own consumption and the relay rides for free)
@@ -735,10 +779,23 @@ def compute_per_token_routing(
             }
             for a, dv in forward_dep_count.items()
         },
+        forward_stage_count={
+            a: {
+                d: {c: dict(sv) for c, sv in cv.items()}
+                for d, cv in dv.items()
+            }
+            for a, dv in forward_stage_count.items()
+        },
+        token_tree_edges=token_tree_edges,
         multi_count={a: dict(d) for a, d in multi_count.items()},
         total_count={a: dict(d) for a, d in total_count.items()},
         expert_apps_per_rank=expert_apps_per_rank,
         pair_stats=pair_stats,
+        relay_candidate_histogram={
+            kind: dict(counts)
+            for kind, counts in relay_candidate_histogram.items()
+        },
+        weight_lookup_stats=dict(weight_lookup_stats),
     )
 
 
@@ -896,6 +953,74 @@ def emit_dispatch_decomposed(idgen: IdGen, rank: int, ep_size: int,
     return sends, recvs
 
 
+def token_tree_tag(source: int, token: int) -> int:
+    """Stable int32 tag for one source token's tree traffic."""
+    if source >= 2047 or token >= (1 << 20):
+        raise ValueError("token-tree tag encoding exceeded")
+    return ((source + 1) << 20) | token
+
+
+def emit_dispatch_staged_tree(
+    idgen: IdGen,
+    rank: int,
+    ep_size: int,
+    R: RoutingResult,
+    starter: ChakraNode,
+    name_prefix: str,
+) -> Tuple[List[ChakraNode], List[ChakraNode]]:
+    """Emit the exact staged tree one token-vector edge at a time.
+
+    A forwarded token depends only on that same token's receive at its parent.
+    This avoids the aggregate-flow barrier in emit_dispatch_decomposed, where
+    a small D->C subset had to wait for the complete multi-token A->D message.
+    """
+    sends: List[ChakraNode] = []
+    recvs: List[ChakraNode] = []
+    incoming: Dict[Tuple[int, int, int], ChakraNode] = {}
+
+    # Receives must exist before sends are wired to their exact parent receive.
+    for source, per_token in R.token_tree_edges.items():
+        for token, edges in per_token.items():
+            tag = token_tree_tag(source, token)
+            for parent, child in edges:
+                if child != rank:
+                    continue
+                key = (source, token, child)
+                if key in incoming:
+                    raise ValueError(f"staged token tree has two parents for {key}")
+                recv = make_recv(
+                    idgen, parent, child, R.bytes_per_token,
+                    f"{name_prefix}_dispatch_tree_recv_A{source}_t{token}_from_{parent}",
+                    parents=[starter], ep_direct_route=True, tag=tag,
+                )
+                incoming[key] = recv
+                recvs.append(recv)
+
+    for source, per_token in R.token_tree_edges.items():
+        for token, edges in per_token.items():
+            tag = token_tree_tag(source, token)
+            for parent, child in edges:
+                if parent != rank:
+                    continue
+                if parent == source:
+                    dependencies = [starter]
+                else:
+                    parent_recv = incoming.get((source, token, parent))
+                    if parent_recv is None:
+                        raise ValueError(
+                            "staged token tree forward has no parent receive: "
+                            f"source={source} token={token} parent={parent} child={child}"
+                        )
+                    dependencies = [parent_recv]
+                sends.append(make_send(
+                    idgen, parent, child, R.bytes_per_token,
+                    f"{name_prefix}_dispatch_tree_send_A{source}_t{token}_to_{child}",
+                    parents=dependencies, ep_direct_route=True, tag=tag,
+                ))
+
+    return sends, recvs
+
+
 def emit_combine_flat(idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
                       starter: ChakraNode, name_prefix: str
                       ) -> Tuple[List[ChakraNode], List[ChakraNode]]:
@@ -983,6 +1108,52 @@ def emit_combine_pbfr(idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
                                        f"{name_prefix}_combine_recv_from_{D}",
                                        parents=[starter], ep_direct_route=True,
                                        tag=rank))
+
+    return sends, recvs
+
+
+def emit_combine_staged_tree(
+    idgen: IdGen,
+    rank: int,
+    ep_size: int,
+    R: RoutingResult,
+    starter: ChakraNode,
+    name_prefix: str,
+) -> Tuple[List[ChakraNode], List[ChakraNode]]:
+    """Reverse the exact per-token staged tree with token-local joins."""
+    sends: List[ChakraNode] = []
+    recvs: List[ChakraNode] = []
+    child_recvs: Dict[Tuple[int, int, int], List[ChakraNode]] = defaultdict(list)
+
+    # A dispatch parent receives the reversed combine edge from each child.
+    for source, per_token in R.token_tree_edges.items():
+        for token, edges in per_token.items():
+            tag = token_tree_tag(source, token)
+            for parent, child in edges:
+                if parent != rank:
+                    continue
+                recv = make_recv(
+                    idgen, child, parent, R.bytes_per_token,
+                    f"{name_prefix}_combine_tree_recv_A{source}_t{token}_from_{child}",
+                    parents=[starter], ep_direct_route=True, tag=tag,
+                )
+                child_recvs[(source, token, parent)].append(recv)
+                recvs.append(recv)
+
+    # A node returns exactly one fused vector after its own child subtrees for
+    # this token have returned. Unrelated tokens and branches are not parents.
+    for source, per_token in R.token_tree_edges.items():
+        for token, edges in per_token.items():
+            tag = token_tree_tag(source, token)
+            for parent, child in edges:
+                if child != rank:
+                    continue
+                sends.append(make_send(
+                    idgen, child, parent, R.bytes_per_token,
+                    f"{name_prefix}_combine_tree_send_A{source}_t{token}_to_{parent}",
+                    parents=[starter] + child_recvs.get((source, token, child), []),
+                    ep_direct_route=True, tag=tag,
+                ))
 
     return sends, recvs
 
@@ -1098,6 +1269,24 @@ def bytes_matrix_dispatch_decomposed(R: RoutingResult) -> np.ndarray:
     return M
 
 
+def bytes_matrix_dispatch_staged_tree(R: RoutingResult) -> np.ndarray:
+    """Exact per-token staged-tree edge bytes, checked against aggregates."""
+    M = np.zeros((R.ep_size, R.ep_size), dtype=np.int64)
+    for per_token in R.token_tree_edges.values():
+        for edges in per_token.values():
+            for parent, child in edges:
+                M[parent, child] += R.bytes_per_token
+    aggregate = bytes_matrix_dispatch_decomposed(R)
+    if not np.array_equal(M, aggregate):
+        mismatch = np.argwhere(M != aggregate)[0]
+        src, dst = int(mismatch[0]), int(mismatch[1])
+        raise ValueError(
+            "exact staged-tree bytes disagree with aggregate accounting at "
+            f"{src}->{dst}: exact={M[src, dst]} aggregate={aggregate[src, dst]}"
+        )
+    return M
+
+
 def bytes_matrix_combine_flat(R: RoutingResult) -> np.ndarray:
     """Flat C->A combine: M[C][A] = bytes C sends back to A == bytes A originally
     dispatched to C (byte-symmetric to dispatch_flat)."""
@@ -1133,6 +1322,11 @@ def bytes_matrix_combine_pbfr(R: RoutingResult) -> np.ndarray:
     return M
 
 
+def bytes_matrix_combine_staged_tree(R: RoutingResult) -> np.ndarray:
+    """Staged tree combine reverses every physical dispatch edge once."""
+    return bytes_matrix_dispatch_staged_tree(R).T.copy()
+
+
 # Mode -> (emitter, byte-matrix builder) lookup, scoped per variant.
 #
 #   * SWITCH always uses (flat, flat). The switch is a single-stage shared
@@ -1158,6 +1352,14 @@ EXP_COMBINE_MODES = {
     "regular": (emit_combine_pbfr, bytes_matrix_combine_pbfr),
     "pbfr":    (emit_combine_pbfr, bytes_matrix_combine_pbfr),
 }
+EXP_COMBINE_STAGED_TREE = (
+    emit_combine_staged_tree,
+    bytes_matrix_combine_staged_tree,
+)
+EXP_DISPATCH_STAGED_TREE = (
+    emit_dispatch_staged_tree,
+    bytes_matrix_dispatch_staged_tree,
+)
 
 
 def variant_emitters(variant: str, exp_dispatch_mode: str, exp_combine_mode: str):
@@ -1166,6 +1368,9 @@ def variant_emitters(variant: str, exp_dispatch_mode: str, exp_combine_mode: str
     if variant == "switch":
         return SWITCH_DISPATCH, SWITCH_COMBINE
     if variant == "expander":
+        if exp_dispatch_mode in ("piggyback_staged", "piggyback_staged_mid"):
+            return (EXP_DISPATCH_STAGED_TREE,
+                    EXP_COMBINE_STAGED_TREE)
         return (EXP_DISPATCH_MODES[exp_dispatch_mode],
                 EXP_COMBINE_MODES[exp_combine_mode])
     raise ValueError(f"unknown variant: {variant}")
@@ -1183,11 +1388,18 @@ def compute_variant_bytes(R: RoutingResult, variant: str,
     """
     (dispatch_pair, combine_pair) = variant_emitters(
         variant, exp_dispatch_mode, exp_combine_mode)
-    # Mode label for meta.json: switch is always flat; expander reflects flag.
+    # Mode label for meta.json: switch is always flat. Staged dispatch needs
+    # the generalized reverse-tree combine even though the compatible CLI
+    # pairing remains `--exp-combine-mode=pbfr`.
     if variant == "switch":
         d_label, c_label = "flat", "flat"
     else:
-        d_label, c_label = exp_dispatch_mode, exp_combine_mode
+        d_label = exp_dispatch_mode
+        c_label = (
+            "staged_tree"
+            if exp_dispatch_mode in ("piggyback_staged", "piggyback_staged_mid")
+            else exp_combine_mode
+        )
     out: Dict[str, dict] = {}
     if phase in ("dispatch", "both"):
         M = dispatch_pair[1](R)
@@ -1200,6 +1412,27 @@ def compute_variant_bytes(R: RoutingResult, variant: str,
                           "total": int(M.sum()),
                           "matrix": M.tolist()}
     return out
+
+
+def validate_reverse_combine(
+    R: RoutingResult,
+    exp_dispatch_mode: str,
+    exp_combine_mode: str,
+) -> None:
+    """Fail if any microbenchmark combine is not the dispatch transpose."""
+    for variant in VARIANT_NAMES:
+        dispatch_pair, combine_pair = variant_emitters(
+            variant, exp_dispatch_mode, exp_combine_mode
+        )
+        dispatch = dispatch_pair[1](R)
+        combine = combine_pair[1](R)
+        if not np.array_equal(combine, dispatch.T):
+            src, dst = map(int, np.argwhere(combine != dispatch.T)[0])
+            raise ValueError(
+                f"{variant} combine does not reverse dispatch at {src}->{dst}: "
+                f"combine={combine[src, dst]} "
+                f"reverse_dispatch={dispatch[dst, src]}"
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -1538,6 +1771,8 @@ def main() -> int:
         lp_weights=lp_weights,
     )
 
+    validate_reverse_combine(R, args.exp_dispatch_mode, args.exp_combine_mode)
+
     # Per-(variant, collective) byte breakdown: total + 16x16 src->dst matrix.
     # Switch is always flat; expander reads --exp-{dispatch,combine}-mode.
     # The same variant_emitters() lookup feeds both the trace generator
@@ -1623,11 +1858,23 @@ def main() -> int:
 
     meta = {
         "name": args.name,
+        "trace_dependency_model": (
+            "exact_token_tree"
+            if args.exp_dispatch_mode in
+            ("piggyback_staged", "piggyback_staged_mid")
+            else "aggregate_flow"
+        ),
         "phase": args.phase,
         "variants": list(VARIANT_NAMES),
         "expander_modes": {
             "dispatch": args.exp_dispatch_mode,
-            "combine":  args.exp_combine_mode,
+            "combine_requested": args.exp_combine_mode,
+            "combine": (
+                "staged_tree"
+                if args.exp_dispatch_mode in
+                ("piggyback_staged", "piggyback_staged_mid")
+                else args.exp_combine_mode
+            ),
         },
         "ep_size": args.ep_size,
         "num_experts": args.num_experts,
@@ -1649,6 +1896,21 @@ def main() -> int:
         "bytes": bytes_per_variant,
         "f_pig_aggregate_per_source": f_pig_per_source,
         "pair_stats": {f"{a}->{c}": s for (a, c), s in R.pair_stats.items()},
+        "aggressive_relaying": {
+            "policy": (
+                "aggressive_relaying"
+                if args.exp_dispatch_mode == "piggyback_staged_mid"
+                else args.exp_dispatch_mode
+            ),
+            "relay_candidate_histogram": {
+                kind: {str(count): int(occurrences)
+                       for count, occurrences in sorted(histogram.items())}
+                for kind, histogram in R.relay_candidate_histogram.items()
+            },
+            "weight_lookup_stats": {
+                key: int(value) for key, value in sorted(R.weight_lookup_stats.items())
+            },
+        },
         # Experts FFN sizing (phase=both only). expert_apps_per_rank is
         # always recorded; flops_per_rank/tensor_per_rank only when sized.
         "experts": {

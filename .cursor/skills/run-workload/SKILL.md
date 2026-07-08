@@ -24,7 +24,7 @@ Switch and expander runs are **not** interchangeable on a single trace:
 |---|---|---|
 | 1D switch baseline | plain `direct` MLSynth trace | The switch has no multi-hop penalty, so it should carry only the natural EP bytes. A piggyback trace carries extra `(1 − f_pig) · S_multi_hop` residual bytes on A→D links — this is expander overhead that wouldn't exist on a real shared switch. |
 | Expander + piggyback | `direct_piggyback` MLSynth trace | **Asymmetric**: MLSynth pre-decomposes multi-hop pairs only for DISPATCH-direction phases (FWD dispatch + BWD grad_combine). COMBINE-direction phases (FWD combine + BWD grad_dispatch) emit plain multi-hop sends that the simulator resolves via the min-hops routes file. The simulator therefore needs a routes file that supports **both** 1-hop and 2-hop pairs (e.g. `routes_16n_8d_min_hops_seed315_b.json`). |
-| Expander + piggyback **+ FWD-combine in-network reduce** | `direct_piggyback` + `ep_fwd_combine_reduce: true` MLSynth trace | Same dispatch decomposition as above, **plus** FWD combine now also decomposes multi-hop pairs: each leaf C sends its scaled expert output to the mid D (1-hop), and D fuses it into D's own direct D→A send (one scaled-vector-add per token, **no extra wire bytes** for the `f_pig` portion; the `(1 − f_pig)` residual is billed on D→A, exactly mirroring dispatch). BWD grad_dispatch stays plain multi-hop (can't fuse: the gating root needs each `o_i` separately to compute `dL/dr_i = dL/dy · o_i`). Simulator uses the same min-hops routes file (the 1-hop entries carry the decomposed FWD combine sends; the 2-hop entries still cover BWD grad_dispatch). |
+| Expander + piggyback **+ FWD-combine in-network reduce** | `direct_piggyback` + `ep_fwd_combine_reduce: true` MLSynth trace | Same dispatch decomposition as above, **plus** FWD combine now also decomposes multi-hop pairs: each leaf C sends its scaled expert output to the mid D (1-hop), and D fuses it into D's own direct D→A send (one scaled-vector-add per token, **no extra wire bytes** for the `f_pig` portion; the `(1 − f_pig)` residual is billed on D→A, exactly mirroring dispatch). BWD grad_dispatch stays plain multi-hop **in the current trace** — but this is an implementation gap, not a fundamental limit: it can fuse by the same mechanism (the apparent router-gradient blocker is avoidable with a per-expert scalar; see `moe-ep-optimizations` skill, "BWD grad_dispatch can also fuse"). Simulator uses the same min-hops routes file (the 1-hop entries carry the decomposed FWD combine sends; the 2-hop entries still cover the undecomposed BWD grad_dispatch). |
 
 So phase 1+2 runs twice (once per config); phase 3 has one command per topology.
 
@@ -190,7 +190,8 @@ Notes:
 Same recipe as Phase 3b but uses the `fwdreduce` trace. The in-network
 reduction only activates on FWD combine; dispatch decomposition is unchanged
 (f_pig savings stack on both directions). BWD grad_dispatch still travels
-plain multi-hop for the reason above.
+plain multi-hop in the current trace — fusible by the same reduce but not yet
+implemented (see the table note above).
 
 ```bash
 TRACE_BASE=extern/MLSynth/output/qwen2-moe-ep16-p2p-expander-piggyback-fwdreduce-tp1-dp16_16dp_4pp_1tp_16ep_256B_4096S_151936V_3584d_2b_100scale
@@ -220,7 +221,7 @@ wire (per multi-hop pair root=A, mid=D, leaf=C):
 | FWD dispatch | A→D direct (`S_AD + (1−f_pig)·D_share`), D→C fwd (`D_share`) | same |
 | FWD combine  | D→A direct (`S_DA`), plus simulator resolves C→D→A (`D_share` on each of the 2 hops) | **C→D fwd (`D_share`), D→A direct _fused_ (`S_DA + (1−f_pig)·D_share`)** |
 | BWD grad_combine | A→D direct + D→C fwd (mirror of FWD dispatch) | same |
-| BWD grad_dispatch | plain multi-hop | plain multi-hop (can't fuse — router gradient needs each `o_i` separately) |
+| BWD grad_dispatch | plain multi-hop | plain multi-hop *in current trace* — fusible by the same reduce (router gradient is computable as a per-expert scalar; not yet implemented) |
 
 MLSynth flags every C→D leaf send and every D→A fused send with
 `ep_direct_route=true`, so the simulator takes the 1-hop entry straight from
@@ -375,8 +376,9 @@ Ordering at all bandwidths is consistent:
 - `no piggyback → bp`: removes packet-sprayed 2-hop dispatch traffic
   (f_pig savings on A→D).
 - `bp → bp+fr`: also removes 2-hop FWD combine traffic (f_pig savings on D→A,
-  the transpose). BWD grad_dispatch still pays the 2-hop cost because
-  reduction isn't feasible there.
+  the transpose). BWD grad_dispatch still pays the 2-hop cost in the current
+  trace — reduction *is* feasible there (per-expert scalar router gradient),
+  it is simply not yet implemented.
 - `bp+fr → switch`: residual `(1 − f_pig)` bytes on the decomposed paths and
   the undecomposed BWD grad_dispatch multi-hop.
 

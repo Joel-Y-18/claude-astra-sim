@@ -31,6 +31,15 @@
 
 set -euo pipefail
 
+DOCKER_BIN="${DOCKER_BIN:-$(command -v docker || true)}"
+if [ -z "$DOCKER_BIN" ] && [ -x /opt/homebrew/bin/docker ]; then
+  DOCKER_BIN=/opt/homebrew/bin/docker
+fi
+if [ -z "$DOCKER_BIN" ]; then
+  echo "Error: docker CLI not found" >&2
+  exit 127
+fi
+
 if [ $# -lt 1 ]; then
   echo "Usage: $0 <microbench_out_root> [bw_gbps] [variants...]" >&2
   exit 1
@@ -105,8 +114,12 @@ run_variant () {
 
   local extra_flags=""
   local net_cfg
+  local packet_size_kb=10000
   if [ "$v" = "switch" ]; then
     net_cfg="$SWITCH_NET"
+    # One BF16 hidden-7168 token vector is exactly 14 KiB. Keep the switch
+    # packetized at token granularity; ASTRA's CLI unit is KiB, not bytes.
+    packet_size_kb=14
     # Mirror the switch baseline flags from .cursor/skills/run-workload.
     extra_flags="--ep-main-topo-split=true --link-random-queue=true"
   else
@@ -116,17 +129,20 @@ run_variant () {
     # No --ep-routes-file / --ep-bandwidth overlay needed.
     net_cfg="$EXP_NET"
   fi
+  if [ -n "${EP_PACKET_SIZE_KIB:-}" ]; then
+    packet_size_kb="$EP_PACKET_SIZE_KIB"
+  fi
 
   echo "== $v @ ${BW_GBPS} GB/s =="
   echo "  trace:   $trace_dir"
   echo "  network: $net_cfg"
   echo "  log:     $log"
 
-  docker rm -f "astra-mb-$v" >/dev/null 2>&1 || true
+  "$DOCKER_BIN" rm -f "astra-mb-$v" >/dev/null 2>&1 || true
   # Don't let a single variant failure abort the whole suite; the per-variant
   # exit code is captured in the wall-time parser below (failure -> NA).
   set +e
-  docker run --rm --name "astra-mb-$v" --shm-size=2g \
+  "$DOCKER_BIN" run --rm --name "astra-mb-$v" --shm-size=2g \
     -v "$WORKSPACE:/workspace" -w /workspace astra-sim:latest \
     bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
       --workload-configuration=$trace_dir/$NAME \
@@ -135,7 +151,7 @@ run_variant () {
       --remote-memory-configuration=$RM_CFG \
       --comm-group-configuration=$trace_dir/comm_groups.json \
       --no-bw-recording=true --enable-reconfiguration=false \
-      --ep-packet-size=10000 \
+      --ep-packet-size=$packet_size_kb \
       $extra_flags" \
     > "$log" 2>&1
   local rc=$?

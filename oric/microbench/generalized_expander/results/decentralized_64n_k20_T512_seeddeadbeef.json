@@ -1,0 +1,140 @@
+{
+  "configuration": {
+    "ep_size": 64,
+    "num_experts": 256,
+    "top_k": 20,
+    "tokens_per_rank": 512,
+    "seed": 3735928559,
+    "routes_file": "/Users/oric/assignments/astra-sim-pytorch/oric/microbench/generalized_expander/generated/optimized_64n_8d_swaps50000_seed20260626/optimized_64n_8d_swaps50000_seed20260626_routes.json",
+    "weights_file": "/Users/oric/assignments/astra-sim-pytorch/oric/microbench/generalized_expander/weights/generalized_onehop_relay_link_weights_optimized_64n_8d_swaps50000_seed20260626_64n_topk20_T5120_seeddeadbeef.json",
+    "runtime_constraint": "static topology/weights + originating-GPU-owned counters + per-token state; no shared live load"
+  },
+  "policies": {
+    "rr": {
+      "total_physical_bytes_gb": 8.838903808,
+      "bandwidth_tax_vs_switch": 1.069747065171752,
+      "max_link_mb": 24.500224,
+      "max_over_average_link": 1.4191934837718736,
+      "max_over_average_sender": 1.2902702606264183,
+      "mean_tree_edges": 18.815704345703125,
+      "mean_tree_depth": 7.078277587890625,
+      "maximum_tree_depth": 17,
+      "route_case_counts": {
+        "direct": 73228,
+        "free_1hop": 462927,
+        "free_2hop": 38133,
+        "residual_2hop": 2066
+      },
+      "simulation_seconds": 13.898181459051557,
+      "simulation_us_per_source_token": 424.1388384720324,
+      "average_onehop_destinations_scored": 0.0,
+      "average_twohop_candidates_scored": 0.0,
+      "routed_destinations": 576354
+    },
+    "trained_static": {
+      "total_physical_bytes_gb": 8.838903808,
+      "bandwidth_tax_vs_switch": 1.069747065171752,
+      "max_link_mb": 24.256512,
+      "max_over_average_link": 1.405076287034529,
+      "max_over_average_sender": 1.2290265394864675,
+      "mean_tree_edges": 18.815704345703125,
+      "mean_tree_depth": 7.09405517578125,
+      "maximum_tree_depth": 17,
+      "route_case_counts": {
+        "direct": 73228,
+        "free_1hop": 462927,
+        "free_2hop": 38133,
+        "residual_2hop": 2066
+      },
+      "simulation_seconds": 14.282231166958809,
+      "simulation_us_per_source_token": 435.85910543697537,
+      "average_onehop_destinations_scored": 0.0,
+      "average_twohop_candidates_scored": 0.0,
+      "routed_destinations": 576354
+    },
+    "token_lookahead_coverage": {
+      "total_physical_bytes_gb": 8.712704,
+      "bandwidth_tax_vs_switch": 1.0544734659601565,
+      "max_link_mb": 22.134784,
+      "max_over_average_link": 1.300745372274784,
+      "max_over_average_sender": 1.2294529000411354,
+      "mean_tree_edges": 18.54705810546875,
+      "mean_tree_depth": 6.25927734375,
+      "maximum_tree_depth": 14,
+      "route_case_counts": {
+        "direct": 73228,
+        "free_1hop": 471730,
+        "free_2hop": 27159,
+        "residual_2hop": 4237
+      },
+      "simulation_seconds": 7.524601083016023,
+      "simulation_us_per_source_token": 229.6326014104011,
+      "average_onehop_destinations_scored": 5.23554575710682,
+      "average_twohop_candidates_scored": 14.946585552299656,
+      "routed_destinations": 576354
+    },
+    "token_lookahead_distance": {
+      "total_physical_bytes_gb": 8.713162752,
+      "bandwidth_tax_vs_switch": 1.0545289873931647,
+      "max_link_mb": 22.349824,
+      "max_over_average_link": 1.313312997094353,
+      "max_over_average_sender": 1.2363380290959587,
+      "mean_tree_edges": 18.54803466796875,
+      "mean_tree_depth": 6.26068115234375,
+      "maximum_tree_depth": 16,
+      "route_case_counts": {
+        "direct": 73228,
+        "free_1hop": 471698,
+        "free_2hop": 27199,
+        "residual_2hop": 4229
+      },
+      "simulation_seconds": 7.517370417015627,
+      "simulation_us_per_source_token": 229.41193899583823,
+      "average_onehop_destinations_scored": 5.230181175243482,
+      "average_twohop_candidates_scored": 14.95332187857961,
+      "routed_destinations": 576354
+    },
+    "source_local_balance": {
+      "total_physical_bytes_gb": 8.839735296,
+      "bandwidth_tax_vs_switch": 1.0698476977690794,
+      "max_link_mb": 21.446656,
+      "max_over_average_link": 1.2421964577342928,
+      "max_over_average_sender": 1.1254291603620434,
+      "mean_tree_edges": 18.817474365234375,
+      "mean_tree_depth": 7.522247314453125,
+      "maximum_tree_depth": 17,
+      "route_case_counts": {
+        "direct": 73228,
+        "free_1hop": 462869,
+        "free_2hop": 38191,
+        "residual_2hop": 2066
+      },
+      "simulation_seconds": 14.21155812498182,
+      "simulation_us_per_source_token": 433.7023353571112,
+      "average_onehop_destinations_scored": 0.0,
+      "average_twohop_candidates_scored": 0.0,
+      "routed_destinations": 576354
+    },
+    "source_local_balance_lookahead": {
+      "total_physical_bytes_gb": 8.7134208,
+      "bandwidth_tax_vs_switch": 1.0545602181992317,
+      "max_link_mb": 18.393088,
+      "max_over_average_link": 1.0807765712405397,
+      "max_over_average_sender": 1.0354985192497532,
+      "mean_tree_edges": 18.548583984375,
+      "mean_tree_depth": 6.480499267578125,
+      "maximum_tree_depth": 15,
+      "route_case_counts": {
+        "direct": 73228,
+        "free_1hop": 471680,
+        "free_2hop": 28976,
+        "residual_2hop": 2470
+      },
+      "simulation_seconds": 7.905079166055657,
+      "simulation_us_per_source_token": 241.24387103441336,
+      "average_onehop_destinations_scored": 5.230452849389416,
+      "average_twohop_candidates_scored": 14.947656299688354,
+      "routed_destinations": 576354
+    }
+  }
+}

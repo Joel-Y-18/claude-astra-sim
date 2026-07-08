@@ -23,8 +23,33 @@ oric/microbench/
     network/1D_16npus_shared_switch{,_200gbps,_400gbps}.yml
     network/1D_16npus_fc{,_200gbps,_400gbps}.yml
   output/                       # generated traces + sim logs (one subdir per --name)
+  routing_analysis/             # versioned 16/32-node routing research
+  generalized_expander/         # isolated 64-node and larger routing research
+    paper/                      # paper framing and related-work notes
+    versions/                   # version docs and cumulative research log
+  inference/                    # origin-faithful 32-rank batch sweep; 16/64 sensitivities
+  relay_overhead/               # real-GPU relay latency, warp, and SM study
   README.md                     # this file
 ```
+
+The 64-node and larger work is documented separately in
+[`generalized_expander/README.md`](generalized_expander/README.md). Its
+[research log](generalized_expander/versions/research_log.md) records the
+version history, and its [paper note](generalized_expander/paper/README.md)
+records related work, claim boundaries, and the current HotNets direction.
+The canonical 64-GPU paper matrix is driven by
+[`paper_evaluation/run_64_case.py`](paper_evaluation/run_64_case.py). It uses
+file-distribution traffic, three seeds, top-k 8/10/12/16/20, and runs switch,
+unoptimized expander, bandwidth-tax-only expander, and the V5.4 source-local
+tree load balancer through both the fast analytical and exact ASTRA backends.
+The matrix is a reproducibility target and has not yet been run at full scale;
+the completed V5.4 table is a one-seed uniform-traffic reference.
+The real-GPU software-cost methodology is in
+[`relay_overhead/GPU_OVERHEAD_STUDY.md`](relay_overhead/GPU_OVERHEAD_STUDY.md).
+Inference-shaped decode and prefill sweeps are in
+[`inference/README.md`](inference/README.md); they remove training capacity
+inflation, sweep local serving batch sizes, and report paired switch/expander
+latency ratios.
 
 ## Variants and modes
 
@@ -116,6 +141,31 @@ comparison; the generator emits a warning on any other combination.
 
 Switch always uses flat dispatch + flat combine, regardless of the
 `--exp-*-mode` flags.
+
+## The four EP all-to-alls (this harness is forward-only)
+
+A full training iteration runs **four** token all-to-all(v)s per MoE layer.
+This microbench emits only the two **forward** ones (`--phase` selects forward
+dispatch, forward combine, or both). All four are the same activation-sized
+volume (`T · K_eff · h · bytes`) and all four admit the same piggyback saving,
+so backward does **not** pay a separate or doubled byte tax:
+
+| # | Collective | Direction | Payload | Piggyback mechanism |
+|---|------------|-----------|---------|---------------------|
+| 1 | FWD dispatch     | A → experts | token activation `x` | free-ride relay (shared `A→D` push) |
+| 2 | FWD combine      | experts → A | `g_i·y_i`            | in-network reduce (sum at `D`, fused `D→A`) |
+| 3 | BWD grad_combine | A → experts | `dy_i = g_i·dOut`    | free-ride relay (mirror of #1) |
+| 4 | BWD grad_dispatch| experts → A | `dx_i`               | in-network reduce (mirror of #2) |
+
+#4 reuses the combine `pbfr` reduction verbatim: the gate weight `g_i` is folded
+in upstream at #3, so the `dx_i` are unweighted and a relay sums them into one
+fused `D→A` (`D→A` fused bytes = the `A→D` dispatch push). The router gradient,
+which once looked like a blocker for #4, is handled by a per-expert scalar
+(`dL/dr_i = ⟨dy_i, y_i⟩/g_i`, computed at the expert) that rides along — `O(K_eff)`
+scalars/token, ≈0.014% of vector bytes. A reduction relay (#2, #4) must buffer
+and wait for all of a token's contributions before fusing (a per-`(token, D)`
+join), unlike the forward-on-receipt dispatch relays. Full reasoning and the
+MLSynth-side status are in the `moe-ep-optimizations` skill.
 
 ## Per-token algorithm
 
@@ -405,7 +455,27 @@ case-1 round-robin still produces a non-uniform residual footprint
 on the chosen relays — the LP can be told about this footprint and
 balance the forward placement *given* it.
 
-### ASTRA-sim wall (K=8 dispatch, NE=256, 100 GB/s, seed `0xdeadbeef`)
+### Canonical 16/32-node file-distribution results
+
+The completed small-scale study uses 16 GPUs with 64 experts and 32 GPUs with
+128 experts. Both configurations have four experts per GPU. These results are
+separate from the pending 64-GPU, three-seed paper matrix described above.
+
+| GPUs and experts | Top-k | Shared switch dispatch | Trained-weight dispatch | Shared switch complete forward | Trained-weight complete forward |
+|---|---:|---:|---:|---:|---:|
+| 16 GPUs, 64 experts | 8 | 5.090 ms | **5.078 ms (-0.22%)** | 15.141 ms | **15.151 ms (+0.07%)** |
+| 16 GPUs, 64 experts | 10 | 6.062 ms | **6.069 ms (+0.12%)** | 18.280 ms | **18.258 ms (-0.12%)** |
+| 16 GPUs, 64 experts | 12 | 6.820 ms | **6.912 ms (+1.34%)** | 21.067 ms | **21.166 ms (+0.47%)** |
+| 32 GPUs, 128 experts | 8 | 5.928 ms | **6.518 ms (+9.96%)** | 16.970 ms | **18.183 ms (+7.14%)** |
+| 32 GPUs, 128 experts | 10 | 7.215 ms | **7.632 ms (+5.79%)** | 20.778 ms | **21.675 ms (+4.32%)** |
+| 32 GPUs, 128 experts | 12 | 8.345 ms | **8.689 ms (+4.13%)** | 24.347 ms | **25.046 ms (+2.87%)** |
+
+Full routing-method tables, bandwidth data, provenance, and validation are in
+[`routing_analysis/versions/v4_6_canonical_file_distribution/`](routing_analysis/versions/v4_6_canonical_file_distribution/).
+All supporting expert-count and uniform results remain documented in V4.4
+and V4.5.
+
+### Historical 16-node seed315 results (10,000 KiB packets)
 
 | Distribution | Topology / mode / relay policy | Wall (ms) | Δ vs same-distribution switch |
 |---|---|---:|---:|

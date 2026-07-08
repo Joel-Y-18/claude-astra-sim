@@ -1,0 +1,163 @@
+topology,top_k,routing_method,scenario,count,percent
+random 64-node degree-8 topology,8,"generalized staged routing, interleaved round-robin",direct,314823,12.715456
+random 64-node degree-8 topology,8,"generalized staged routing, interleaved round-robin",free_1hop,1155876,46.684933
+random 64-node degree-8 topology,8,"generalized staged routing, interleaved round-robin",free_2hop,894027,36.109056
+random 64-node degree-8 topology,8,"generalized staged routing, interleaved round-robin",residual_2hop,111063,4.485748
+random 64-node degree-8 topology,8,"generalized staged routing, interleaved round-robin",residual_3hop,119,0.004806
+random 64-node degree-8 topology,8,"generalized staged routing, trained final-hop weights",direct,314823,12.715456
+random 64-node degree-8 topology,8,"generalized staged routing, trained final-hop weights",free_1hop,1161054,46.894069
+random 64-node degree-8 topology,8,"generalized staged routing, trained final-hop weights",free_2hop,888861,35.900405
+random 64-node degree-8 topology,8,"generalized staged routing, trained final-hop weights",residual_2hop,111045,4.485021
+random 64-node degree-8 topology,8,"generalized staged routing, trained final-hop weights",residual_3hop,125,0.005049
+optimized 64-node degree-8 topology,8,"generalized staged routing, interleaved round-robin",direct,313418,12.658709
+optimized 64-node degree-8 topology,8,"generalized staged routing, interleaved round-robin",free_1hop,1203433,48.605724
+optimized 64-node degree-8 topology,8,"generalized staged routing, interleaved round-robin",free_2hop,847902,34.246103
+optimized 64-node degree-8 topology,8,"generalized staged routing, interleaved round-robin",residual_2hop,111145,4.489060
+optimized 64-node degree-8 topology,8,"generalized staged routing, interleaved round-robin",residual_3hop,10,0.000404
+optimized 64-node degree-8 topology,8,"generalized staged routing, trained final-hop weights",direct,313418,12.658709
+optimized 64-node degree-8 topology,8,"generalized staged routing, trained final-hop weights",free_1hop,1206174,48.716430
+optimized 64-node degree-8 topology,8,"generalized staged routing, trained final-hop weights",free_2hop,845166,34.135598
+optimized 64-node degree-8 topology,8,"generalized staged routing, trained final-hop weights",residual_2hop,111142,4.488939
+optimized 64-node degree-8 topology,8,"generalized staged routing, trained final-hop weights",residual_3hop,8,0.000323
+random 64-node degree-8 topology,9,"generalized staged routing, interleaved round-robin",direct,352282,12.723646
+random 64-node degree-8 topology,9,"generalized staged routing, interleaved round-robin",free_1hop,1421748,51.350390
+random 64-node degree-8 topology,9,"generalized staged routing, interleaved round-robin",free_2hop,898246,32.442657
+random 64-node degree-8 topology,9,"generalized staged routing, interleaved round-robin",residual_2hop,96403,3.481863
+random 64-node degree-8 topology,9,"generalized staged routing, interleaved round-robin",residual_3hop,40,0.001445
+random 64-node degree-8 topology,9,"generalized staged routing, trained final-hop weights",direct,352282,12.723646
+random 64-node degree-8 topology,9,"generalized staged routing, trained final-hop weights",free_1hop,1427881,51.571900
+random 64-node degree-8 topology,9,"generalized staged routing, trained final-hop weights",free_2hop,892101,32.220713
+random 64-node degree-8 topology,9,"generalized staged routing, trained final-hop weights",residual_2hop,96403,3.481863
+random 64-node degree-8 topology,9,"generalized staged routing, trained final-hop weights",residual_3hop,52,0.001878
+optimized 64-node degree-8 topology,9,"generalized staged routing, interleaved round-robin",direct,350624,12.663763
+optimized 64-node degree-8 topology,9,"generalized staged routing, interleaved round-robin",free_1hop,1473192,53.208433
+optimized 64-node degree-8 topology,9,"generalized staged routing, interleaved round-robin",free_2hop,848221,30.635864
+optimized 64-node degree-8 topology,9,"generalized staged routing, interleaved round-robin",residual_2hop,96677,3.491759
+optimized 64-node degree-8 topology,9,"generalized staged routing, interleaved round-robin",residual_3hop,5,0.000181
+optimized 64-node degree-8 topology,9,"generalized staged routing, trained final-hop weights",direct,350624,12.663763
+optimized 64-node degree-8 topology,9,"generalized staged routing, trained final-hop weights",free_1hop,1477151,53.351424
+optimized 64-node degree-8 topology,9,"generalized staged routing, trained final-hop weights",free_2hop,844261,30.492838
+optimized 64-node degree-8 topology,9,"generalized staged routing, trained final-hop weights",residual_2hop,96678,3.491795
+optimized 64-node degree-8 topology,9,"generalized staged routing, trained final-hop weights",residual_3hop,5,0.000181
+random 64-node degree-8 topology,10,"generalized staged routing, interleaved round-robin",direct,389195,12.725657
+random 64-node degree-8 topology,10,"generalized staged routing, interleaved round-robin",free_1hop,1698699,55.543007
+random 64-node degree-8 topology,10,"generalized staged routing, interleaved round-robin",free_2hop,886558,28.988124
+random 64-node degree-8 topology,10,"generalized staged routing, interleaved round-robin",residual_2hop,83883,2.742754
+random 64-node degree-8 topology,10,"generalized staged routing, interleaved round-robin",residual_3hop,14,0.000458
+random 64-node degree-8 topology,10,"generalized staged routing, trained final-hop weights",direct,389195,12.725657
+random 64-node degree-8 topology,10,"generalized staged routing, trained final-hop weights",free_1hop,1705780,55.774537
+random 64-node degree-8 topology,10,"generalized staged routing, trained final-hop weights",free_2hop,879477,28.756594
+random 64-node degree-8 topology,10,"generalized staged routing, trained final-hop weights",residual_2hop,83884,2.742787
+random 64-node degree-8 topology,10,"generalized staged routing, trained final-hop weights",residual_3hop,13,0.000425
+optimized 64-node degree-8 topology,10,"generalized staged routing, interleaved round-robin",direct,387455,12.668763
+optimized 64-node degree-8 topology,10,"generalized staged routing, interleaved round-robin",free_1hop,1754286,57.360556
+optimized 64-node degree-8 topology,10,"generalized staged routing, interleaved round-robin",free_2hop,832507,27.220798
+optimized 64-node degree-8 topology,10,"generalized staged routing, interleaved round-robin",residual_2hop,84100,2.749850
+optimized 64-node degree-8 topology,10,"generalized staged routing, interleaved round-robin",residual_3hop,1,0.000033
+optimized 64-node degree-8 topology,10,"generalized staged routing, trained final-hop weights",direct,387455,12.668763
+optimized 64-node degree-8 topology,10,"generalized staged routing, trained final-hop weights",free_1hop,1759311,57.524861
+optimized 64-node degree-8 topology,10,"generalized staged routing, trained final-hop weights",free_2hop,827481,27.056461
+optimized 64-node degree-8 topology,10,"generalized staged routing, trained final-hop weights",residual_2hop,84101,2.749882
+optimized 64-node degree-8 topology,10,"generalized staged routing, trained final-hop weights",residual_3hop,1,0.000033
+random 64-node degree-8 topology,11,"generalized staged routing, interleaved round-robin",direct,425551,12.725290
+random 64-node degree-8 topology,11,"generalized staged routing, interleaved round-robin",free_1hop,1985381,59.369027
+random 64-node degree-8 topology,11,"generalized staged routing, interleaved round-robin",free_2hop,860336,25.726705
+random 64-node degree-8 topology,11,"generalized staged routing, interleaved round-robin",residual_2hop,72861,2.178769
+random 64-node degree-8 topology,11,"generalized staged routing, interleaved round-robin",residual_3hop,7,0.000209
+random 64-node degree-8 topology,11,"generalized staged routing, trained final-hop weights",direct,425551,12.725290
+random 64-node degree-8 topology,11,"generalized staged routing, trained final-hop weights",free_1hop,1993508,59.612049
+random 64-node degree-8 topology,11,"generalized staged routing, trained final-hop weights",free_2hop,852206,25.483593
+random 64-node degree-8 topology,11,"generalized staged routing, trained final-hop weights",residual_2hop,72864,2.178859
+random 64-node degree-8 topology,11,"generalized staged routing, trained final-hop weights",residual_3hop,7,0.000209
+optimized 64-node degree-8 topology,11,"generalized staged routing, interleaved round-robin",direct,423629,12.667816
+optimized 64-node degree-8 topology,11,"generalized staged routing, interleaved round-robin",free_1hop,2043206,61.098173
+optimized 64-node degree-8 topology,11,"generalized staged routing, interleaved round-robin",free_2hop,804043,24.043370
+optimized 64-node degree-8 topology,11,"generalized staged routing, interleaved round-robin",residual_2hop,73257,2.190611
+optimized 64-node degree-8 topology,11,"generalized staged routing, interleaved round-robin",residual_3hop,1,0.000030
+optimized 64-node degree-8 topology,11,"generalized staged routing, trained final-hop weights",direct,423629,12.667816
+optimized 64-node degree-8 topology,11,"generalized staged routing, trained final-hop weights",free_1hop,2048441,61.254716
+optimized 64-node degree-8 topology,11,"generalized staged routing, trained final-hop weights",free_2hop,798808,23.886828
+optimized 64-node degree-8 topology,11,"generalized staged routing, trained final-hop weights",residual_2hop,73257,2.190611
+optimized 64-node degree-8 topology,11,"generalized staged routing, trained final-hop weights",residual_3hop,1,0.000030
+random 64-node degree-8 topology,12,"generalized staged routing, interleaved round-robin",direct,461279,12.719783
+random 64-node degree-8 topology,12,"generalized staged routing, interleaved round-robin",free_1hop,2278652,62.833903
+random 64-node degree-8 topology,12,"generalized staged routing, interleaved round-robin",free_2hop,823093,22.696816
+random 64-node degree-8 topology,12,"generalized staged routing, interleaved round-robin",residual_2hop,63444,1.749470
+random 64-node degree-8 topology,12,"generalized staged routing, interleaved round-robin",residual_3hop,1,0.000028
+random 64-node degree-8 topology,12,"generalized staged routing, trained final-hop weights",direct,461279,12.719783
+random 64-node degree-8 topology,12,"generalized staged routing, trained final-hop weights",free_1hop,2287799,63.086131
+random 64-node degree-8 topology,12,"generalized staged routing, trained final-hop weights",free_2hop,813945,22.444560
+random 64-node degree-8 topology,12,"generalized staged routing, trained final-hop weights",residual_2hop,63445,1.749498
+random 64-node degree-8 topology,12,"generalized staged routing, trained final-hop weights",residual_3hop,1,0.000028
+optimized 64-node degree-8 topology,12,"generalized staged routing, interleaved round-robin",direct,459815,12.679414
+optimized 64-node degree-8 topology,12,"generalized staged routing, interleaved round-robin",free_1hop,2336395,64.426168
+optimized 64-node degree-8 topology,12,"generalized staged routing, interleaved round-robin",free_2hop,766767,21.143625
+optimized 64-node degree-8 topology,12,"generalized staged routing, interleaved round-robin",residual_2hop,63492,1.750794
+optimized 64-node degree-8 topology,12,"generalized staged routing, trained final-hop weights",direct,459815,12.679414
+optimized 64-node degree-8 topology,12,"generalized staged routing, trained final-hop weights",free_1hop,2341500,64.566938
+optimized 64-node degree-8 topology,12,"generalized staged routing, trained final-hop weights",free_2hop,761662,21.002854
+optimized 64-node degree-8 topology,12,"generalized staged routing, trained final-hop weights",residual_2hop,63492,1.750794
+random 64-node degree-8 topology,13,"generalized staged routing, interleaved round-robin",direct,496505,12.713177
+random 64-node degree-8 topology,13,"generalized staged routing, interleaved round-robin",free_1hop,2576402,65.969638
+random 64-node degree-8 topology,13,"generalized staged routing, interleaved round-robin",free_2hop,777415,19.905972
+random 64-node degree-8 topology,13,"generalized staged routing, interleaved round-robin",residual_2hop,55114,1.411212
+random 64-node degree-8 topology,13,"generalized staged routing, trained final-hop weights",direct,496505,12.713177
+random 64-node degree-8 topology,13,"generalized staged routing, trained final-hop weights",free_1hop,2584401,66.174455
+random 64-node degree-8 topology,13,"generalized staged routing, trained final-hop weights",free_2hop,769417,19.701181
+random 64-node degree-8 topology,13,"generalized staged routing, trained final-hop weights",residual_2hop,55113,1.411187
+optimized 64-node degree-8 topology,13,"generalized staged routing, interleaved round-robin",direct,495181,12.679276
+optimized 64-node degree-8 topology,13,"generalized staged routing, interleaved round-robin",free_1hop,2632733,67.412012
+optimized 64-node degree-8 topology,13,"generalized staged routing, interleaved round-robin",free_2hop,722353,18.496091
+optimized 64-node degree-8 topology,13,"generalized staged routing, interleaved round-robin",residual_2hop,55169,1.412621
+optimized 64-node degree-8 topology,13,"generalized staged routing, trained final-hop weights",direct,495181,12.679276
+optimized 64-node degree-8 topology,13,"generalized staged routing, trained final-hop weights",free_1hop,2638232,67.552816
+optimized 64-node degree-8 topology,13,"generalized staged routing, trained final-hop weights",free_2hop,716854,18.355287
+optimized 64-node degree-8 topology,13,"generalized staged routing, trained final-hop weights",residual_2hop,55169,1.412621
+random 64-node degree-8 topology,14,"generalized staged routing, interleaved round-robin",direct,531627,12.714711
+random 64-node degree-8 topology,14,"generalized staged routing, interleaved round-robin",free_1hop,2875581,68.774126
+random 64-node degree-8 topology,14,"generalized staged routing, interleaved round-robin",free_2hop,726099,17.365821
+random 64-node degree-8 topology,14,"generalized staged routing, interleaved round-robin",residual_2hop,47889,1.145342
+random 64-node degree-8 topology,14,"generalized staged routing, trained final-hop weights",direct,531627,12.714711
+random 64-node degree-8 topology,14,"generalized staged routing, trained final-hop weights",free_1hop,2883651,68.967133
+random 64-node degree-8 topology,14,"generalized staged routing, trained final-hop weights",free_2hop,718029,17.172814
+random 64-node degree-8 topology,14,"generalized staged routing, trained final-hop weights",residual_2hop,47889,1.145342
+optimized 64-node degree-8 topology,14,"generalized staged routing, interleaved round-robin",direct,530272,12.682304
+optimized 64-node degree-8 topology,14,"generalized staged routing, interleaved round-robin",free_1hop,2928945,70.050411
+optimized 64-node degree-8 topology,14,"generalized staged routing, interleaved round-robin",free_2hop,674119,16.122636
+optimized 64-node degree-8 topology,14,"generalized staged routing, interleaved round-robin",residual_2hop,47860,1.144649
+optimized 64-node degree-8 topology,14,"generalized staged routing, trained final-hop weights",direct,530272,12.682304
+optimized 64-node degree-8 topology,14,"generalized staged routing, trained final-hop weights",free_1hop,2934913,70.193146
+optimized 64-node degree-8 topology,14,"generalized staged routing, trained final-hop weights",free_2hop,668151,15.979901
+optimized 64-node degree-8 topology,14,"generalized staged routing, trained final-hop weights",residual_2hop,47860,1.144649
+random 64-node degree-8 topology,15,"generalized staged routing, interleaved round-robin",direct,566049,12.710168
+random 64-node degree-8 topology,15,"generalized staged routing, interleaved round-robin",free_1hop,3173285,71.253525
+random 64-node degree-8 topology,15,"generalized staged routing, interleaved round-robin",free_2hop,672629,15.103335
+random 64-node degree-8 topology,15,"generalized staged routing, interleaved round-robin",residual_2hop,41550,0.932971
+random 64-node degree-8 topology,15,"generalized staged routing, trained final-hop weights",direct,566049,12.710168
+random 64-node degree-8 topology,15,"generalized staged routing, trained final-hop weights",free_1hop,3181787,71.444430
+random 64-node degree-8 topology,15,"generalized staged routing, trained final-hop weights",free_2hop,664127,14.912430
+random 64-node degree-8 topology,15,"generalized staged routing, trained final-hop weights",residual_2hop,41550,0.932971
+optimized 64-node degree-8 topology,15,"generalized staged routing, interleaved round-robin",direct,565177,12.690588
+optimized 64-node degree-8 topology,15,"generalized staged routing, interleaved round-robin",free_1hop,3223294,72.376436
+optimized 64-node degree-8 topology,15,"generalized staged routing, interleaved round-robin",free_2hop,623549,14.001284
+optimized 64-node degree-8 topology,15,"generalized staged routing, interleaved round-robin",residual_2hop,41493,0.931691
+optimized 64-node degree-8 topology,15,"generalized staged routing, trained final-hop weights",direct,565177,12.690588
+optimized 64-node degree-8 topology,15,"generalized staged routing, trained final-hop weights",free_1hop,3228339,72.489718
+optimized 64-node degree-8 topology,15,"generalized staged routing, trained final-hop weights",free_2hop,618504,13.888003
+optimized 64-node degree-8 topology,15,"generalized staged routing, trained final-hop weights",residual_2hop,41493,0.931691
+random 64-node degree-8 topology,16,"generalized staged routing, interleaved round-robin",direct,600247,12.710053
+random 64-node degree-8 topology,16,"generalized staged routing, interleaved round-robin",free_1hop,3468781,73.450414
+random 64-node degree-8 topology,16,"generalized staged routing, interleaved round-robin",free_2hop,617611,13.077731
+random 64-node degree-8 topology,16,"generalized staged routing, interleaved round-robin",residual_2hop,35977,0.761802
+random 64-node degree-8 topology,16,"generalized staged routing, trained final-hop weights",direct,600247,12.710053
+random 64-node degree-8 topology,16,"generalized staged routing, trained final-hop weights",free_1hop,3476616,73.616318
+random 64-node degree-8 topology,16,"generalized staged routing, trained final-hop weights",free_2hop,609776,12.911827
+random 64-node degree-8 topology,16,"generalized staged routing, trained final-hop weights",residual_2hop,35977,0.761802
+optimized 64-node degree-8 topology,16,"generalized staged routing, interleaved round-robin",direct,599249,12.688921
+optimized 64-node degree-8 topology,16,"generalized staged routing, interleaved round-robin",free_1hop,3515257,74.434530
+optimized 64-node degree-8 topology,16,"generalized staged routing, interleaved round-robin",free_2hop,572194,12.116039
+optimized 64-node degree-8 topology,16,"generalized staged routing, interleaved round-robin",residual_2hop,35916,0.760511
+optimized 64-node degree-8 topology,16,"generalized staged routing, trained final-hop weights",direct,599249,12.688921
+optimized 64-node degree-8 topology,16,"generalized staged routing, trained final-hop weights",free_1hop,3520441,74.544299
+optimized 64-node degree-8 topology,16,"generalized staged routing, trained final-hop weights",free_2hop,567010,12.006269
+optimized 64-node degree-8 topology,16,"generalized staged routing, trained final-hop weights",residual_2hop,35916,0.760511

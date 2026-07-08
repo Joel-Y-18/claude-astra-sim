@@ -1,0 +1,1601 @@
+[
+  {
+    "added_generators": [
+      [
+        3,
+        9
+      ],
+      [
+        5,
+        7
+      ],
+      [
+        1,
+        13
+      ],
+      [
+        7,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        5,
+        12
+      ],
+      [
+        1,
+        8
+      ],
+      [
+        7,
+        8
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        5,
+        11
+      ],
+      [
+        4,
+        7
+      ],
+      [
+        4,
+        9
+      ],
+      [
+        2,
+        4
+      ],
+      [
+        6,
+        12
+      ],
+      [
+        2,
+        2
+      ],
+      [
+        6,
+        14
+      ],
+      [
+        2,
+        13
+      ],
+      [
+        6,
+        3
+      ],
+      [
+        1,
+        9
+      ],
+      [
+        7,
+        7
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        5,
+        14
+      ],
+      [
+        3,
+        13
+      ],
+      [
+        5,
+        3
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        6,
+        11
+      ],
+      [
+        4,
+        2
+      ],
+      [
+        4,
+        14
+      ],
+      [
+        3,
+        14
+      ],
+      [
+        5,
+        2
+      ],
+      [
+        4,
+        4
+      ],
+      [
+        4,
+        12
+      ],
+      [
+        1,
+        4
+      ],
+      [
+        7,
+        12
+      ],
+      [
+        3,
+        10
+      ],
+      [
+        5,
+        6
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        7,
+        15
+      ],
+      [
+        2,
+        14
+      ],
+      [
+        6,
+        2
+      ],
+      [
+        1,
+        12
+      ],
+      [
+        7,
+        4
+      ]
+    ],
+    "base_spectral_gap": 46.44365081389594,
+    "best_spectral_gap": 53.95683192191393,
+    "construction": "diameter-2 rook graph plus off-axis Cayley generators",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 53.5607217553867,
+    "graph_seed": 64001,
+    "node_count": 128,
+    "one_hop_pair_count": 4096,
+    "one_hop_pair_fraction": 0.5039370078740157,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 12366,
+    "optimization_iterations": 50000,
+    "optimization_seed": 64001,
+    "optimization_tried_swaps": 12366,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_128n_64d_seed64001.json",
+    "rook_base_degree": 22,
+    "rook_columns": 16,
+    "rook_rows": 8,
+    "spectral_gap": 53.956831921895095,
+    "spectral_samples": 6,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 4032,
+    "two_hop_pair_fraction": 0.49606299212598426,
+    "unordered_pair_count": 8128
+  },
+  {
+    "added_generators": [
+      [
+        1,
+        1
+      ],
+      [
+        7,
+        15
+      ],
+      [
+        1,
+        15
+      ],
+      [
+        7,
+        1
+      ],
+      [
+        1,
+        13
+      ],
+      [
+        7,
+        3
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        5,
+        13
+      ],
+      [
+        3,
+        7
+      ],
+      [
+        5,
+        9
+      ],
+      [
+        2,
+        2
+      ],
+      [
+        6,
+        14
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        6,
+        13
+      ],
+      [
+        4,
+        7
+      ],
+      [
+        4,
+        9
+      ],
+      [
+        3,
+        10
+      ],
+      [
+        5,
+        6
+      ],
+      [
+        1,
+        6
+      ],
+      [
+        7,
+        10
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        4,
+        11
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        7,
+        14
+      ],
+      [
+        1,
+        8
+      ],
+      [
+        7,
+        8
+      ],
+      [
+        2,
+        9
+      ],
+      [
+        6,
+        7
+      ],
+      [
+        1,
+        4
+      ],
+      [
+        7,
+        12
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        5,
+        12
+      ],
+      [
+        2,
+        12
+      ],
+      [
+        6,
+        4
+      ],
+      [
+        1,
+        14
+      ],
+      [
+        7,
+        2
+      ],
+      [
+        3,
+        11
+      ],
+      [
+        5,
+        5
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        6,
+        11
+      ],
+      [
+        3,
+        6
+      ],
+      [
+        5,
+        10
+      ]
+    ],
+    "base_spectral_gap": 49.7174763551475,
+    "best_spectral_gap": 53.642505081515885,
+    "construction": "diameter-2 rook graph plus off-axis Cayley generators",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 53.642505081515885,
+    "graph_seed": 64002,
+    "node_count": 128,
+    "one_hop_pair_count": 4096,
+    "one_hop_pair_fraction": 0.5039370078740157,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 12269,
+    "optimization_iterations": 50000,
+    "optimization_seed": 64002,
+    "optimization_tried_swaps": 12269,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_128n_64d_seed64002.json",
+    "rook_base_degree": 22,
+    "rook_columns": 16,
+    "rook_rows": 8,
+    "spectral_gap": 53.64250508224331,
+    "spectral_samples": 6,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 4032,
+    "two_hop_pair_fraction": 0.49606299212598426,
+    "unordered_pair_count": 8128
+  },
+  {
+    "added_generators": [
+      [
+        1,
+        13
+      ],
+      [
+        7,
+        3
+      ],
+      [
+        2,
+        13
+      ],
+      [
+        6,
+        3
+      ],
+      [
+        2,
+        6
+      ],
+      [
+        6,
+        10
+      ],
+      [
+        3,
+        8
+      ],
+      [
+        5,
+        8
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        5,
+        12
+      ],
+      [
+        3,
+        15
+      ],
+      [
+        5,
+        1
+      ],
+      [
+        2,
+        8
+      ],
+      [
+        6,
+        8
+      ],
+      [
+        2,
+        7
+      ],
+      [
+        6,
+        9
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        5,
+        13
+      ],
+      [
+        3,
+        12
+      ],
+      [
+        5,
+        4
+      ],
+      [
+        3,
+        10
+      ],
+      [
+        5,
+        6
+      ],
+      [
+        1,
+        4
+      ],
+      [
+        7,
+        12
+      ],
+      [
+        2,
+        9
+      ],
+      [
+        6,
+        7
+      ],
+      [
+        3,
+        6
+      ],
+      [
+        5,
+        10
+      ],
+      [
+        2,
+        11
+      ],
+      [
+        6,
+        5
+      ],
+      [
+        4,
+        2
+      ],
+      [
+        4,
+        14
+      ],
+      [
+        4,
+        1
+      ],
+      [
+        4,
+        15
+      ],
+      [
+        4,
+        3
+      ],
+      [
+        4,
+        13
+      ],
+      [
+        3,
+        13
+      ],
+      [
+        5,
+        3
+      ],
+      [
+        1,
+        14
+      ],
+      [
+        7,
+        2
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        6,
+        11
+      ]
+    ],
+    "base_spectral_gap": 48.928932188134524,
+    "best_spectral_gap": 53.810830201411186,
+    "construction": "diameter-2 rook graph plus off-axis Cayley generators",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 53.810830201411186,
+    "graph_seed": 64003,
+    "node_count": 128,
+    "one_hop_pair_count": 4096,
+    "one_hop_pair_fraction": 0.5039370078740157,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 12283,
+    "optimization_iterations": 50000,
+    "optimization_seed": 64003,
+    "optimization_tried_swaps": 12283,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_128n_64d_seed64003.json",
+    "rook_base_degree": 22,
+    "rook_columns": 16,
+    "rook_rows": 8,
+    "spectral_gap": 53.810830201411186,
+    "spectral_samples": 6,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 4032,
+    "two_hop_pair_fraction": 0.49606299212598426,
+    "unordered_pair_count": 8128
+  },
+  {
+    "added_generators": [
+      [
+        2,
+        14
+      ],
+      [
+        14,
+        2
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        12,
+        11
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        13,
+        13
+      ],
+      [
+        6,
+        3
+      ],
+      [
+        10,
+        13
+      ],
+      [
+        4,
+        11
+      ],
+      [
+        12,
+        5
+      ],
+      [
+        2,
+        8
+      ],
+      [
+        14,
+        8
+      ],
+      [
+        4,
+        8
+      ],
+      [
+        12,
+        8
+      ],
+      [
+        7,
+        12
+      ],
+      [
+        9,
+        4
+      ],
+      [
+        5,
+        7
+      ],
+      [
+        11,
+        9
+      ],
+      [
+        5,
+        3
+      ],
+      [
+        11,
+        13
+      ],
+      [
+        4,
+        6
+      ],
+      [
+        12,
+        10
+      ],
+      [
+        1,
+        6
+      ],
+      [
+        15,
+        10
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        14,
+        11
+      ],
+      [
+        6,
+        6
+      ],
+      [
+        10,
+        10
+      ],
+      [
+        6,
+        5
+      ],
+      [
+        10,
+        11
+      ],
+      [
+        8,
+        6
+      ],
+      [
+        8,
+        10
+      ],
+      [
+        2,
+        1
+      ],
+      [
+        14,
+        15
+      ]
+    ],
+    "base_spectral_gap": 40.92893218813201,
+    "best_spectral_gap": 51.140092258948414,
+    "construction": "diameter-2 rook graph plus off-axis Cayley generators",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 50.63595171942828,
+    "graph_seed": 64001,
+    "node_count": 256,
+    "one_hop_pair_count": 8192,
+    "one_hop_pair_fraction": 0.25098039215686274,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 28090,
+    "optimization_iterations": 50000,
+    "optimization_seed": 64001,
+    "optimization_tried_swaps": 28090,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_256n_64d_seed64001.json",
+    "rook_base_degree": 30,
+    "rook_columns": 16,
+    "rook_rows": 16,
+    "spectral_gap": 51.14009211478563,
+    "spectral_samples": 14,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 24448,
+    "two_hop_pair_fraction": 0.7490196078431373,
+    "unordered_pair_count": 32640
+  },
+  {
+    "added_generators": [
+      [
+        7,
+        7
+      ],
+      [
+        9,
+        9
+      ],
+      [
+        6,
+        8
+      ],
+      [
+        10,
+        8
+      ],
+      [
+        2,
+        15
+      ],
+      [
+        14,
+        1
+      ],
+      [
+        7,
+        1
+      ],
+      [
+        9,
+        15
+      ],
+      [
+        7,
+        5
+      ],
+      [
+        9,
+        11
+      ],
+      [
+        7,
+        15
+      ],
+      [
+        9,
+        1
+      ],
+      [
+        3,
+        6
+      ],
+      [
+        13,
+        10
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        14,
+        11
+      ],
+      [
+        5,
+        5
+      ],
+      [
+        11,
+        11
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        15,
+        15
+      ],
+      [
+        4,
+        14
+      ],
+      [
+        12,
+        2
+      ],
+      [
+        6,
+        12
+      ],
+      [
+        10,
+        4
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        13,
+        11
+      ],
+      [
+        1,
+        5
+      ],
+      [
+        15,
+        11
+      ],
+      [
+        5,
+        10
+      ],
+      [
+        11,
+        6
+      ],
+      [
+        6,
+        5
+      ],
+      [
+        10,
+        11
+      ],
+      [
+        5,
+        14
+      ],
+      [
+        11,
+        2
+      ]
+    ],
+    "base_spectral_gap": 38.617345015674054,
+    "best_spectral_gap": 51.02224586868562,
+    "construction": "diameter-2 rook graph plus off-axis Cayley generators",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 50.85934042884688,
+    "graph_seed": 64002,
+    "node_count": 256,
+    "one_hop_pair_count": 8192,
+    "one_hop_pair_fraction": 0.25098039215686274,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 28172,
+    "optimization_iterations": 50000,
+    "optimization_seed": 64002,
+    "optimization_tried_swaps": 28172,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_256n_64d_seed64002.json",
+    "rook_base_degree": 30,
+    "rook_columns": 16,
+    "rook_rows": 16,
+    "spectral_gap": 51.02224587359679,
+    "spectral_samples": 13,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 24448,
+    "two_hop_pair_fraction": 0.7490196078431373,
+    "unordered_pair_count": 32640
+  },
+  {
+    "added_generators": [
+      [
+        2,
+        11
+      ],
+      [
+        14,
+        5
+      ],
+      [
+        5,
+        15
+      ],
+      [
+        11,
+        1
+      ],
+      [
+        4,
+        15
+      ],
+      [
+        12,
+        1
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        13,
+        12
+      ],
+      [
+        6,
+        12
+      ],
+      [
+        10,
+        4
+      ],
+      [
+        8,
+        2
+      ],
+      [
+        8,
+        14
+      ],
+      [
+        4,
+        2
+      ],
+      [
+        12,
+        14
+      ],
+      [
+        4,
+        3
+      ],
+      [
+        12,
+        13
+      ],
+      [
+        2,
+        2
+      ],
+      [
+        14,
+        14
+      ],
+      [
+        5,
+        7
+      ],
+      [
+        11,
+        9
+      ],
+      [
+        7,
+        10
+      ],
+      [
+        9,
+        6
+      ],
+      [
+        1,
+        8
+      ],
+      [
+        15,
+        8
+      ],
+      [
+        6,
+        3
+      ],
+      [
+        10,
+        13
+      ],
+      [
+        1,
+        14
+      ],
+      [
+        15,
+        2
+      ],
+      [
+        5,
+        10
+      ],
+      [
+        11,
+        6
+      ],
+      [
+        6,
+        4
+      ],
+      [
+        10,
+        12
+      ],
+      [
+        6,
+        5
+      ],
+      [
+        10,
+        11
+      ]
+    ],
+    "base_spectral_gap": 43.99999999999998,
+    "best_spectral_gap": 51.1068387658098,
+    "construction": "diameter-2 rook graph plus off-axis Cayley generators",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 50.75634394260496,
+    "graph_seed": 64003,
+    "node_count": 256,
+    "one_hop_pair_count": 8192,
+    "one_hop_pair_fraction": 0.25098039215686274,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 28066,
+    "optimization_iterations": 50000,
+    "optimization_seed": 64003,
+    "optimization_tried_swaps": 28066,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_256n_64d_seed64003.json",
+    "rook_base_degree": 30,
+    "rook_columns": 16,
+    "rook_rows": 16,
+    "spectral_gap": 51.106838765828,
+    "spectral_samples": 14,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 24448,
+    "two_hop_pair_fraction": 0.7490196078431373,
+    "unordered_pair_count": 32640
+  },
+  {
+    "added_generators": [
+      [
+        4,
+        25
+      ],
+      [
+        12,
+        7
+      ],
+      [
+        2,
+        29
+      ],
+      [
+        14,
+        3
+      ],
+      [
+        6,
+        17
+      ],
+      [
+        10,
+        15
+      ],
+      [
+        2,
+        16
+      ],
+      [
+        14,
+        16
+      ],
+      [
+        8,
+        14
+      ],
+      [
+        8,
+        18
+      ],
+      [
+        5,
+        12
+      ],
+      [
+        11,
+        20
+      ],
+      [
+        2,
+        28
+      ],
+      [
+        14,
+        4
+      ],
+      [
+        5,
+        10
+      ],
+      [
+        11,
+        22
+      ],
+      [
+        7,
+        30
+      ],
+      [
+        9,
+        2
+      ]
+    ],
+    "base_spectral_gap": 27.99999999999999,
+    "best_spectral_gap": 49.56287567999314,
+    "construction": "diameter-2 rook graph plus off-axis Cayley generators",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 49.43217051303469,
+    "graph_seed": 64001,
+    "node_count": 512,
+    "one_hop_pair_count": 16384,
+    "one_hop_pair_fraction": 0.12524461839530332,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 36793,
+    "optimization_iterations": 50000,
+    "optimization_seed": 64001,
+    "optimization_tried_swaps": 38187,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_512n_64d_seed64001.json",
+    "rook_base_degree": 46,
+    "rook_columns": 32,
+    "rook_rows": 16,
+    "spectral_gap": 49.56287568555228,
+    "spectral_samples": 17,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 114432,
+    "two_hop_pair_fraction": 0.8747553816046967,
+    "unordered_pair_count": 130816
+  },
+  {
+    "added_generators": [
+      [
+        5,
+        23
+      ],
+      [
+        11,
+        9
+      ],
+      [
+        4,
+        28
+      ],
+      [
+        12,
+        4
+      ],
+      [
+        3,
+        6
+      ],
+      [
+        13,
+        26
+      ],
+      [
+        1,
+        6
+      ],
+      [
+        15,
+        26
+      ],
+      [
+        7,
+        27
+      ],
+      [
+        9,
+        5
+      ],
+      [
+        2,
+        25
+      ],
+      [
+        14,
+        7
+      ],
+      [
+        1,
+        29
+      ],
+      [
+        15,
+        3
+      ],
+      [
+        6,
+        3
+      ],
+      [
+        10,
+        29
+      ],
+      [
+        8,
+        7
+      ],
+      [
+        8,
+        25
+      ]
+    ],
+    "base_spectral_gap": 32.5857864376269,
+    "best_spectral_gap": 49.659398589906864,
+    "construction": "diameter-2 rook graph plus off-axis Cayley generators",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 49.36691782429234,
+    "graph_seed": 64002,
+    "node_count": 512,
+    "one_hop_pair_count": 16384,
+    "one_hop_pair_fraction": 0.12524461839530332,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 36993,
+    "optimization_iterations": 50000,
+    "optimization_seed": 64002,
+    "optimization_tried_swaps": 38269,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_512n_64d_seed64002.json",
+    "rook_base_degree": 46,
+    "rook_columns": 32,
+    "rook_rows": 16,
+    "spectral_gap": 49.65939876332363,
+    "spectral_samples": 17,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 114432,
+    "two_hop_pair_fraction": 0.8747553816046967,
+    "unordered_pair_count": 130816
+  },
+  {
+    "added_generators": [
+      [
+        8,
+        10
+      ],
+      [
+        8,
+        22
+      ],
+      [
+        7,
+        3
+      ],
+      [
+        9,
+        29
+      ],
+      [
+        2,
+        18
+      ],
+      [
+        14,
+        14
+      ],
+      [
+        5,
+        6
+      ],
+      [
+        11,
+        26
+      ],
+      [
+        2,
+        14
+      ],
+      [
+        14,
+        18
+      ],
+      [
+        7,
+        14
+      ],
+      [
+        9,
+        18
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        15,
+        30
+      ],
+      [
+        5,
+        16
+      ],
+      [
+        11,
+        16
+      ],
+      [
+        4,
+        11
+      ],
+      [
+        12,
+        21
+      ]
+    ],
+    "base_spectral_gap": 29.793080080770867,
+    "best_spectral_gap": 49.65831951792792,
+    "construction": "diameter-2 rook graph plus off-axis Cayley generators",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 49.65831950243816,
+    "graph_seed": 64003,
+    "node_count": 512,
+    "one_hop_pair_count": 16384,
+    "one_hop_pair_fraction": 0.12524461839530332,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 36920,
+    "optimization_iterations": 50000,
+    "optimization_seed": 64003,
+    "optimization_tried_swaps": 38363,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_512n_64d_seed64003.json",
+    "rook_base_degree": 46,
+    "rook_columns": 32,
+    "rook_rows": 16,
+    "spectral_gap": 49.65831957911151,
+    "spectral_samples": 17,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 114432,
+    "two_hop_pair_fraction": 0.8747553816046967,
+    "unordered_pair_count": 130816
+  },
+  {
+    "base_spectral_gap": 49.495428894216595,
+    "best_spectral_gap": 49.58779306625932,
+    "construction": "random regular graph repaired to diameter 2 with targeted degree-preserving swaps",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 49.58779306625932,
+    "graph_seed": 64001,
+    "node_count": 1024,
+    "one_hop_pair_count": 32768,
+    "one_hop_pair_fraction": 0.06256109481915934,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 973,
+    "optimization_iterations": 50000,
+    "optimization_seed": 2654438328,
+    "optimization_tried_swaps": 43875,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_1024n_64d_seed64001.json",
+    "random_regular_seed": 64001,
+    "repair_best_three_hop_pair_count": 0,
+    "repair_initial_three_hop_pair_count": 7350,
+    "repair_optimization": "targeted degree-preserving swaps minimizing exact distance-three pair count",
+    "repair_optimization_accepted_swaps": 8325,
+    "repair_optimization_improving_swaps": 4069,
+    "repair_optimization_iterations_requested": 500000,
+    "repair_optimization_neutral_swaps": 4256,
+    "repair_optimization_seed": 64001,
+    "repair_optimization_tried_swaps": 38767,
+    "repair_random_proposal_probability": 0.05,
+    "repair_reached_diameter_two": true,
+    "spectral_gap": 49.58779295744682,
+    "spectral_samples": 2,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 491008,
+    "two_hop_pair_fraction": 0.9374389051808406,
+    "unordered_pair_count": 523776
+  },
+  {
+    "base_spectral_gap": 49.45150212024299,
+    "best_spectral_gap": 49.45150212024299,
+    "construction": "random regular graph repaired to diameter 2 with targeted degree-preserving swaps",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 49.39183984342213,
+    "graph_seed": 64002,
+    "node_count": 1024,
+    "one_hop_pair_count": 32768,
+    "one_hop_pair_fraction": 0.06256109481915934,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 970,
+    "optimization_iterations": 50000,
+    "optimization_seed": 2654438331,
+    "optimization_tried_swaps": 43937,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_1024n_64d_seed64002.json",
+    "random_regular_seed": 64002,
+    "repair_best_three_hop_pair_count": 0,
+    "repair_initial_three_hop_pair_count": 7107,
+    "repair_optimization": "targeted degree-preserving swaps minimizing exact distance-three pair count",
+    "repair_optimization_accepted_swaps": 7996,
+    "repair_optimization_improving_swaps": 3918,
+    "repair_optimization_iterations_requested": 500000,
+    "repair_optimization_neutral_swaps": 4078,
+    "repair_optimization_seed": 64002,
+    "repair_optimization_tried_swaps": 38086,
+    "repair_random_proposal_probability": 0.05,
+    "repair_reached_diameter_two": true,
+    "spectral_gap": 49.45150211934931,
+    "spectral_samples": 2,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 491008,
+    "two_hop_pair_fraction": 0.9374389051808406,
+    "unordered_pair_count": 523776
+  },
+  {
+    "base_spectral_gap": 49.57714619140726,
+    "best_spectral_gap": 49.57714619140726,
+    "construction": "random regular graph repaired to diameter 2 with targeted degree-preserving swaps",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 49.51636866021703,
+    "graph_seed": 64003,
+    "node_count": 1024,
+    "one_hop_pair_count": 32768,
+    "one_hop_pair_fraction": 0.06256109481915934,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 984,
+    "optimization_iterations": 50000,
+    "optimization_seed": 2654438330,
+    "optimization_tried_swaps": 43973,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_1024n_64d_seed64003.json",
+    "random_regular_seed": 64003,
+    "repair_best_three_hop_pair_count": 0,
+    "repair_initial_three_hop_pair_count": 7187,
+    "repair_optimization": "targeted degree-preserving swaps minimizing exact distance-three pair count",
+    "repair_optimization_accepted_swaps": 8322,
+    "repair_optimization_improving_swaps": 3969,
+    "repair_optimization_iterations_requested": 500000,
+    "repair_optimization_neutral_swaps": 4353,
+    "repair_optimization_seed": 64003,
+    "repair_optimization_tried_swaps": 39643,
+    "repair_random_proposal_probability": 0.05,
+    "repair_reached_diameter_two": true,
+    "spectral_gap": 49.57714619318436,
+    "spectral_samples": 2,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 491008,
+    "two_hop_pair_fraction": 0.9374389051808406,
+    "unordered_pair_count": 523776
+  },
+  {
+    "base_spectral_gap": 32.0,
+    "best_spectral_gap": 34.27799433174093,
+    "construction": "GF(32) biaffine incidence graph plus same-coordinate cliques and perfect matchings",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 34.27799433174093,
+    "finite_field_order": 32,
+    "finite_field_polynomial": "x^5 + x^2 + 1",
+    "graph_seed": 64001,
+    "incidence_degree": 32,
+    "matching_degree": 1,
+    "node_count": 2048,
+    "one_hop_pair_count": 65536,
+    "one_hop_pair_fraction": 0.03126526624328285,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 2269,
+    "optimization_iterations": 200000,
+    "optimization_seed": 64001,
+    "optimization_tried_swaps": 188007,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_2048n_64d_seed64001.json",
+    "same_coordinate_clique_degree": 31,
+    "spectral_gap": 34.27799433046275,
+    "spectral_samples": 6,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 2030592,
+    "two_hop_pair_fraction": 0.9687347337567171,
+    "unordered_pair_count": 2096128
+  },
+  {
+    "base_spectral_gap": 31.999999999999964,
+    "best_spectral_gap": 34.44374211077286,
+    "construction": "GF(32) biaffine incidence graph plus same-coordinate cliques and perfect matchings",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 34.44374211077286,
+    "finite_field_order": 32,
+    "finite_field_polynomial": "x^5 + x^2 + 1",
+    "graph_seed": 64002,
+    "incidence_degree": 32,
+    "matching_degree": 1,
+    "node_count": 2048,
+    "one_hop_pair_count": 65536,
+    "one_hop_pair_fraction": 0.03126526624328285,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 2379,
+    "optimization_iterations": 200000,
+    "optimization_seed": 64002,
+    "optimization_tried_swaps": 187917,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_2048n_64d_seed64002.json",
+    "same_coordinate_clique_degree": 31,
+    "spectral_gap": 34.4437420737592,
+    "spectral_samples": 6,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 2030592,
+    "two_hop_pair_fraction": 0.9687347337567171,
+    "unordered_pair_count": 2096128
+  },
+  {
+    "base_spectral_gap": 31.99999999999993,
+    "best_spectral_gap": 34.614391753435015,
+    "construction": "GF(32) biaffine incidence graph plus same-coordinate cliques and perfect matchings",
+    "degree": 64,
+    "diameter": 2,
+    "final_spectral_gap": 34.614391753435015,
+    "finite_field_order": 32,
+    "finite_field_polynomial": "x^5 + x^2 + 1",
+    "graph_seed": 64003,
+    "incidence_degree": 32,
+    "matching_degree": 1,
+    "node_count": 2048,
+    "one_hop_pair_count": 65536,
+    "one_hop_pair_fraction": 0.03126526624328285,
+    "optimization": "degree-preserving random swaps constrained to diameter 2; best sampled spectral gap",
+    "optimization_accepted_swaps": 2579,
+    "optimization_iterations": 200000,
+    "optimization_seed": 64003,
+    "optimization_tried_swaps": 188146,
+    "path": "oric/microbench/generalized_expander/generated/hgx_degree64_optimized/optimized_2048n_64d_seed64003.json",
+    "same_coordinate_clique_degree": 31,
+    "spectral_gap": 34.614391753379586,
+    "spectral_samples": 7,
+    "three_hop_pair_count": 0,
+    "three_hop_pair_fraction": 0.0,
+    "two_hop_pair_count": 2030592,
+    "two_hop_pair_fraction": 0.9687347337567171,
+    "unordered_pair_count": 2096128
+  }
+]

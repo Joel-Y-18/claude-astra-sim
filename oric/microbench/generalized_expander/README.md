@@ -18,8 +18,26 @@ Use it for diameter-3 / 64+ expander experiments only.
 - [Shared-switch expert-parallel packet-size sweep](switch_packet_size_sweep/README.md)
 - [Shared-switch file-distribution packet-size sweep](switch_file_distribution_packet_sweep/README.md)
 - [File-distribution optimized-expander matrix](file_distribution_expander_matrix/README.md)
+- [Canonical 64-GPU paper evaluation harness](../paper_evaluation/README.md)
 - [Paper direction and related work](paper/README.md)
 - [Version index and common evaluation configuration](versions/README.md)
+
+## Canonical Paper Matrix
+
+The paper harness compares the switch, independent shortest paths,
+bandwidth-tax-only lookahead, and V5.4 source-local tree balancing using the
+same sampled file-distribution traffic. Its defaults are 64 GPUs, 256 experts,
+5,120 tokens per GPU, top-k 8/10/12/16/20, three seeds, dispatch only, and
+1,000 KiB EP packets for both network types:
+
+```bash
+./oric/microbench/paper_evaluation/run_64_case.sh --mode all
+```
+
+See [`../paper_evaluation/README.md`](../paper_evaluation/README.md) for the
+exact categories, checkpointing behavior, and output schema. The full
+file-distribution matrix is not yet a completed result; the V5.4 uniform table
+is retained as a clearly labeled one-seed reference.
 
 ## Analytical BW Comparison
 

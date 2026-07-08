@@ -7,6 +7,22 @@ separates demonstrated results from architectural hypotheses. The current
 target is a HotNets-style paper: one clear systems idea, early evidence, a
 scaling argument, and explicit open implementation questions.
 
+## Reproducibility Status
+
+The canonical 64-GPU evaluation is
+[`../../paper_evaluation/`](../../paper_evaluation/). It fixes the workload to
+file-distribution traffic, three routing seeds, top-k 8/10/12/16/20, 5,120
+tokens per GPU, dispatch only, and 1,000 KiB packets. It compares four
+categories—switch, no optimization, bandwidth-tax-only lookahead, and V5.4
+source-local tree balancing—with both fast analytical and exact ASTRA runs.
+
+The harness is implemented and smoke-tested, but the complete three-seed
+matrix has not been executed. Until it is, the completed 64-node V5.4 numbers
+must be described as a uniform-traffic, one-seed reference rather than as the
+paper's file-distribution result. The exact policy and completed reference
+table are in
+[`../versions/v5_4_source_local_balanced_lookahead/README.md`](../versions/v5_4_source_local_balanced_lookahead/README.md).
+
 ## Central Thesis
 
 Mixture-of-experts traffic is unpredictable as an aggregate traffic matrix,

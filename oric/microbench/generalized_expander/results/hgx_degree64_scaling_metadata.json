@@ -1,0 +1,25 @@
+{
+  "degree": 64,
+  "experts_per_gpu": 4,
+  "gpus_per_node": 8,
+  "graph_seeds": [
+    64001,
+    64002,
+    64003
+  ],
+  "max_sources": 128,
+  "node_counts": [
+    128,
+    256,
+    512,
+    1024,
+    2048
+  ],
+  "output_prefix": "oric/microbench/generalized_expander/results/hgx_degree64_scaling",
+  "tokens_per_source": 64,
+  "top_k": [
+    8,
+    10
+  ],
+  "traffic_seed": 3735928559
+}

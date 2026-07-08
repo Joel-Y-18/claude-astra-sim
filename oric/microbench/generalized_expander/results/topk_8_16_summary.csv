@@ -1,0 +1,73 @@
+topology,top_k,routing_method,entry_meaning,total_bytes_gb,bytes_divided_by_switch,bytes_divided_by_unoptimized_expander,maximum_entry_mb,entry_maximum_divided_by_average,maximum_source_total_mb,source_total_maximum_divided_by_average
+random 64-node degree-8 topology,8,single-switch baseline,logical source-destination pair,35.494617,1.000000,0.457546,9.906176,1.125289,556.279808,1.003023
+random 64-node degree-8 topology,8,unoptimized expander shortest-path routing,directed physical expander edge,77.576110,2.185574,1.000000,241.389568,1.593164,1338.695680,1.104419
+random 64-node degree-8 topology,8,"generalized staged routing, interleaved round-robin",directed physical expander edge,49.906999,1.406044,0.643329,117.110784,1.201449,848.633856,1.088276
+random 64-node degree-8 topology,8,"generalized staged routing, trained final-hop weights",directed physical expander edge,49.832854,1.403955,0.642374,122.859520,1.262301,889.692160,1.142626
+optimized 64-node degree-8 topology,8,single-switch baseline,logical source-destination pair,35.494617,1.000000,0.470814,9.906176,1.125289,556.279808,1.003023
+optimized 64-node degree-8 topology,8,unoptimized expander shortest-path routing,directed physical expander edge,75.389870,2.123980,1.000000,195.471360,1.327517,1247.805440,1.059288
+optimized 64-node degree-8 topology,8,"generalized staged routing, interleaved round-robin",directed physical expander edge,49.243802,1.387360,0.653189,114.272256,1.188117,861.321216,1.119421
+optimized 64-node degree-8 topology,8,"generalized staged routing, trained final-hop weights",directed physical expander edge,49.204478,1.386252,0.652667,120.451072,1.253360,893.491200,1.162159
+random 64-node degree-8 topology,9,single-switch baseline,logical source-destination pair,39.692356,1.000000,0.457585,10.995712,1.116958,622.067712,1.003023
+random 64-node degree-8 topology,9,unoptimized expander shortest-path routing,directed physical expander edge,86.743194,2.185388,1.000000,268.771328,1.586417,1495.302144,1.103249
+random 64-node degree-8 topology,9,"generalized staged routing, interleaved round-robin",directed physical expander edge,53.952791,1.359274,0.621983,127.088640,1.206043,911.353856,1.081068
+random 64-node degree-8 topology,9,"generalized staged routing, trained final-hop weights",directed physical expander edge,53.865040,1.357063,0.620971,132.364288,1.258154,967.020544,1.148970
+optimized 64-node degree-8 topology,9,single-switch baseline,logical source-destination pair,39.692356,1.000000,0.470849,10.995712,1.116958,622.067712,1.003023
+optimized 64-node degree-8 topology,9,unoptimized expander shortest-path routing,directed physical expander edge,84.299565,2.123824,1.000000,219.082752,1.330616,1394.950144,1.059042
+optimized 64-node degree-8 topology,9,"generalized staged routing, interleaved round-robin",directed physical expander edge,53.238557,1.341280,0.631540,121.597952,1.169418,922.034176,1.108411
+optimized 64-node degree-8 topology,9,"generalized staged routing, trained final-hop weights",directed physical expander edge,53.181800,1.339850,0.630867,128.622592,1.238295,968.052736,1.164973
+random 64-node degree-8 topology,10,single-switch baseline,logical source-destination pair,43.844491,1.000000,0.457582,12.142592,1.116650,687.052800,1.002894
+random 64-node degree-8 topology,10,unoptimized expander shortest-path routing,directed physical expander edge,95.817710,2.185399,1.000000,296.712192,1.585476,1651.134464,1.102850
+random 64-node degree-8 topology,10,"generalized staged routing, interleaved round-robin",directed physical expander edge,57.757135,1.317318,0.602781,135.446528,1.200694,976.281600,1.081806
+random 64-node degree-8 topology,10,"generalized staged routing, trained final-hop weights",directed physical expander edge,57.655607,1.315002,0.601722,141.983744,1.260860,1039.718400,1.154128
+optimized 64-node degree-8 topology,10,single-switch baseline,logical source-destination pair,43.844491,1.000000,0.470844,12.142592,1.116650,687.052800,1.002894
+optimized 64-node degree-8 topology,10,unoptimized expander shortest-path routing,directed physical expander edge,93.118915,2.123845,1.000000,241.991680,1.330554,1540.302848,1.058640
+optimized 64-node degree-8 topology,10,"generalized staged routing, interleaved round-robin",directed physical expander edge,56.984998,1.299707,0.611959,129.683456,1.165183,986.445824,1.107880
+optimized 64-node degree-8 topology,10,"generalized staged routing, trained final-hop weights",directed physical expander edge,56.912959,1.298064,0.611186,138.457088,1.245587,1036.292096,1.165336
+random 64-node degree-8 topology,11,single-switch baseline,logical source-destination pair,47.941534,1.000000,0.457574,13.117440,1.103209,750.991360,1.002543
+random 64-node degree-8 topology,11,unoptimized expander shortest-path routing,directed physical expander edge,104.773337,2.185440,1.000000,324.882432,1.587616,1804.673024,1.102371
+random 64-node degree-8 topology,11,"generalized staged routing, interleaved round-robin",directed physical expander edge,61.320047,1.279059,0.585264,143.173632,1.195448,1032.822784,1.077962
+random 64-node degree-8 topology,11,"generalized staged routing, trained final-hop weights",directed physical expander edge,61.203538,1.276629,0.584152,151.216128,1.265003,1105.262592,1.155763
+optimized 64-node degree-8 topology,11,single-switch baseline,logical source-destination pair,47.941534,1.000000,0.470856,13.117440,1.103209,750.991360,1.002543
+optimized 64-node degree-8 topology,11,unoptimized expander shortest-path routing,directed physical expander edge,101.817813,2.123791,1.000000,264.384512,1.329481,1684.279296,1.058694
+optimized 64-node degree-8 topology,11,"generalized staged routing, interleaved round-robin",directed physical expander edge,60.518535,1.262340,0.594381,139.833344,1.183021,1049.208832,1.109567
+optimized 64-node degree-8 topology,11,"generalized staged routing, trained final-hop weights",directed physical expander edge,60.443486,1.260775,0.593644,145.567744,1.233064,1105.922048,1.170995
+random 64-node degree-8 topology,12,single-switch baseline,logical source-destination pair,51.989060,1.000000,0.457559,14.292992,1.108490,814.600192,1.002796
+random 64-node degree-8 topology,12,unoptimized expander shortest-path routing,directed physical expander edge,113.622721,2.185512,1.000000,352.823296,1.589872,1958.125568,1.102949
+random 64-node degree-8 topology,12,"generalized staged routing, interleaved round-robin",directed physical expander edge,64.698483,1.244463,0.569415,149.696512,1.184643,1095.901184,1.084070
+random 64-node degree-8 topology,12,"generalized staged routing, trained final-hop weights",directed physical expander edge,64.567351,1.241941,0.568261,157.710336,1.250596,1167.566848,1.157307
+optimized 64-node degree-8 topology,12,single-switch baseline,logical source-destination pair,51.989060,1.000000,0.470894,14.292992,1.108490,814.600192,1.002796
+optimized 64-node degree-8 topology,12,unoptimized expander shortest-path routing,directed physical expander edge,110.405020,2.123620,1.000000,286.791680,1.329988,1827.366912,1.059295
+optimized 64-node degree-8 topology,12,"generalized staged routing, interleaved round-robin",directed physical expander edge,63.891653,1.228944,0.578702,147.216384,1.179728,1112.702976,1.114590
+optimized 64-node degree-8 topology,12,"generalized staged routing, trained final-hop weights",directed physical expander edge,63.818467,1.227536,0.578040,153.309184,1.229962,1170.534400,1.173864
+random 64-node degree-8 topology,13,single-switch baseline,logical source-destination pair,55.988330,1.000000,0.457529,15.296512,1.101578,876.990464,1.002484
+random 64-node degree-8 topology,13,unoptimized expander shortest-path routing,directed physical expander edge,122.371064,2.185653,1.000000,379.402240,1.587417,2108.266496,1.102622
+random 64-node degree-8 topology,13,"generalized staged routing, interleaved round-robin",directed physical expander edge,67.923466,1.213172,0.555062,157.050880,1.183833,1156.642816,1.089832
+random 64-node degree-8 topology,13,"generalized staged routing, trained final-hop weights",directed physical expander edge,67.808793,1.211124,0.554124,165.781504,1.251757,1233.541120,1.164254
+optimized 64-node degree-8 topology,13,single-switch baseline,logical source-destination pair,55.988330,1.000000,0.470900,15.296512,1.101578,876.990464,1.002484
+optimized 64-node degree-8 topology,13,unoptimized expander shortest-path routing,directed physical expander edge,118.896534,2.123595,1.000000,308.654080,1.329146,1968.146432,1.059420
+optimized 64-node degree-8 topology,13,"generalized staged routing, interleaved round-robin",directed physical expander edge,67.134886,1.199087,0.564650,154.398720,1.177512,1171.695616,1.116983
+optimized 64-node degree-8 topology,13,"generalized staged routing, trained final-hop weights",directed physical expander edge,67.056052,1.197679,0.563987,162.140160,1.238006,1230.329856,1.174258
+random 64-node degree-8 topology,14,single-switch baseline,logical source-destination pair,59.941626,1.000000,0.457537,16.357376,1.100286,939.165696,1.002752
+random 64-node degree-8 topology,14,unoptimized expander shortest-path routing,directed physical expander edge,131.009307,2.185615,1.000000,406.454272,1.588472,2257.532928,1.102839
+random 64-node degree-8 topology,14,"generalized staged routing, interleaved round-robin",directed physical expander edge,71.037518,1.185112,0.542233,166.756352,1.201890,1214.889984,1.094534
+random 64-node degree-8 topology,14,"generalized staged routing, trained final-hop weights",directed physical expander edge,70.921826,1.183182,0.541350,175.056896,1.263774,1283.903488,1.158597
+optimized 64-node degree-8 topology,14,single-switch baseline,logical source-destination pair,59.941626,1.000000,0.470885,16.357376,1.100286,939.165696,1.002752
+optimized 64-node degree-8 topology,14,unoptimized expander shortest-path routing,directed physical expander edge,127.295781,2.123662,1.000000,330.315776,1.328573,2106.503168,1.059078
+optimized 64-node degree-8 topology,14,"generalized staged routing, interleaved round-robin",directed physical expander edge,70.291917,1.172673,0.552194,164.620288,1.199079,1235.777536,1.125162
+optimized 64-node degree-8 topology,14,"generalized staged routing, trained final-hop weights",directed physical expander edge,70.206360,1.171246,0.551521,172.060672,1.254802,1297.235968,1.182558
+random 64-node degree-8 topology,15,single-switch baseline,logical source-destination pair,63.845562,1.000000,0.457526,17.303552,1.092761,1000.480768,1.002901
+random 64-node degree-8 topology,15,unoptimized expander shortest-path routing,directed physical expander edge,139.545061,2.185666,1.000000,432.975872,1.588617,2405.193728,1.103102
+random 64-node degree-8 topology,15,"generalized staged routing, interleaved round-robin",directed physical expander edge,74.084033,1.160363,0.530897,175.816704,1.215082,1278.900224,1.104821
+random 64-node degree-8 topology,15,"generalized staged routing, trained final-hop weights",directed physical expander edge,73.962148,1.158454,0.530023,182.870016,1.265910,1349.246976,1.167514
+optimized 64-node degree-8 topology,15,single-switch baseline,logical source-destination pair,63.845562,1.000000,0.470902,17.303552,1.092761,1000.480768,1.002901
+optimized 64-node degree-8 topology,15,unoptimized expander shortest-path routing,directed physical expander edge,135.581473,2.123585,1.000000,351.819776,1.328587,2242.265088,1.058441
+optimized 64-node degree-8 topology,15,"generalized staged routing, interleaved round-robin",directed physical expander edge,73.379604,1.149330,0.541221,172.791808,1.205640,1304.446976,1.137709
+optimized 64-node degree-8 topology,15,"generalized staged routing, trained final-hop weights",directed physical expander edge,73.307279,1.148197,0.540688,178.167808,1.244377,1359.927296,1.187267
+random 64-node degree-8 topology,16,single-switch baseline,logical source-destination pair,67.703423,1.000000,0.457530,18.307072,1.090257,1061.050368,1.003010
+random 64-node degree-8 topology,16,unoptimized expander shortest-path routing,directed physical expander edge,147.975920,2.185649,1.000000,458.866688,1.587689,2549.858304,1.102821
+random 64-node degree-8 topology,16,"generalized staged routing, interleaved round-robin",directed physical expander edge,77.073261,1.138395,0.520850,183.715840,1.220430,1336.946688,1.110172
+random 64-node degree-8 topology,16,"generalized staged routing, trained final-hop weights",directed physical expander edge,76.960938,1.136736,0.520091,189.837312,1.262936,1406.963712,1.170018
+optimized 64-node degree-8 topology,16,single-switch baseline,logical source-destination pair,67.703423,1.000000,0.470901,18.307072,1.090257,1061.050368,1.003010
+optimized 64-node degree-8 topology,16,unoptimized expander shortest-path routing,directed physical expander edge,143.774239,2.123589,1.000000,372.965376,1.328181,2378.199040,1.058637
+optimized 64-node degree-8 topology,16,"generalized staged routing, interleaved round-robin",directed physical expander edge,76.421288,1.128765,0.531537,183.285760,1.227960,1376.757760,1.152984
+optimized 64-node degree-8 topology,16,"generalized staged routing, trained final-hop weights",directed physical expander edge,76.346970,1.127668,0.531020,187.758592,1.259151,1427.779584,1.196876
