@@ -1,0 +1,34 @@
+{
+  "configuration": {
+    "ep_size": 64,
+    "num_experts": 256,
+    "top_k": 20,
+    "tokens_per_rank": 5120,
+    "seed": 3735928559,
+    "phase": "dispatch",
+    "token_distribution": "uniform",
+    "staged_path_policy": "source_local_edge_balance_lookahead",
+    "ep_packet_size_kib": 1000,
+    "trace_dependency_model": "exact_token_tree"
+  },
+  "astra_sim": {
+    "expander_wall_time_ms": 14.148495,
+    "switch_reference_wall_time_ms": 13.434793,
+    "prior_aggressive_rr_wall_time_ms": 18.008723,
+    "prior_trained_weight_wall_time_ms": 17.718785,
+    "expander_over_switch": 1.053123408749208,
+    "expander_over_prior_aggressive_rr": 0.7856467668473772,
+    "expander_over_prior_trained_weight": 0.7985025496951399
+  },
+  "analytical": {
+    "total_physical_bytes_gb": 87.135870976,
+    "bandwidth_tax_vs_switch": 1.054526187074025,
+    "max_link_mb": 176.97792,
+    "max_over_average_link": 1.039901179905089,
+    "max_over_average_sender": 1.0143669518646896,
+    "mean_tree_edges": 18.54893798828125,
+    "mean_tree_depth": 6.524908447265625,
+    "maximum_tree_depth": 15
+  },
+  "runtime_constraint": "Each source GPU uses static topology, its own edge counters, and the current token destination/reached masks. No live state is shared between GPUs. Relays execute the source-selected tree carried by token metadata."
+}

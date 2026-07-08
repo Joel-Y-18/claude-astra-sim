@@ -1,0 +1,69 @@
+{
+  "configuration": {
+    "ep_size": 64,
+    "num_experts": 256,
+    "tokens_per_rank": 5120,
+    "seed": 3735928559,
+    "phase": "dispatch",
+    "token_distribution": "uniform",
+    "staged_path_policy": "source_local_edge_balance_lookahead",
+    "expander_ep_packet_size_kib": 1000,
+    "switch_ep_packet_size_kib": 1000,
+    "trace_dependency_model": "exact_token_tree"
+  },
+  "results": {
+    "8": {
+      "total_physical_bytes_gb": 45.962735616,
+      "bandwidth_tax_vs_switch": 1.2949212975603295,
+      "max_link_mb": 100.939776,
+      "max_over_average_link": 1.1244144766267865,
+      "max_over_average_sender": 1.0439679786008322,
+      "mean_tree_edges": 9.784259033203124,
+      "mean_tree_depth": 5.539697265625,
+      "maximum_tree_depth": 11,
+      "expander_astra_wall_time_ms": 8.070111,
+      "matching_switch_astra_wall_time_ms": 6.022311,
+      "expander_over_switch": 1.3400355777043067
+    },
+    "10": {
+      "total_physical_bytes_gb": 53.579567104,
+      "bandwidth_tax_vs_switch": 1.222036464772333,
+      "max_link_mb": 115.390464,
+      "max_over_average_link": 1.1026576129912287,
+      "max_over_average_sender": 1.0368324194215572,
+      "mean_tree_edges": 11.405682373046876,
+      "mean_tree_depth": 5.865505981445312,
+      "maximum_tree_depth": 12,
+      "expander_astra_wall_time_ms": 9.225279,
+      "matching_switch_astra_wall_time_ms": 7.250591,
+      "expander_over_switch": 1.2723485575175872
+    },
+    "12": {
+      "total_physical_bytes_gb": 60.74335232,
+      "bandwidth_tax_vs_switch": 1.168387210810295,
+      "max_link_mb": 129.16736,
+      "max_over_average_link": 1.0887395211842006,
+      "max_over_average_sender": 1.0337285703496715,
+      "mean_tree_edges": 12.9306640625,
+      "mean_tree_depth": 6.131536865234375,
+      "maximum_tree_depth": 14,
+      "expander_astra_wall_time_ms": 10.327085,
+      "matching_switch_astra_wall_time_ms": 8.582627,
+      "expander_over_switch": 1.2032545513162811
+    },
+    "16": {
+      "total_physical_bytes_gb": 74.22435328,
+      "bandwidth_tax_vs_switch": 1.0963161095460652,
+      "max_link_mb": 153.137152,
+      "max_over_average_link": 1.0563409226109999,
+      "max_over_average_sender": 1.0220137982184383,
+      "mean_tree_edges": 15.8004150390625,
+      "mean_tree_depth": 6.4642425537109375,
+      "maximum_tree_depth": 14,
+      "expander_astra_wall_time_ms": 12.242697,
+      "matching_switch_astra_wall_time_ms": 11.078391,
+      "expander_over_switch": 1.1050970307872325
+    }
+  },
+  "runtime_constraint": "Each source GPU uses static topology, its own edge counters, and the current token destination/reached masks. No live state is shared between GPUs."
+}

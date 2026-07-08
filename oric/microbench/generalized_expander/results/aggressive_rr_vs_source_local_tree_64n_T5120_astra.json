@@ -1,0 +1,56 @@
+{
+  "configuration": {
+    "ep_size": 64,
+    "num_experts": 256,
+    "tokens_per_rank": 5120,
+    "seed": 3735928559,
+    "phase": "dispatch",
+    "token_distribution": "uniform",
+    "ep_packet_size_kib": 1000,
+    "trace_dependency_model": "exact_token_tree",
+    "previous_policy": "interleaved_rr",
+    "new_policy": "source_local_edge_balance_lookahead"
+  },
+  "results": {
+    "8": {
+      "switch_ms": 6.022311,
+      "previous_ms": 9.157019,
+      "previous_slowdown_vs_switch": 1.5205158,
+      "new_ms": 8.070111,
+      "new_slowdown_vs_switch": 1.34003558,
+      "new_over_previous": 0.88130329
+    },
+    "10": {
+      "switch_ms": 7.250591,
+      "previous_ms": 10.384385,
+      "previous_slowdown_vs_switch": 1.43221222,
+      "new_ms": 9.225279,
+      "new_slowdown_vs_switch": 1.27234856,
+      "new_over_previous": 0.88837991
+    },
+    "12": {
+      "switch_ms": 8.582627,
+      "previous_ms": 11.782505,
+      "previous_slowdown_vs_switch": 1.372832,
+      "new_ms": 10.327085,
+      "new_slowdown_vs_switch": 1.20325455,
+      "new_over_previous": 0.87647618
+    },
+    "16": {
+      "switch_ms": 11.078391,
+      "previous_ms": 14.679093,
+      "previous_slowdown_vs_switch": 1.3250203,
+      "new_ms": 12.242697,
+      "new_slowdown_vs_switch": 1.10509703,
+      "new_over_previous": 0.83402272
+    },
+    "20": {
+      "switch_ms": 13.434793,
+      "previous_ms": 18.008723,
+      "previous_slowdown_vs_switch": 1.34045407,
+      "new_ms": 14.148495,
+      "new_slowdown_vs_switch": 1.05312341,
+      "new_over_previous": 0.78564677
+    }
+  }
+}

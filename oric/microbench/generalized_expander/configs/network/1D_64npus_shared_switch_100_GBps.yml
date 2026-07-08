@@ -1,0 +1,5 @@
+# Single shared switch for the 64-node EP-only baseline.
+topology: [ Switch ]
+npus_count: [ 64 ]
+bandwidth: [ 100.0 ]
+latency: [ 500.0 ]

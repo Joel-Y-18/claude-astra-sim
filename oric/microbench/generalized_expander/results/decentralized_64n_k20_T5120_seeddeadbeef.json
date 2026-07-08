@@ -1,0 +1,35 @@
+{
+  "configuration": {
+    "ep_size": 64,
+    "num_experts": 256,
+    "top_k": 20,
+    "tokens_per_rank": 5120,
+    "seed": 3735928559,
+    "routes_file": "/Users/oric/assignments/astra-sim-pytorch/oric/microbench/generalized_expander/generated/optimized_64n_8d_swaps50000_seed20260626/optimized_64n_8d_swaps50000_seed20260626_routes.json",
+    "weights_file": "/Users/oric/assignments/astra-sim-pytorch/oric/microbench/generalized_expander/weights/generalized_onehop_relay_link_weights_optimized_64n_8d_swaps50000_seed20260626_64n_topk20_T5120_seeddeadbeef.json",
+    "runtime_constraint": "static topology/weights + originating-GPU-owned counters + per-token state; no shared live load"
+  },
+  "policies": {
+    "source_local_balance_lookahead": {
+      "total_physical_bytes_gb": 87.135870976,
+      "bandwidth_tax_vs_switch": 1.054526187074025,
+      "max_link_mb": 176.97792,
+      "max_over_average_link": 1.039901179905089,
+      "max_over_average_sender": 1.0143669518646896,
+      "mean_tree_edges": 18.54893798828125,
+      "mean_tree_depth": 6.524908447265625,
+      "maximum_tree_depth": 15,
+      "route_case_counts": {
+        "direct": 731036,
+        "free_1hop": 4718520,
+        "free_2hop": 289672,
+        "residual_2hop": 24608
+      },
+      "simulation_seconds": 76.49092783301603,
+      "simulation_us_per_source_token": 233.4317865997804,
+      "average_onehop_destinations_scored": 5.226487966565788,
+      "average_twohop_candidates_scored": 14.997508591065293,
+      "routed_destinations": 5763836
+    }
+  }
+}

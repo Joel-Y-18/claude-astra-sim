@@ -1,0 +1,7 @@
+# Fully connected carrier network for explicit 64-node expander-edge traces.
+# Traces emit only degree-8 expander edges. Each used edge receives 12.5 GB/s,
+# giving each node 8 * 12.5 = 100 GB/s of aggregate expander bandwidth.
+topology: [ FullyConnected ]
+npus_count: [ 64 ]
+bandwidth: [ 12.5 ]
+latency: [ 500.0 ]
