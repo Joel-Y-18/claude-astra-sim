@@ -1,0 +1,135 @@
+{
+  "closest_skewed_expander_wall_matches": {
+    "mixnet_6_plus_switch": {
+      "expander_skew_exponent": 13.0,
+      "expander_wall_time_ms": 17.982949,
+      "mixnet_skew_exponent": 1.0,
+      "mixnet_wall_time_ms": 18.311553
+    },
+    "optimized_graph_8_naive": {
+      "expander_skew_exponent": 10.0,
+      "expander_wall_time_ms": 13.636577,
+      "mixnet_skew_exponent": 1.0,
+      "mixnet_wall_time_ms": 13.797129
+    }
+  },
+  "rows": [
+    {
+      "bw_tax_vs_switch": 1.0855236326718325,
+      "design": "expander_weighted_tree",
+      "link_spread_max_over_avg": 1.131647734993885,
+      "max_link_bytes": 79278080,
+      "skew_exponent": 1.0,
+      "total_wire_bytes": 17934192640,
+      "wall_time_ms": 6.342929
+    },
+    {
+      "bw_tax_vs_switch": 1.0,
+      "design": "switch",
+      "link_spread_max_over_avg": 1.3256163064134048,
+      "max_link_bytes": 22077440,
+      "skew_exponent": 1.0,
+      "total_wire_bytes": 16521236480,
+      "wall_time_ms": 5.692799
+    },
+    {
+      "bw_tax_vs_switch": 1.8019055387312028,
+      "design": "optimized_graph_8_naive",
+      "link_spread_max_over_avg": 1.4830610092604632,
+      "max_link_bytes": 172462080,
+      "skew_exponent": 1.0,
+      "total_wire_bytes": 29769707520,
+      "wall_time_ms": 13.797129
+    },
+    {
+      "bw_tax_vs_switch": 1.0,
+      "design": "mixnet_6_plus_switch",
+      "graph_wall_ms": 1.76732,
+      "link_spread_max_over_avg": 2.206290729627869,
+      "max_link_bytes": 22077440,
+      "skew_exponent": 1.0,
+      "spread_units": "bytes_per_GBps (capacity-normalized)",
+      "switch_wall_ms": 18.311553,
+      "total_wire_bytes": 16521236480,
+      "wall_time_ms": 18.311553
+    },
+    {
+      "bw_tax_vs_switch": 1.0947150671652126,
+      "design": "expander_weighted_tree",
+      "link_spread_max_over_avg": 2.4065971426086543,
+      "max_link_bytes": 170455040,
+      "skew_exponent": 10.0,
+      "total_wire_bytes": 18132029440,
+      "wall_time_ms": 13.636577
+    },
+    {
+      "bw_tax_vs_switch": 1.0,
+      "design": "switch",
+      "link_spread_max_over_avg": 3.082398559756266,
+      "max_link_bytes": 51466240,
+      "skew_exponent": 10.0,
+      "total_wire_bytes": 16563240960,
+      "wall_time_ms": 11.797889
+    },
+    {
+      "bw_tax_vs_switch": 1.7606287217836865,
+      "design": "optimized_graph_8_naive",
+      "link_spread_max_over_avg": 2.3030636724741416,
+      "max_link_bytes": 262348799,
+      "skew_exponent": 10.0,
+      "total_wire_bytes": 29161717760,
+      "wall_time_ms": 20.987565
+    },
+    {
+      "bw_tax_vs_switch": 1.0,
+      "design": "mixnet_6_plus_switch",
+      "graph_wall_ms": 3.957861,
+      "link_spread_max_over_avg": 4.811573419937155,
+      "max_link_bytes": 51466240,
+      "skew_exponent": 10.0,
+      "spread_units": "bytes_per_GBps (capacity-normalized)",
+      "switch_wall_ms": 37.064679,
+      "total_wire_bytes": 16563240960,
+      "wall_time_ms": 37.064679
+    },
+    {
+      "bw_tax_vs_switch": 1.101552960599859,
+      "design": "expander_weighted_tree",
+      "link_spread_max_over_avg": 3.1334540685692875,
+      "max_link_bytes": 224788480,
+      "skew_exponent": 13.0,
+      "total_wire_bytes": 18364989440,
+      "wall_time_ms": 17.982949
+    },
+    {
+      "bw_tax_vs_switch": 1.0,
+      "design": "switch",
+      "link_spread_max_over_avg": 3.8556073400175417,
+      "max_link_bytes": 64798720,
+      "skew_exponent": 13.0,
+      "total_wire_bytes": 16671907840,
+      "wall_time_ms": 13.854897
+    },
+    {
+      "bw_tax_vs_switch": 1.746943092506922,
+      "design": "optimized_graph_8_naive",
+      "link_spread_max_over_avg": 2.6361224459659676,
+      "max_link_bytes": 299909120,
+      "skew_exponent": 13.0,
+      "total_wire_bytes": 29124874240,
+      "wall_time_ms": 23.992181
+    },
+    {
+      "bw_tax_vs_switch": 1.0,
+      "design": "mixnet_6_plus_switch",
+      "graph_wall_ms": 5.185022,
+      "link_spread_max_over_avg": 6.188831658893707,
+      "max_link_bytes": 64798720,
+      "skew_exponent": 13.0,
+      "spread_units": "bytes_per_GBps (capacity-normalized)",
+      "switch_wall_ms": 42.202702,
+      "total_wire_bytes": 16671907840,
+      "wall_time_ms": 42.202702
+    }
+  ]
+}

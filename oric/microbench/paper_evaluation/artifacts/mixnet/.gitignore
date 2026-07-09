@@ -1,0 +1,8 @@
+# Regenerable ASTRA traces and logs are large; retain compact tables, endpoint
+# matrices, and requested PNG figures instead.
+*/traces/
+*/overlays/
+*/weights/
+*/graphs/
+*/configs/
+*/distributions/
