@@ -1,0 +1,425 @@
+{
+  "configuration": {
+    "seed": 3735928559,
+    "tokens_per_node": 5120,
+    "top_k": 8,
+    "weights": "/Users/oric/assignments/astra-sim-pytorch/oric/microbench/boardfly/results/dispatch_5k/k8/weights/weighted_tree_k8.json"
+  },
+  "no_optimization": {
+    "classes": {
+      "inter_group": {
+        "average_load": 11854.95546875,
+        "maximum_load": 15461.0,
+        "maximum_over_overall_average": 2.371512959834534,
+        "physical_directed_cables": 1280
+      },
+      "intra_group": {
+        "average_load": 4094.2446732954545,
+        "maximum_load": 8398.0,
+        "maximum_over_overall_average": 1.2881421535922915,
+        "physical_directed_cables": 2816
+      },
+      "multiplicity_1": {
+        "average_load": 9828.16796875,
+        "maximum_load": 15461.0,
+        "maximum_over_overall_average": 2.371512959834534,
+        "physical_directed_cables": 2048
+      },
+      "multiplicity_2": {
+        "average_load": 3210.765625,
+        "maximum_load": 4271.0,
+        "maximum_over_overall_average": 0.6551149247431146,
+        "physical_directed_cables": 2048
+      }
+    },
+    "overall_average_per_cable_load": 6519.466796875,
+    "overall_maximum_over_average": 2.371512959834534,
+    "overall_maximum_per_cable_load": 15461.0,
+    "top_10_directed_board_edges": [
+      {
+        "aggregate_load": 15461.0,
+        "destination": 98,
+        "destination_group": 12,
+        "multiplicity": 1,
+        "per_cable_load": 15461.0,
+        "scope": "inter_group",
+        "source": 60,
+        "source_group": 7
+      },
+      {
+        "aggregate_load": 15362.0,
+        "destination": 203,
+        "destination_group": 25,
+        "multiplicity": 1,
+        "per_cable_load": 15362.0,
+        "scope": "inter_group",
+        "source": 242,
+        "source_group": 30
+      },
+      {
+        "aggregate_load": 15195.0,
+        "destination": 242,
+        "destination_group": 30,
+        "multiplicity": 1,
+        "per_cable_load": 15195.0,
+        "scope": "inter_group",
+        "source": 203,
+        "source_group": 25
+      },
+      {
+        "aggregate_load": 15110.0,
+        "destination": 225,
+        "destination_group": 28,
+        "multiplicity": 1,
+        "per_cable_load": 15110.0,
+        "scope": "inter_group",
+        "source": 159,
+        "source_group": 19
+      },
+      {
+        "aggregate_load": 15104.0,
+        "destination": 9,
+        "destination_group": 1,
+        "multiplicity": 1,
+        "per_cable_load": 15104.0,
+        "scope": "inter_group",
+        "source": 108,
+        "source_group": 13
+      },
+      {
+        "aggregate_load": 15081.0,
+        "destination": 159,
+        "destination_group": 19,
+        "multiplicity": 1,
+        "per_cable_load": 15081.0,
+        "scope": "inter_group",
+        "source": 225,
+        "source_group": 28
+      },
+      {
+        "aggregate_load": 15029.0,
+        "destination": 6,
+        "destination_group": 0,
+        "multiplicity": 1,
+        "per_cable_load": 15029.0,
+        "scope": "inter_group",
+        "source": 106,
+        "source_group": 13
+      },
+      {
+        "aggregate_load": 14919.0,
+        "destination": 91,
+        "destination_group": 11,
+        "multiplicity": 1,
+        "per_cable_load": 14919.0,
+        "scope": "inter_group",
+        "source": 154,
+        "source_group": 19
+      },
+      {
+        "aggregate_load": 14798.0,
+        "destination": 177,
+        "destination_group": 22,
+        "multiplicity": 1,
+        "per_cable_load": 14798.0,
+        "scope": "inter_group",
+        "source": 169,
+        "source_group": 21
+      },
+      {
+        "aggregate_load": 14787.0,
+        "destination": 147,
+        "destination_group": 18,
+        "multiplicity": 1,
+        "per_cable_load": 14787.0,
+        "scope": "inter_group",
+        "source": 213,
+        "source_group": 26
+      }
+    ],
+    "flat_direct_demand_reference_over_overall_average": {
+      "maximum_destination_board_ingress_divided_by_16_cables": 0.47733006347875817,
+      "maximum_destination_group_ingress_divided_by_40_cables": 1.2835673929670364,
+      "maximum_source_board_egress_divided_by_16_cables": 0.38779053238093725,
+      "maximum_source_group_egress_divided_by_40_cables": 1.2068241537438806
+    }
+  },
+  "piggyback_only": {
+    "classes": {
+      "inter_group": {
+        "average_load": 8354.26953125,
+        "maximum_load": 11186.0,
+        "maximum_over_overall_average": 2.5658503498276732,
+        "physical_directed_cables": 1280
+      },
+      "intra_group": {
+        "average_load": 2543.795099431818,
+        "maximum_load": 5702.0,
+        "maximum_over_overall_average": 1.3079276501624704,
+        "physical_directed_cables": 2816
+      },
+      "multiplicity_1": {
+        "average_load": 6719.2724609375,
+        "maximum_load": 11186.0,
+        "maximum_over_overall_average": 2.5658503498276732,
+        "physical_directed_cables": 2048
+      },
+      "multiplicity_2": {
+        "average_load": 1999.8642578125,
+        "maximum_load": 2749.5,
+        "maximum_over_overall_average": 0.630681703634113,
+        "physical_directed_cables": 2048
+      }
+    },
+    "overall_average_per_cable_load": 4359.568359375,
+    "overall_maximum_over_average": 2.5658503498276732,
+    "overall_maximum_per_cable_load": 11186.0,
+    "top_10_directed_board_edges": [
+      {
+        "aggregate_load": 11186.0,
+        "destination": 9,
+        "destination_group": 1,
+        "multiplicity": 1,
+        "per_cable_load": 11186.0,
+        "scope": "inter_group",
+        "source": 108,
+        "source_group": 13
+      },
+      {
+        "aggregate_load": 10383.0,
+        "destination": 9,
+        "destination_group": 1,
+        "multiplicity": 1,
+        "per_cable_load": 10383.0,
+        "scope": "inter_group",
+        "source": 254,
+        "source_group": 31
+      },
+      {
+        "aggregate_load": 10378.0,
+        "destination": 108,
+        "destination_group": 13,
+        "multiplicity": 1,
+        "per_cable_load": 10378.0,
+        "scope": "inter_group",
+        "source": 9,
+        "source_group": 1
+      },
+      {
+        "aggregate_load": 10329.0,
+        "destination": 0,
+        "destination_group": 0,
+        "multiplicity": 1,
+        "per_cable_load": 10329.0,
+        "scope": "inter_group",
+        "source": 252,
+        "source_group": 31
+      },
+      {
+        "aggregate_load": 10282.0,
+        "destination": 81,
+        "destination_group": 10,
+        "multiplicity": 1,
+        "per_cable_load": 10282.0,
+        "scope": "inter_group",
+        "source": 12,
+        "source_group": 1
+      },
+      {
+        "aggregate_load": 10281.0,
+        "destination": 12,
+        "destination_group": 1,
+        "multiplicity": 1,
+        "per_cable_load": 10281.0,
+        "scope": "inter_group",
+        "source": 81,
+        "source_group": 10
+      },
+      {
+        "aggregate_load": 10199.0,
+        "destination": 254,
+        "destination_group": 31,
+        "multiplicity": 1,
+        "per_cable_load": 10199.0,
+        "scope": "inter_group",
+        "source": 9,
+        "source_group": 1
+      },
+      {
+        "aggregate_load": 10181.0,
+        "destination": 63,
+        "destination_group": 7,
+        "multiplicity": 1,
+        "per_cable_load": 10181.0,
+        "scope": "inter_group",
+        "source": 89,
+        "source_group": 11
+      },
+      {
+        "aggregate_load": 10093.0,
+        "destination": 36,
+        "destination_group": 4,
+        "multiplicity": 1,
+        "per_cable_load": 10093.0,
+        "scope": "inter_group",
+        "source": 122,
+        "source_group": 15
+      },
+      {
+        "aggregate_load": 10067.0,
+        "destination": 98,
+        "destination_group": 12,
+        "multiplicity": 1,
+        "per_cable_load": 10067.0,
+        "scope": "inter_group",
+        "source": 60,
+        "source_group": 7
+      }
+    ],
+    "flat_direct_demand_reference_over_overall_average": {
+      "maximum_destination_board_ingress_divided_by_16_cables": 0.7138178010921559,
+      "maximum_destination_group_ingress_divided_by_40_cables": 1.9194962230617905,
+      "maximum_source_board_egress_divided_by_16_cables": 0.5799169302078447,
+      "maximum_source_group_egress_divided_by_40_cables": 1.8047314209629592
+    }
+  },
+  "piggyback_weighted_tree": {
+    "classes": {
+      "inter_group": {
+        "average_load": 8034.8,
+        "maximum_load": 9048.0,
+        "maximum_over_overall_average": 2.0751936838994323,
+        "physical_directed_cables": 1280
+      },
+      "intra_group": {
+        "average_load": 2689.7453835227275,
+        "maximum_load": 4682.0,
+        "maximum_over_overall_average": 1.0738347511071111,
+        "physical_directed_cables": 2816
+      },
+      "multiplicity_1": {
+        "average_load": 6452.7060546875,
+        "maximum_load": 9048.0,
+        "maximum_over_overall_average": 2.0751936838994323,
+        "physical_directed_cables": 2048
+      },
+      "multiplicity_2": {
+        "average_load": 2267.44384765625,
+        "maximum_load": 2723.0,
+        "maximum_over_overall_average": 0.624530548326498,
+        "physical_directed_cables": 2048
+      }
+    },
+    "overall_average_per_cable_load": 4360.074951171875,
+    "overall_maximum_over_average": 2.0751936838994323,
+    "overall_maximum_per_cable_load": 9048.0,
+    "top_10_directed_board_edges": [
+      {
+        "aggregate_load": 9048.0,
+        "destination": 9,
+        "destination_group": 1,
+        "multiplicity": 1,
+        "per_cable_load": 9048.0,
+        "scope": "inter_group",
+        "source": 108,
+        "source_group": 13
+      },
+      {
+        "aggregate_load": 8793.0,
+        "destination": 12,
+        "destination_group": 1,
+        "multiplicity": 1,
+        "per_cable_load": 8793.0,
+        "scope": "inter_group",
+        "source": 81,
+        "source_group": 10
+      },
+      {
+        "aggregate_load": 8789.0,
+        "destination": 9,
+        "destination_group": 1,
+        "multiplicity": 1,
+        "per_cable_load": 8789.0,
+        "scope": "inter_group",
+        "source": 229,
+        "source_group": 28
+      },
+      {
+        "aggregate_load": 8749.0,
+        "destination": 9,
+        "destination_group": 1,
+        "multiplicity": 1,
+        "per_cable_load": 8749.0,
+        "scope": "inter_group",
+        "source": 254,
+        "source_group": 31
+      },
+      {
+        "aggregate_load": 8701.0,
+        "destination": 12,
+        "destination_group": 1,
+        "multiplicity": 1,
+        "per_cable_load": 8701.0,
+        "scope": "inter_group",
+        "source": 176,
+        "source_group": 22
+      },
+      {
+        "aggregate_load": 8687.0,
+        "destination": 9,
+        "destination_group": 1,
+        "multiplicity": 1,
+        "per_cable_load": 8687.0,
+        "scope": "inter_group",
+        "source": 155,
+        "source_group": 19
+      },
+      {
+        "aggregate_load": 8642.0,
+        "destination": 63,
+        "destination_group": 7,
+        "multiplicity": 1,
+        "per_cable_load": 8642.0,
+        "scope": "inter_group",
+        "source": 89,
+        "source_group": 11
+      },
+      {
+        "aggregate_load": 8593.0,
+        "destination": 12,
+        "destination_group": 1,
+        "multiplicity": 1,
+        "per_cable_load": 8593.0,
+        "scope": "inter_group",
+        "source": 47,
+        "source_group": 5
+      },
+      {
+        "aggregate_load": 8585.0,
+        "destination": 75,
+        "destination_group": 9,
+        "multiplicity": 1,
+        "per_cable_load": 8585.0,
+        "scope": "inter_group",
+        "source": 193,
+        "source_group": 24
+      },
+      {
+        "aggregate_load": 8576.0,
+        "destination": 210,
+        "destination_group": 26,
+        "multiplicity": 1,
+        "per_cable_load": 8576.0,
+        "scope": "inter_group",
+        "source": 186,
+        "source_group": 23
+      }
+    ],
+    "flat_direct_demand_reference_over_overall_average": {
+      "maximum_destination_board_ingress_divided_by_16_cables": 0.7137348634714621,
+      "maximum_destination_group_ingress_divided_by_40_cables": 1.919273199134077,
+      "maximum_source_board_egress_divided_by_16_cables": 0.579849550366213,
+      "maximum_source_group_egress_divided_by_40_cables": 1.8045217314177882
+    }
+  }
+}

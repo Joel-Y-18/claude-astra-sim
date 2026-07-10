@@ -1,0 +1,10 @@
+category,label,top_k,maximum_per_cable_load,no_optimization_maximum,normalized_maximum_load
+no_optimization,No optimization,8,15461.0,15461.0,1.0
+no_optimization,No optimization,10,19290.0,19290.0,1.0
+no_optimization,No optimization,12,23088.0,23088.0,1.0
+piggyback_only,BW-tax relaying,8,11186.0,15461.0,0.7234978332578746
+piggyback_only,BW-tax relaying,10,13317.0,19290.0,0.6903576982892691
+piggyback_only,BW-tax relaying,12,15376.0,23088.0,0.665973665973666
+piggyback_weighted_tree,Relay + load balancing,8,9048.0,15461.0,0.5852144104521053
+piggyback_weighted_tree,Relay + load balancing,10,10513.0,19290.0,0.5449974079834111
+piggyback_weighted_tree,Relay + load balancing,12,12170.0,23088.0,0.5271136521136521

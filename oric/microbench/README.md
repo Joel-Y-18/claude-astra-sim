@@ -28,6 +28,7 @@ oric/microbench/
     paper/                      # paper framing and related-work notes
     versions/                   # version docs and cumulative research log
   inference/                    # origin-faithful 32-rank batch sweep; 16/64 sensitivities
+  boardfly/                     # 256-board hierarchical capacitated-graph routing study
   relay_overhead/               # real-GPU relay latency, warp, and SM study
   README.md                     # this file
 ```
@@ -46,6 +47,10 @@ The matrix is a reproducibility target and has not yet been run at full scale;
 the completed V5.4 table is a one-seed uniform-traffic reference.
 The real-GPU software-cost methodology is in
 [`relay_overhead/GPU_OVERHEAD_STUDY.md`](relay_overhead/GPU_OVERHEAD_STUDY.md).
+The analytical 256-board hierarchical-topology experiment is in
+[`boardfly/README.md`](boardfly/README.md); it reports bandwidth tax and
+maximum physical-link load for independent routing, BW-tax relaying, and
+weighted tree load balancing.
 Inference-shaped decode and prefill sweeps are in
 [`inference/README.md`](inference/README.md); they remove training capacity
 inflation, sweep local serving batch sizes, and report paired switch/expander

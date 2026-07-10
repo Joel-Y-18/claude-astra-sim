@@ -280,6 +280,7 @@ def load_adjacency(routes_file: str, ep_size: int) -> Dict[int, Set[int]]:
 #        that subset).
 LpWeights = Dict[Tuple[int, int, Tuple[int, ...]], Dict[int, float]]
 LinkWeights = Dict[Tuple[int, int], float]
+LinkCosts = Dict[Tuple[int, int], float]
 
 
 def load_lp_weights(path: str) -> LpWeights:
@@ -324,6 +325,26 @@ def load_link_weights(path: str) -> LinkWeights:
     for key, value in data.get("link_weights", {}).items():
         left, right = key.split("->", 1)
         out[(int(left), int(right))] = float(value)
+    return out
+
+
+def load_link_costs(path: str) -> LinkCosts:
+    """Load per-directed-link congestion costs for weighted local balancing.
+
+    Unlike ``link_weights`` (where a larger value means "select more often"),
+    a larger ``link_costs`` value means that the edge is globally expensive.
+    Runtime path tie-breaks minimize projected source-local load multiplied by
+    this cost.
+    """
+    with open(path, "r") as f:
+        data = json.load(f)
+    out: LinkCosts = {}
+    for key, value in data.get("link_costs", {}).items():
+        left, right = key.split("->", 1)
+        cost = float(value)
+        if cost <= 0:
+            raise ValueError(f"link cost must be positive: {key}={value}")
+        out[(int(left), int(right))] = cost
     return out
 
 
@@ -473,11 +494,23 @@ def _per_source_distribution(
     external_matrix: Optional[np.ndarray],
     dist_permutation: Optional[np.ndarray],
     dirichlet_alpha: float,
+    extrapolate_external_experts: bool = False,
 ) -> np.ndarray:
     """Return a (num_experts,) probability vector for this source rank."""
     if distribution == "file" and external_matrix is not None:
         matrix_src_idx = src_idx % external_matrix.shape[0]
         original = external_matrix[matrix_src_idx].astype(np.float64)
+        if original.size != num_experts:
+            if (not extrapolate_external_experts
+                    or num_experts % original.size != 0):
+                raise ValueError(
+                    f"cannot map {original.size} file experts to {num_experts}"
+                )
+            # Repeat the measured expert profile across the larger expert
+            # namespace, matching MLSynth's established tile/truncate
+            # extrapolation. The seeded permutation below prevents each
+            # repeated 64-expert block from mapping to one contiguous server.
+            original = np.tile(original, num_experts // original.size)
         shuffled = original[dist_permutation]
         return shuffled / shuffled.sum()
     if distribution == "uniform":
@@ -503,6 +536,9 @@ def compute_per_token_routing(
     staged_path_policy: str = "interleaved_rr",
     max_hops: int = 3,
     source_2hop_before_relay_2hop: bool = False,
+    extrapolate_external_experts: bool = False,
+    link_costs: Optional[LinkCosts] = None,
+    retain_token_routes: bool = True,
 ) -> RoutingResult:
     """Run the per-token routing simulation and aggregate counts.
 
@@ -569,6 +605,20 @@ def compute_per_token_routing(
     route_rng = np.random.default_rng(seed ^ 0x5EED1234)
     py_rng = random.Random(seed ^ 0xA5A5A5A5)
 
+    # Shortest-path sets depend only on the fixed topology and hop cap, not on
+    # tokens or routing state. Generalized lookahead consults the same pairs
+    # many times, so memoizing them removes a large amount of repeated BFS
+    # work without changing path ordering or any tie-break decision.
+    shortest_path_cache: Dict[Tuple[int, int, int], List[List[int]]] = {}
+
+    def cached_shortest_paths(src: int, dst: int, hop_cap: int) -> List[List[int]]:
+        key = (src, dst, hop_cap)
+        paths = shortest_path_cache.get(key)
+        if paths is None:
+            paths = shortest_paths_up_to(adjacency, src, dst, hop_cap)
+            shortest_path_cache[key] = paths
+        return paths
+
     # File-mode: shuffle which distribution column maps to which expert (per layer).
     dist_permutation = None
     if distribution == "file" and external_matrix is not None:
@@ -615,7 +665,8 @@ def compute_per_token_routing(
     subset_load: Optional[Dict[Tuple[int, int, Tuple[int, ...]], Dict[int, int]]] = (
         {} if mid_policy in ("subset_lp", "subset_lp_rr", "subset_lp_nosplit") else None
     )
-    if mid_policy in ("subset_lp", "subset_lp_rr", "subset_lp_nosplit") and not lp_weights:
+    if (mid_policy in ("subset_lp", "subset_lp_rr", "subset_lp_nosplit")
+            and not (lp_weights or link_weights)):
         raise ValueError(f"--mid-policy={mid_policy} requires --lp-weights-file")
     # Per-rank expert-application count. Includes local picks (A == r) — a
     # rank's FFN compute time covers tokens it received over the wire AND
@@ -636,8 +687,17 @@ def compute_per_token_routing(
     local_load_policies = {
         "source_local_edge_balance",
         "source_local_edge_balance_lookahead",
+        "source_local_weighted_edge_balance_lookahead",
     }
     lookahead_policies.add("source_local_edge_balance_lookahead")
+    lookahead_policies.add("source_local_weighted_edge_balance_lookahead")
+    weighted_local_policy = (
+        staged_path_policy == "source_local_weighted_edge_balance_lookahead"
+    )
+    if weighted_local_policy and not link_costs:
+        raise ValueError(
+            "source_local_weighted_edge_balance_lookahead requires link_costs"
+        )
     joint_onehop_policies = {
         "interleaved_rr_joint_onehop_weighted",
         "interleaved_rr_joint_onehop_least_loaded",
@@ -667,9 +727,33 @@ def compute_per_token_routing(
         # global link-load oracle (``online_edge_load`` below is retained only
         # for the explicitly named centralized-oracle experiment).
         source_local_edge_load: Dict[Tuple[int, int], int] = defaultdict(int)
+
+        def projected_edge_cost(edge: Tuple[int, int]) -> float:
+            """Source-private projected load, biased by a static global cost."""
+            return (
+                (source_local_edge_load[edge] + 1)
+                * (link_costs or {}).get(edge, 1.0)
+            )
+
+        def projected_path_score(
+            path: List[int],
+        ) -> Tuple[float, float, Tuple[int, ...]]:
+            if weighted_local_policy:
+                projected = [
+                    projected_edge_cost((src, dst))
+                    for src, dst in zip(path, path[1:])
+                ]
+            else:
+                projected = [
+                    float(source_local_edge_load[(src, dst)] + 1)
+                    for src, dst in zip(path, path[1:])
+                ]
+            return max(projected), sum(projected), tuple(path)
+
         probs = _per_source_distribution(
             A, ep_size, num_experts, distribution, rng,
             external_matrix, dist_permutation, dirichlet_alpha,
+            extrapolate_external_experts,
         )
         # GPU-level mass for mass-weighted mid policy.
         gpu_mass = np.bincount(expert_to_gpu, weights=probs, minlength=ep_size)
@@ -684,10 +768,41 @@ def compute_per_token_routing(
         # (`top-K of log p + Gumbel(0)`) — provably the K-of-N
         # weighted-without-replacement marginal distribution and one
         # vectorised numpy call instead of a per-token Python loop.
-        gumbel = -np.log(-np.log(rng.uniform(low=1e-30, high=1.0,
-                                             size=(tokens_per_rank, num_experts))))
-        scores = np.log(probs + 1e-30)[None, :] + gumbel
-        expert_picks = np.argpartition(-scores, top_k - 1, axis=1)[:, :top_k]
+        if (distribution == "file" and extrapolate_external_experts
+                and external_matrix is not None
+                and external_matrix.shape[1] < num_experts):
+            # A dense Gumbel matrix is prohibitive for 32K experts. Draw from
+            # the tiled distribution and reject duplicate experts within each
+            # token. Sequential rejection is the same weighted-without-
+            # replacement distribution as Gumbel top-k, while using O(T*K)
+            # samples rather than O(T*E) samples.
+            expert_picks = rng.choice(
+                num_experts,
+                size=(tokens_per_rank, top_k),
+                replace=True,
+                p=probs,
+            )
+            duplicate_rows = np.flatnonzero(
+                np.array([
+                    len(set(int(value) for value in row)) != top_k
+                    for row in expert_picks
+                ])
+            )
+            for token in duplicate_rows:
+                seen: Set[int] = set()
+                for position in range(top_k):
+                    expert = int(expert_picks[token, position])
+                    while expert in seen:
+                        expert = int(rng.choice(num_experts, p=probs))
+                    expert_picks[token, position] = expert
+                    seen.add(expert)
+        else:
+            gumbel = -np.log(-np.log(rng.uniform(
+                low=1e-30, high=1.0,
+                size=(tokens_per_rank, num_experts),
+            )))
+            scores = np.log(probs + 1e-30)[None, :] + gumbel
+            expert_picks = np.argpartition(-scores, top_k - 1, axis=1)[:, :top_k]
         # Per-token destination-GPU sets.
         gpu_picks = expert_to_gpu[expert_picks]  # (T, K)
 
@@ -699,6 +814,11 @@ def compute_per_token_routing(
             expert_apps_per_rank[r] += int(rank_app_counts[r])
 
         nA = adjacency.get(A, set())
+        # Exact no-opt traces revisit the same (source, destination) pair for
+        # many tokens. Cache its ordered shortest paths for this source; this
+        # preserves the round-robin sequence while avoiding repeated graph
+        # searches during large HGX trace generation.
+        noopt_ordered_paths: Dict[int, List[List[int]]] = {}
 
         def set_mask(nodes: Set[int]) -> int:
             mask = 0
@@ -779,7 +899,24 @@ def compute_per_token_routing(
             subset_key = tuple(candidates)
             relay_probs = lp_weights.get((A, C, subset_key))
             if relay_probs is None:
-                return py_rng.choice(candidates)
+                # Degree-8 artifacts historically serialized every candidate
+                # subset. That representation is exponential and impossible
+                # for degree-64 HGX graphs. The serialized probabilities were
+                # simply per-link weights normalized within the runtime
+                # subset, so derive the exact same distribution on demand
+                # when only the compact link-weight table is present.
+                raw = {
+                    d: max((link_weights or {}).get((d, C), 0.0), 0.0)
+                    for d in candidates
+                }
+                total = sum(raw.values())
+                if total <= 0:
+                    return py_rng.choice(candidates)
+                relay_probs = {
+                    d: weight / total
+                    for d, weight in raw.items()
+                    if weight > 1e-12
+                }
             positive = [d for d in candidates if relay_probs.get(d, 0.0) > 1e-12]
             if len(positive) == 1:
                 return positive[0]
@@ -889,14 +1026,7 @@ def compute_per_token_routing(
             if staged_path_policy == "firsthop_rr_weighted":
                 return choose_path_firsthop_weighted(key, paths, by_start)
             if staged_path_policy in local_load_policies:
-                def path_score(path: List[int]) -> Tuple[int, int, Tuple[int, ...]]:
-                    projected = [
-                        source_local_edge_load[(src, dst)] + 1
-                        for src, dst in zip(path, path[1:])
-                    ]
-                    return max(projected), sum(projected), tuple(path)
-
-                return min(paths, key=path_score)
+                return min(paths, key=projected_path_score)
             # The one-hop-only weighted policy deliberately shares this full
             # path round-robin with the unweighted policy. Its weights are
             # consulted only by the free one-hop branch.
@@ -973,11 +1103,14 @@ def compute_per_token_routing(
                         direct_count[A][C] += 1
                     else:
                         multi_count[A][C] += 1
-                    paths = shortest_paths_up_to(adjacency, A, C, max_hops)
-                    if not paths:
+                    ordered = noopt_ordered_paths.get(C)
+                    if ordered is None:
+                        paths = cached_shortest_paths(A, C, max_hops)
+                        ordered = interleave_by_first_hop(paths) if paths else []
+                        noopt_ordered_paths[C] = ordered
+                    if not ordered:
                         route_case_counts["unresolved"] += 1
                         continue
-                    ordered = interleave_by_first_hop(paths)
                     key = ("noopt", A, C)
                     path = ordered[path_rr_next[key] % len(ordered)]
                     path_rr_next[key] += 1
@@ -985,7 +1118,8 @@ def compute_per_token_routing(
                     route_case_counts[f"noopt_{len(path) - 1}hop"] += 1
                     for hop, (src, dst) in enumerate(zip(path, path[1:]), 1):
                         route_case_edge_counts[f"noopt_hop{hop}"][(src, dst)] += 1
-                token_noopt_paths[A][t] = tuple(noopt_paths)
+                if retain_token_routes:
+                    token_noopt_paths[A][t] = tuple(noopt_paths)
                 continue
 
             if exp_dispatch_mode == "piggyback_generalized":
@@ -1064,8 +1198,24 @@ def compute_per_token_routing(
                             if option[score_index] == best_score
                         )
                         key = ("lookahead1", staged_path_policy, A)
-                        selected = tied[path_rr_next[key] % len(tied)]
-                        path_rr_next[key] += 1
+                        if weighted_local_policy:
+                            # Preserve lookahead's coverage objective. Among
+                            # equally useful destinations, prefer the one whose
+                            # best available final link has the lowest weighted
+                            # projected source-local load.
+                            selected = min(
+                                tied,
+                                key=lambda option: (
+                                    min(
+                                        projected_edge_cost((relay, option[2]))
+                                        for relay in option[3]
+                                    ),
+                                    option[2],
+                                ),
+                            )
+                        else:
+                            selected = tied[path_rr_next[key] % len(tied)]
+                            path_rr_next[key] += 1
                         selected_new_one_hop, selected_distance_reduction, best_C, best_candidates = selected
                         route_case_option_counts["lookahead_runtime"][
                             "one_hop_destinations_scored"
@@ -1088,13 +1238,20 @@ def compute_per_token_routing(
                             relay = tied[path_rr_next[key] % len(tied)]
                             path_rr_next[key] += 1
                         elif staged_path_policy in local_load_policies:
-                            minimum = min(
-                                source_local_edge_load[(candidate, best_C)]
-                                for candidate in best_candidates
+                            relay_score = (
+                                (lambda candidate: projected_edge_cost(
+                                    (candidate, best_C)
+                                ))
+                                if weighted_local_policy
+                                else (lambda candidate: float(
+                                    source_local_edge_load[(candidate, best_C)]
+                                ))
                             )
+                            minimum = min(relay_score(candidate)
+                                          for candidate in best_candidates)
                             tied = [
                                 candidate for candidate in best_candidates
-                                if source_local_edge_load[(candidate, best_C)] == minimum
+                                if relay_score(candidate) == minimum
                             ]
                             key = ("source_local_free1", A, best_C,
                                    tuple(best_candidates))
@@ -1216,24 +1373,19 @@ def compute_per_token_routing(
                             if staged_path_policy in local_load_policies:
                                 def action_load_score(
                                     action: Tuple[int, int, int, int, Tuple[int, ...]]
-                                ) -> Tuple[int, int, Tuple[int, ...]]:
+                                ) -> Tuple[float, float, Tuple[int, ...]]:
                                     _new, _reduction, destination, middle, starts = action
                                     best_start = min(
                                         starts,
-                                        key=lambda holder: (
-                                            max(source_local_edge_load[(holder, middle)] + 1,
-                                                source_local_edge_load[(middle, destination)] + 1),
-                                            source_local_edge_load[(holder, middle)]
-                                            + source_local_edge_load[(middle, destination)] + 2,
-                                            holder,
+                                        key=lambda holder: projected_path_score(
+                                            [holder, middle, destination]
                                         ),
                                     )
-                                    return (
-                                        max(source_local_edge_load[(best_start, middle)] + 1,
-                                            source_local_edge_load[(middle, destination)] + 1),
-                                        source_local_edge_load[(best_start, middle)]
-                                        + source_local_edge_load[(middle, destination)] + 2,
-                                        (destination, middle, best_start),
+                                    score = projected_path_score(
+                                        [best_start, middle, destination]
+                                    )
+                                    return score[0], score[1], (
+                                        destination, middle, best_start
                                     )
 
                                 selected = min(tied, key=action_load_score)
@@ -1247,12 +1399,8 @@ def compute_per_token_routing(
                             if staged_path_policy in local_load_policies:
                                 start = min(
                                     starts,
-                                    key=lambda holder: (
-                                        max(source_local_edge_load[(holder, mid)] + 1,
-                                            source_local_edge_load[(mid, best_C)] + 1),
-                                        source_local_edge_load[(holder, mid)]
-                                        + source_local_edge_load[(mid, best_C)] + 2,
-                                        holder,
+                                    key=lambda holder: projected_path_score(
+                                        [holder, mid, best_C]
                                     ),
                                 )
                             else:
@@ -1289,7 +1437,7 @@ def compute_per_token_routing(
                         best_paths = []
                         for C in sorted(remaining):
                             paths = [
-                                path for path in shortest_paths_up_to(adjacency, A, C, 2)
+                                path for path in cached_shortest_paths(A, C, 2)
                                 if len(path) == 3
                             ]
                             if paths and (
@@ -1317,7 +1465,7 @@ def compute_per_token_routing(
                     for C in sorted(remaining):
                         paths: List[List[int]] = []
                         for relay in sorted(reached):
-                            for path in shortest_paths_up_to(adjacency, relay, C, 2):
+                            for path in cached_shortest_paths(relay, C, 2):
                                 if len(path) == 3:
                                     paths.append(path)
                         if paths and (
@@ -1342,7 +1490,7 @@ def compute_per_token_routing(
                     # residual shortest path from A, capped at max_hops.
                     residual_options: List[Tuple[int, int, int, List[List[int]]]] = []
                     for C in sorted(remaining):
-                        paths = shortest_paths_up_to(adjacency, A, C, max_hops)
+                        paths = cached_shortest_paths(A, C, max_hops)
                         if not paths:
                             continue
                         hops = len(paths[0]) - 1
@@ -1367,7 +1515,8 @@ def compute_per_token_routing(
                         route_case_option_counts[f"residual_{hops}hop"]["chosen_relay_hops_to_dest=1"] += 1
                     elif hops == 2:
                         route_case_option_counts[f"residual_{hops}hop"]["chosen_relay_hops_to_dest=1"] += 1
-                token_tree_edges[A][t] = tuple(active_tree_edges)
+                if retain_token_routes:
+                    token_tree_edges[A][t] = tuple(active_tree_edges)
                 continue
 
             if exp_dispatch_mode in ("piggyback_staged", "piggyback_staged_mid"):
@@ -1379,6 +1528,8 @@ def compute_per_token_routing(
                     total_count[A][C] += 1
                     if C in nA:
                         direct_count[A][C] += 1
+                        route_case_counts["direct"] += 1
+                        route_case_edge_counts["direct_hop1"][(A, C)] += 1
                         reached.add(C)
                         reached_from[C] = None
                         reached_stage[C] = 0
@@ -1417,6 +1568,26 @@ def compute_per_token_routing(
 
                     D = choose_relay(best_C, best_candidates, is_case1)
                     forward_count[A][D][best_C] += 1
+                    if is_case1:
+                        route_case = "residual_2hop"
+                        route_case_option_counts[route_case][
+                            f"relays={len(best_candidates)}"
+                        ] += 1
+                        route_case_edge_counts[f"{route_case}_hop2"][
+                            (D, best_C)
+                        ] += 1
+                    else:
+                        route_case = "free_1hop"
+                        route_case_option_counts[route_case][
+                            f"relays={len(best_candidates)}"
+                        ] += 1
+                        route_case_option_counts[route_case][
+                            f"reached_nodes={len(reached)}"
+                        ] += 1
+                        route_case_edge_counts[f"{route_case}_hop1"][
+                            (D, best_C)
+                        ] += 1
+                    route_case_counts[route_case] += 1
                     forward_stage_count[A][D][best_C][
                         reached_stage.get(D, 0) + 2
                     ] += 1
@@ -1427,6 +1598,10 @@ def compute_per_token_routing(
                         ] += 1
                     if D not in reached and D not in residual_D_seen:
                         residual_count[A][D] += 1
+                        if is_case1:
+                            route_case_edge_counts[
+                                "residual_2hop_hop1"
+                            ][(A, D)] += 1
                         residual_D_seen.add(D)
                     if is_case1 and exp_dispatch_mode == "piggyback_staged_mid":
                         reached.add(D)
@@ -2371,6 +2546,16 @@ def parse_args() -> argparse.Namespace:
                     help="Path to the rank-x-expert traffic matrix JSON. "
                          "Default: DSv3 256-expert matrix. "
                          "If num_experts mismatches the file, falls back to uniform.")
+    ap.add_argument(
+        "--extrapolate-file-distribution",
+        action="store_true",
+        help=(
+            "Explicitly tile a smaller file's expert columns to num_experts "
+            "and repeat its source rows modulo the file rank count. The "
+            "expert columns are then permuted once per seed. This avoids a "
+            "silent uniform fallback in large HGX experiments."
+        ),
+    )
     ap.add_argument("--dirichlet-alpha", type=float, default=1e6,
                     help="Dirichlet alpha for the 'uniform' mode (high alpha = near-uniform).")
     ap.add_argument("--routes-file",
@@ -2408,6 +2593,16 @@ def parse_args() -> argparse.Namespace:
                          "--mid-policy=subset_lp_rr, or "
                          "--mid-policy=subset_lp_nosplit. Must be generated "
                          "for the selected topology, top-k, and dispatch mode.")
+    ap.add_argument(
+        "--link-costs-file",
+        default=None,
+        help=(
+            "JSON directed-link congestion costs for "
+            "--staged-path-policy=source_local_weighted_edge_balance_lookahead. "
+            "Higher costs make a link less attractive when lookahead choices "
+            "are otherwise equivalent."
+        ),
+    )
     ap.add_argument("--seed", type=lambda s: int(s, 0), default=0xdeadbeef,
                     help="RNG seed for token-router sampling AND mid-forwarder choice. "
                          "Vary this to measure run-to-run variance under the same "
@@ -2451,7 +2646,8 @@ def parse_args() -> argparse.Namespace:
                              "lookahead_new_onehop",
                              "lookahead_distance_reduction",
                              "source_local_edge_balance",
-                             "source_local_edge_balance_lookahead"),
+                             "source_local_edge_balance_lookahead",
+                             "source_local_weighted_edge_balance_lookahead"),
                     default="interleaved_rr",
                     help="Only used by --exp-dispatch-mode=piggyback_generalized. "
                          "'interleaved_rr' round-robins full shortest paths "
@@ -2475,7 +2671,10 @@ def parse_args() -> argparse.Namespace:
                          "only by the originating GPU. The '_lookahead' "
                          "variant combines those local counters with "
                          "token-local remaining-hop lookahead; neither sees "
-                         "traffic originated by another GPU.")
+                         "traffic originated by another GPU. The weighted "
+                         "variant additionally multiplies projected local "
+                         "load by static trained directed-link costs when "
+                         "lookahead choices are tied.")
     ap.add_argument("--max-hop-depth", type=int, default=3,
                     help="Maximum residual path length for generalized staged "
                          "routing. Default 3; values above 3 are not intended "
@@ -2519,7 +2718,11 @@ def parse_args() -> argparse.Namespace:
     return ap.parse_args()
 
 
-def load_external_matrix(path: str, num_experts: int) -> Optional[np.ndarray]:
+def load_external_matrix(
+    path: str,
+    num_experts: int,
+    allow_expert_extrapolation: bool = False,
+) -> Optional[np.ndarray]:
     """Load a traffic matrix file. Uses 'all_iterations' if available, otherwise
     averages across per-iteration matrices in 'traffic_matrices'.
 
@@ -2533,7 +2736,12 @@ def load_external_matrix(path: str, num_experts: int) -> Optional[np.ndarray]:
         data = json.load(f)
     num_ranks = data.get("num_ranks")
     nexp = data.get("num_experts")
-    if nexp != num_experts:
+    if nexp != num_experts and not (
+        allow_expert_extrapolation
+        and isinstance(nexp, int)
+        and nexp > 0
+        and num_experts % nexp == 0
+    ):
         print(f"[warn] distribution file has {nexp} experts, microbench wants {num_experts}; "
               f"ignoring (using uniform fallback)", file=sys.stderr)
         return None
@@ -2546,8 +2754,9 @@ def load_external_matrix(path: str, num_experts: int) -> Optional[np.ndarray]:
         if not per_iter:
             return None
         matrix = np.mean(per_iter, axis=0)
-    if matrix.shape != (num_ranks, num_experts):
-        print(f"[warn] expected matrix shape ({num_ranks}, {num_experts}), got {matrix.shape}",
+    expected_experts = nexp if allow_expert_extrapolation else num_experts
+    if matrix.shape != (num_ranks, expected_experts):
+        print(f"[warn] expected matrix shape ({num_ranks}, {expected_experts}), got {matrix.shape}",
               file=sys.stderr)
         return None
     row_sum = matrix.sum(axis=1, keepdims=True)
@@ -2626,7 +2835,11 @@ def main() -> int:
     # Distribution: external matrix or pure Dirichlet/uniform.
     external_matrix = None
     if args.token_distribution == "file":
-        external_matrix = load_external_matrix(args.distribution_file, args.num_experts)
+        external_matrix = load_external_matrix(
+            args.distribution_file,
+            args.num_experts,
+            allow_expert_extrapolation=args.extrapolate_file_distribution,
+        )
         if external_matrix is None:
             print(f"[info] falling back to uniform Dirichlet because matrix didn't load", file=sys.stderr)
             args.token_distribution = "uniform"
@@ -2657,6 +2870,12 @@ def main() -> int:
         f"{logical_bytes_per_token} bytes/logical token)"
     )
     print(f"  dist:       {args.token_distribution}")
+    if args.token_distribution == "file" and args.extrapolate_file_distribution:
+        print(
+            f"  dist map:   {external_matrix.shape[0]} source profiles x "
+            f"{external_matrix.shape[1]} expert profiles tiled to "
+            f"{args.ep_size} x {args.num_experts}"
+        )
     print(f"  mid:        {args.mid_policy}")
     if args.exp_dispatch_mode == "piggyback_generalized":
         print(f"  path pol:   {args.staged_path_policy} (max_hops={args.max_hop_depth})")
@@ -2686,6 +2905,7 @@ def main() -> int:
 
     lp_weights: Optional[LpWeights] = None
     link_weights: Optional[LinkWeights] = None
+    link_costs: Optional[LinkCosts] = None
     if args.lp_weights_file:
         lp_weights = load_lp_weights(args.lp_weights_file)
         link_weights = load_link_weights(args.lp_weights_file)
@@ -2693,6 +2913,13 @@ def main() -> int:
               f"{os.path.relpath(args.lp_weights_file, _REPO_ROOT)} "
               f"({len(lp_weights)} subset entries, "
               f"{len(link_weights)} link weights)")
+    if args.link_costs_file:
+        link_costs = load_link_costs(args.link_costs_file)
+        print(
+            f"  link costs: "
+            f"{os.path.relpath(args.link_costs_file, _REPO_ROOT)} "
+            f"({len(link_costs)} directed edges)"
+        )
     if args.mid_policy in ("subset_lp", "subset_lp_rr", "subset_lp_nosplit"):
         if not args.lp_weights_file:
             raise SystemExit(
@@ -2707,6 +2934,13 @@ def main() -> int:
             and not args.lp_weights_file):
         print(f"[warn] {args.staged_path_policy} has no --lp-weights-file; "
               "weighted choices fall back to round-robin.", file=sys.stderr)
+    if (args.staged_path_policy
+            == "source_local_weighted_edge_balance_lookahead"
+            and not args.link_costs_file):
+        raise SystemExit(
+            "--staged-path-policy=source_local_weighted_edge_balance_lookahead "
+            "requires --link-costs-file"
+        )
 
     R = compute_per_token_routing(
         ep_size=args.ep_size,
@@ -2726,6 +2960,8 @@ def main() -> int:
         staged_path_policy=args.staged_path_policy,
         max_hops=args.max_hop_depth,
         source_2hop_before_relay_2hop=args.source_2hop_before_relay_2hop,
+        extrapolate_external_experts=args.extrapolate_file_distribution,
+        link_costs=link_costs,
     )
 
     validate_reverse_combine(R, args.exp_dispatch_mode, args.exp_combine_mode)
@@ -2848,8 +3084,28 @@ def main() -> int:
         "bytes_per_token": logical_bytes_per_token,
         "bytes_per_routing_sample": bytes_per_routing_sample,
         "token_distribution": args.token_distribution,
+        "distribution_file": os.path.relpath(args.distribution_file, _REPO_ROOT),
+        "file_distribution_extrapolation": (
+            {
+                "enabled": True,
+                "source_profiles": int(external_matrix.shape[0]),
+                "source_expert_profiles": int(external_matrix.shape[1]),
+                "target_ranks": args.ep_size,
+                "target_experts": args.num_experts,
+                "source_row_mapping": "rank modulo source_profiles",
+                "expert_mapping": "tile then seeded permutation",
+            }
+            if args.token_distribution == "file"
+            and args.extrapolate_file_distribution
+            and external_matrix is not None
+            else {"enabled": False}
+        ),
         "mid_policy": args.mid_policy,
         "staged_path_policy": args.staged_path_policy,
+        "link_costs_file": (
+            os.path.relpath(args.link_costs_file, _REPO_ROOT)
+            if args.link_costs_file else None
+        ),
         "max_hop_depth": args.max_hop_depth,
         "routes_file": os.path.relpath(args.routes_file, _REPO_ROOT),
         "seed": args.seed,

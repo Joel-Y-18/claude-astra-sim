@@ -1,0 +1,79 @@
+{
+  "configuration": {
+    "distribution_file": "extern/MLSynth/distribution_files/traffic_matrix_256experts_per_iteration.json",
+    "evaluation_seeds": [
+      3735928559
+    ],
+    "link_model": "perfect striping over parallel physical cables",
+    "metrics": [
+      "bandwidth_tax",
+      "per_cable_load_spread"
+    ],
+    "nodes": 256,
+    "num_experts": 1024,
+    "tokens_per_node": 5120,
+    "top_k": [
+      8
+    ],
+    "topology": "oric/microbench/boardfly/generated/boardfly_256b_32g_seedb04df17.json",
+    "traffic": "file distribution tiled from 256 to 1024 experts",
+    "training_seeds": [
+      195948557
+    ],
+    "training_tokens_per_node": 512,
+    "weight_training_iterations": 5
+  },
+  "results": [
+    {
+      "average_per_cable_load": 6519.466796875,
+      "bandwidth_tax": 2.583110446281625,
+      "category": "no_optimization",
+      "evaluation_seconds": 221.1170570831746,
+      "maximum_over_average_per_cable_load": 2.371512959834534,
+      "maximum_per_cable_load": 15461.0,
+      "num_experts": 1024,
+      "p99_over_average_per_cable_load": 2.1705992899270727,
+      "physical_directed_cables": 4096,
+      "physical_hop_bytes_in_token_units": 26703736,
+      "seed": 3735928559,
+      "seed_hex": "0xdeadbeef",
+      "tokens_per_node": 5120,
+      "top_k": 8
+    },
+    {
+      "average_per_cable_load": 4359.568359375,
+      "bandwidth_tax": 1.7273263168973116,
+      "category": "piggyback_only",
+      "evaluation_seconds": 221.1170570831746,
+      "maximum_over_average_per_cable_load": 2.5658503498276732,
+      "maximum_per_cable_load": 11186.0,
+      "num_experts": 1024,
+      "p99_over_average_per_cable_load": 2.207133644161841,
+      "physical_directed_cables": 4096,
+      "physical_hop_bytes_in_token_units": 17856792,
+      "seed": 3735928559,
+      "seed_hex": "0xdeadbeef",
+      "tokens_per_node": 5120,
+      "top_k": 8
+    },
+    {
+      "average_per_cable_load": 4360.074951171875,
+      "bandwidth_tax": 1.727527036159067,
+      "category": "piggyback_weighted_tree",
+      "evaluation_seconds": 259.85379016702063,
+      "maximum_over_average_per_cable_load": 2.0751936838994323,
+      "maximum_per_cable_load": 9048.0,
+      "num_experts": 1024,
+      "p99_over_average_per_cable_load": 1.9394276691796852,
+      "physical_directed_cables": 4096,
+      "physical_hop_bytes_in_token_units": 17858867,
+      "seed": 3735928559,
+      "seed_hex": "0xdeadbeef",
+      "tokens_per_node": 5120,
+      "top_k": 8
+    }
+  ],
+  "weight_files": {
+    "8": "oric/microbench/boardfly/results/dispatch_5k/k8/weights/weighted_tree_k8.json"
+  }
+}
