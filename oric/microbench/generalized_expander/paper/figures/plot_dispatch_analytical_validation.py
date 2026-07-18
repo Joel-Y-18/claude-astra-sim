@@ -33,18 +33,15 @@ FULL_FORWARD = (
 FULL_FORWARD_OUTPUT = (
     PAPER_EVAL / "output/training_full_forward_16_32_64_degree8"
 )
-ANALYTICAL = {
-    16: PAPER_EVAL
-    / "output/analytical_dispatch_correlation_16_allk_5seeds/results.csv",
-    32: PAPER_EVAL
-    / "output/analytical_dispatch_correlation_32_allk_5seeds/results.csv",
-    64: PAPER_EVAL
-    / "output/analytical_dispatch_correlation_64_allk_3seeds/results.csv",
-}
-LEGACY_ANALYTICAL_64 = (
-    PAPER_EVAL
-    / "output/analytical_dispatch_correlation_64_allk_5seeds/results.csv"
+CORRELATION_ARTIFACTS = (
+    REPO
+    / "oric/microbench/reproducibility2/astra_analytical_correlation/"
+    "artifacts/mc1_t1000"
 )
+ANALYTICAL = {
+    size: CORRELATION_ARTIFACTS / str(size) / "results.csv"
+    for size in (16, 32, 64)
+}
 OUT = HERE / "requested_16_32_64/analytical_validation"
 
 SIZES = (16, 32, 64)
@@ -72,8 +69,6 @@ FULL_FORWARD_CATEGORY = {
     "Min-Hop Routing": "expander_no_opt",
     "BATON": "expander_weighted_tree_load_balancer",
 }
-COLOR = {"ASTRA-Sim": "#0173B2", "Analytical": "#DE8F05"}
-MARKER = {"ASTRA-Sim": "o", "Analytical": "s"}
 SYSTEM_COLOR = {"Min-Hop Routing": "#DE8F05", "BATON": "#0173B2"}
 
 
@@ -150,10 +145,7 @@ def plotted_rows() -> list[dict[str, float | int | str]]:
     rows: list[dict[str, float | int | str]] = []
 
     for size in SIZES:
-        analytical_path = ANALYTICAL[size]
-        if size == 64 and not analytical_path.exists():
-            analytical_path = LEGACY_ANALYTICAL_64
-        analytical = read_csv(analytical_path)
+        analytical = read_csv(ANALYTICAL[size])
         for top_k in TOP_KS:
             astra_reference, _ = astra_measurement(
                 frontier, degree_comparison, size, top_k, "Switch"
@@ -250,10 +242,7 @@ def plotted_full_moe_rows() -> list[dict[str, float | int | str]]:
     rows: list[dict[str, float | int | str]] = []
 
     for size in SIZES:
-        analytical_path = ANALYTICAL[size]
-        if size == 64 and not analytical_path.exists():
-            analytical_path = LEGACY_ANALYTICAL_64
-        analytical = read_csv(analytical_path)
+        analytical = read_csv(ANALYTICAL[size])
         for top_k in TOP_KS:
             astra_reference, _ = full_astra_measurement(
                 full_rows, size, top_k, "Switch"
@@ -331,68 +320,19 @@ def plotted_full_moe_rows() -> list[dict[str, float | int | str]]:
 def write_csv(path: Path, rows: list[dict[str, float | int | str]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(
+            handle, fieldnames=list(rows[0]), lineterminator="\n"
+        )
         writer.writeheader()
         writer.writerows(rows)
 
 
-def plot_case(
-    rows: list[dict[str, float | int | str]], size: int, top_k: int
-) -> None:
-    case_rows = [
-        row for row in rows if row["size"] == size and row["top_k"] == top_k
-    ]
-    fig, ax = plt.subplots(figsize=(5.8, 3.4))
-    x = range(len(SYSTEMS))
-    maximum = 0.0
-    for model in ("ASTRA-Sim", "Analytical"):
-        values = [
-            float(
-                only(
-                    [row for row in case_rows if row["model"] == model],
-                    system=system,
-                )["overhead_percent_vs_switch"]
-            )
-            for system in SYSTEMS
-        ]
-        maximum = max(maximum, *values)
-        ax.plot(
-            x,
-            values,
-            color=COLOR[model],
-            marker=MARKER[model],
-            markersize=7,
-            linewidth=2.2,
-            label=model,
-        )
-        for index, value in enumerate(values):
-            x_offset = -18 if model == "ASTRA-Sim" else 18
-            ax.annotate(
-                f"{value:.1f}%",
-                (index, value),
-                xytext=(x_offset, 7),
-                textcoords="offset points",
-                ha="center",
-                va="bottom",
-                fontsize=13,
-                color=COLOR[model],
-            )
-
-    ax.axhline(0.0, color="#555555", linestyle="--", linewidth=0.9)
-    ax.set_xticks(list(x), SYSTEMS)
-    ax.set_xlabel("Routing Policy")
-    ax.set_ylabel("Tail Time Overhead\nvs Switch [%]")
-    ax.set_ylim(0.0, maximum + 13.0)
-    ax.set_title(f"{size} GPUs, Top-k {top_k}: Analytical Validation")
-    ax.legend(frameon=False, loc="upper right")
-
-    stem = OUT / f"dispatch_overhead_astra_vs_analytical_{size}gpu_k{top_k}"
-    fig.tight_layout(pad=0.5)
-    fig.savefig(stem.with_suffix(".svg"), format="svg", bbox_inches="tight")
-    ax.set_title("")
-    fig.tight_layout(pad=0.5)
-    fig.savefig(stem.with_suffix(".pdf"), format="pdf", bbox_inches="tight")
-    plt.close(fig)
+def normalize_svg(path: Path) -> None:
+    """Remove generator-only trailing spaces without changing SVG semantics."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    path.write_text(
+        "\n".join(line.rstrip() for line in lines) + "\n", encoding="utf-8"
+    )
 
 
 def plot_combined(
@@ -496,18 +436,19 @@ def plot_combined(
 
     stem = OUT / stem_name
     fig.tight_layout(pad=0.5)
-    fig.savefig(stem.with_suffix(".svg"), format="svg", bbox_inches="tight")
+    svg_path = stem.with_suffix(".svg")
+    fig.savefig(svg_path, format="svg", bbox_inches="tight")
+    normalize_svg(svg_path)
     fig.savefig(stem.with_suffix(".pdf"), format="pdf", bbox_inches="tight")
     plt.close(fig)
 
 
 def main() -> None:
-    global ANALYTICAL, LEGACY_ANALYTICAL_64, OUT
+    global ANALYTICAL, OUT
     args = parse_args()
     if args.analytical_root is not None:
         root = args.analytical_root.resolve()
         ANALYTICAL = {size: root / str(size) / "results.csv" for size in SIZES}
-        LEGACY_ANALYTICAL_64 = ANALYTICAL[64]
     if args.output_dir is not None:
         OUT = args.output_dir.resolve()
 
@@ -531,18 +472,6 @@ def main() -> None:
     rows = plotted_rows()
     OUT.mkdir(parents=True, exist_ok=True)
     write_csv(OUT / "dispatch_overhead_astra_vs_analytical.csv", rows)
-    for size in SIZES:
-        for top_k in TOP_KS:
-            case_rows = [
-                row
-                for row in rows
-                if row["size"] == size and row["top_k"] == top_k
-            ]
-            write_csv(
-                OUT / f"dispatch_overhead_astra_vs_analytical_{size}gpu_k{top_k}.csv",
-                case_rows,
-            )
-            plot_case(rows, size, top_k)
     plot_combined(rows)
     full_moe_rows = plotted_full_moe_rows()
     write_csv(
