@@ -1,0 +1,10 @@
+case,nodes,degree,top_k,selected,selected_stage,selected_maximum_edge_load,selected_maximum_over_average_edge_load,stage_count,optimizer_seconds,process_wall_seconds
+16d8,16,8,8,oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_16d8_K8_uniform_mc1_T1000_seed0badf00d.json,0,844.0,1.0620735759649227,1,1.8580474578775465,1.954764666967094
+16d8,16,8,10,oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_16d8_K10_uniform_mc1_T1000_seed0badf00d.json,0,996.0,1.0554690863330793,1,2.358847958734259,2.46147987479344
+16d8,16,8,12,oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_16d8_K12_uniform_mc1_T1000_seed0badf00d.json,0,1126.0,1.0446404627126384,1,2.8911834587343037,2.9891985410358757
+32d8,32,8,8,oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_32d8_K8_uniform_mc1_T1000_seed0badf00d.json,0,1006.0,1.044118481759874,2,15.234937250381336,15.453480542171746
+32d8,32,8,10,oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_32d8_K10_uniform_mc1_T1000_seed0badf00d.json,0,1181.0,1.038916054719581,1,9.194320833077654,9.283592958934605
+32d8,32,8,12,oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_32d8_K12_uniform_mc1_T1000_seed0badf00d.json,0,1348.0,1.0332223526312008,1,11.01120175095275,11.103895042091608
+64d8,64,8,8,oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_64d8_K8_uniform_mc1_T1000_seed0badf00d.json,1,1369.0,1.1195788290015078,2,52.40138850011863,52.616988041903824
+64d8,64,8,10,oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_64d8_K10_uniform_mc1_T1000_seed0badf00d.json,0,1563.0,1.0958853084683466,2,62.82271720911376,63.02018929203041
+64d8,64,8,12,oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_64d8_K12_uniform_mc1_T1000_seed0badf00d.json,1,1767.0,1.0932172975768553,2,72.4221230421681,72.62441412499174

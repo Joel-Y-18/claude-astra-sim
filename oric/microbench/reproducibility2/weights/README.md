@@ -57,21 +57,28 @@ Validate the complete default matrix without retraining:
 ./oric/microbench/reproducibility2/weights/reproduce.sh verify
 ```
 
-Existing valid candidates are reused. Pass `--force` only when an intentional
-clean retraining is required. `--maximum-continuations 0` is available for a
-base-only timing experiment, but the canonical default is the conditional
-single continuation.
+Existing validated selected tables are reused. Pass `--force` only when an
+intentional clean retraining is required. `--maximum-continuations 0` is
+available for a base-only timing experiment, but the canonical default is the
+conditional single continuation.
 
-## Outputs And Timing
+## Shared Weights And Timing
 
-All generated files are under the ignored directory
-`reproducibility2/weights/output/`:
+The retained outputs are published once under the shared directory
+`generalized_expander/weights/v5_5_mc1_t1000/`:
 
-- `candidates/`: base and, when triggered, continuation artifacts and logs.
-- `selected/`: stable filenames containing the selected table for each case.
-- `manifest.json`: full configuration, selected candidates, metrics, and
-  per-stage timings.
+- `selected/`: the only retained weight table for each case. Each JSON embeds
+  the comparison metrics and timing for the temporary stages that were tested.
+- `manifest.json`: full configuration, selected tables, metrics, and per-stage
+  timings.
 - `manifest.csv`: compact table of the same selection and timing data.
+
+Base and continuation candidates exist only during training. After the winner
+validates, all candidate weight files, logs, and timing sidecars are deleted.
+The selected table and manifest are sufficient to verify or reuse the result.
+Consumers should resolve the required `(topology, top-k)` table from this
+directory or its manifest and pass that file explicitly with
+`--link-costs-file`. Do not copy it into a per-experiment artifact directory.
 
 The measured 64-node degree-8 k=8 base optimization at MC1 x 1,000 took 23.26
 seconds. That is the quoted approximately 23-second weight-training cost. In

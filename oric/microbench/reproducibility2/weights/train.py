@@ -7,7 +7,6 @@ import argparse
 import concurrent.futures
 import csv
 import json
-import shutil
 import subprocess
 import sys
 import time
@@ -25,6 +24,9 @@ MONTE_CARLO_SAMPLES = 1
 TRAINING_SEED = 0x0BADF00D
 ITERATIONS = 3
 LEARNING_RATE = 0.05
+DEFAULT_OUTPUT = (
+    REPO / "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000"
+)
 
 
 @dataclass(frozen=True)
@@ -74,6 +76,14 @@ def artifact_key(payload: dict[str, Any]) -> tuple[float, float]:
         float(metrics["maximum_edge_load"]),
         float(metrics["maximum_over_average_edge_load"]),
     )
+
+
+def display_path(path: Path) -> str:
+    resolved = path.resolve()
+    try:
+        return str(resolved.relative_to(REPO))
+    except ValueError:
+        return str(resolved)
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -181,13 +191,11 @@ def run_stage(
             )
         timing = {
             "process_wall_seconds": time.perf_counter() - started,
-            "log": str(log_path.relative_to(REPO)),
         }
         timing_path.write_text(json.dumps(timing, indent=2, sort_keys=True) + "\n")
     payload = validate_artifact(output, case, top_k)
     timing = load_json(timing_path) if timing_path.is_file() else {
         "process_wall_seconds": None,
-        "log": str(log_path.relative_to(REPO)) if log_path.is_file() else None,
     }
     timing["optimizer_seconds"] = sum(
         float(point["seconds"]) for point in payload["history"]
@@ -203,6 +211,23 @@ def train_one(
     force: bool,
     maximum_continuations: int,
 ) -> dict[str, Any]:
+    stable = output_dir / "selected" / f"{stem(case, top_k)}.json"
+    if stable.is_file() and not force:
+        selected = validate_artifact(stable, case, top_k)
+        selection = selected.get("selection_provenance")
+        if not isinstance(selection, dict) or not selection.get("stages"):
+            raise RuntimeError(
+                f"selected table lacks selection provenance: {stable}; "
+                "rerun with --force"
+            )
+        if selection.get("maximum_continuations") != maximum_continuations:
+            raise RuntimeError(
+                f"selected table used maximum_continuations="
+                f"{selection.get('maximum_continuations')}, requested "
+                f"{maximum_continuations}; rerun with --force"
+            )
+        return result_row(case, top_k, stable, selected, selection["stages"])
+
     base = output_dir / "candidates" / f"{stem(case, top_k)}.json"
     payload, timing = run_stage(case, top_k, base, None, force)
     candidates = [(base, payload, timing)]
@@ -219,10 +244,56 @@ def train_one(
         previous = continuation
 
     selected_path, selected, _ = min(candidates, key=lambda item: artifact_key(item[1]))
-    stable = output_dir / "selected" / f"{stem(case, top_k)}.json"
+    stages = [
+        {
+            "stage": index,
+            "kind": "base" if index == 0 else "continuation",
+            "selected": path == selected_path,
+            "best_iteration": artifact["best_iteration"],
+            "maximum_edge_load": artifact["best_metrics"]["maximum_edge_load"],
+            "maximum_over_average_edge_load": artifact["best_metrics"][
+                "maximum_over_average_edge_load"
+            ],
+            "optimizer_seconds": stage_timing["optimizer_seconds"],
+            "process_wall_seconds": stage_timing["process_wall_seconds"],
+        }
+        for index, (path, artifact, stage_timing) in enumerate(candidates)
+    ]
+    selected = dict(selected)
+    selected["selection_provenance"] = {
+        "rule": "minimum maximum edge load, then minimum maximum/average load",
+        "maximum_continuations": maximum_continuations,
+        "stages": stages,
+    }
     stable.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(selected_path, stable)
-    validate_artifact(stable, case, top_k)
+    stable.write_text(json.dumps(selected, indent=2, sort_keys=True) + "\n")
+    selected = validate_artifact(stable, case, top_k)
+
+    # Candidate tables are temporary. Once the selected table contains the
+    # complete comparison provenance and validates, remove every candidate
+    # weight, timing sidecar, and log.
+    for path, _, _ in candidates:
+        for temporary in (path, path.with_suffix(".timing.json"), path.with_suffix(".log")):
+            temporary.unlink(missing_ok=True)
+    try:
+        base.parent.rmdir()
+    except OSError:
+        # Parallel tasks may still have candidates in the shared directory.
+        pass
+
+    return result_row(case, top_k, stable, selected, stages)
+
+
+def result_row(
+    case: Case,
+    top_k: int,
+    stable: Path,
+    selected: dict[str, Any],
+    stages: list[dict[str, Any]],
+) -> dict[str, Any]:
+    selected_stages = [stage for stage in stages if stage.get("selected")]
+    if len(selected_stages) != 1:
+        raise RuntimeError(f"selected table must identify exactly one winning stage: {stable}")
 
     return {
         "case": case.name,
@@ -231,25 +302,14 @@ def train_one(
         "experts": case.experts,
         "top_k": top_k,
         "routes_file": case.routes,
-        "selected": str(stable.relative_to(REPO)),
-        "selected_candidate": str(selected_path.relative_to(REPO)),
+        "selected": display_path(stable),
+        "selected_stage": selected_stages[0]["stage"],
         "selected_best_iteration": selected["best_iteration"],
         "selected_maximum_edge_load": selected["best_metrics"]["maximum_edge_load"],
         "selected_maximum_over_average_edge_load": selected["best_metrics"][
             "maximum_over_average_edge_load"
         ],
-        "stages": [
-            {
-                "path": str(path.relative_to(REPO)),
-                "best_iteration": artifact["best_iteration"],
-                "maximum_edge_load": artifact["best_metrics"]["maximum_edge_load"],
-                "maximum_over_average_edge_load": artifact["best_metrics"][
-                    "maximum_over_average_edge_load"
-                ],
-                **stage_timing,
-            }
-            for path, artifact, stage_timing in candidates
-        ],
+        "stages": stages,
     }
 
 
@@ -279,7 +339,7 @@ def write_manifest(output_dir: Path, rows: list[dict[str, Any]]) -> Path:
             "degree": row["degree"],
             "top_k": row["top_k"],
             "selected": row["selected"],
-            "selected_candidate": row["selected_candidate"],
+            "selected_stage": row["selected_stage"],
             "selected_maximum_edge_load": row["selected_maximum_edge_load"],
             "selected_maximum_over_average_edge_load": row[
                 "selected_maximum_over_average_edge_load"
@@ -293,7 +353,9 @@ def write_manifest(output_dir: Path, rows: list[dict[str, Any]]) -> Path:
             ),
         })
     with (output_dir / "manifest.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(csv_rows[0]))
+        writer = csv.DictWriter(
+            handle, fieldnames=list(csv_rows[0]), lineterminator="\n"
+        )
         writer.writeheader()
         writer.writerows(csv_rows)
     return path
@@ -330,7 +392,16 @@ def verify_manifest(output_dir: Path, case_names: list[str], top_ks: list[int]) 
         raise RuntimeError(f"manifest is missing tables: {sorted(missing)}")
     for name, top_k in sorted(expected):
         selected = REPO / rows[(name, top_k)]["selected"]
-        validate_artifact(selected, CASES[name], top_k)
+        payload = validate_artifact(selected, CASES[name], top_k)
+        selection = payload.get("selection_provenance", {})
+        stages = selection.get("stages", [])
+        if len([stage for stage in stages if stage.get("selected")]) != 1:
+            raise RuntimeError(f"invalid selection provenance in {selected}")
+    candidates = output_dir / "candidates"
+    if candidates.exists() and any(candidates.iterdir()):
+        raise RuntimeError(f"temporary candidate files remain in {candidates}")
+    if candidates.exists():
+        candidates.rmdir()
     print(f"verified {len(expected)} canonical V5.5 weight tables in {output_dir}")
 
 
@@ -364,7 +435,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--maximum-continuations", type=int, choices=(0, 1), default=1)
     parser.add_argument("--force", action="store_true")
-    parser.add_argument("--output-dir", type=Path, default=HERE / "output")
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
     args = parser.parse_args()
     args.output_dir = args.output_dir.resolve()
     if args.jobs < 1:

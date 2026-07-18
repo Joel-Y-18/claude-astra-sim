@@ -1,0 +1,279 @@
+{
+  "policy": "source_local_weighted_edge_balance_lookahead",
+  "tables": [
+    {
+      "case": "16d8",
+      "degree": 8,
+      "experts": 64,
+      "nodes": 16,
+      "routes_file": "oric/expander_switch_graph/expander_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621/routes_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621.json",
+      "selected": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_16d8_K8_uniform_mc1_T1000_seed0badf00d.json",
+      "selected_best_iteration": 2,
+      "selected_maximum_edge_load": 844.0,
+      "selected_maximum_over_average_edge_load": 1.0620735759649227,
+      "selected_stage": 0,
+      "stages": [
+        {
+          "best_iteration": 2,
+          "kind": "base",
+          "maximum_edge_load": 844.0,
+          "maximum_over_average_edge_load": 1.0620735759649227,
+          "optimizer_seconds": 1.8580474578775465,
+          "process_wall_seconds": 1.954764666967094,
+          "selected": true,
+          "stage": 0
+        }
+      ],
+      "top_k": 8
+    },
+    {
+      "case": "16d8",
+      "degree": 8,
+      "experts": 64,
+      "nodes": 16,
+      "routes_file": "oric/expander_switch_graph/expander_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621/routes_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621.json",
+      "selected": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_16d8_K10_uniform_mc1_T1000_seed0badf00d.json",
+      "selected_best_iteration": 0,
+      "selected_maximum_edge_load": 996.0,
+      "selected_maximum_over_average_edge_load": 1.0554690863330793,
+      "selected_stage": 0,
+      "stages": [
+        {
+          "best_iteration": 0,
+          "kind": "base",
+          "maximum_edge_load": 996.0,
+          "maximum_over_average_edge_load": 1.0554690863330793,
+          "optimizer_seconds": 2.358847958734259,
+          "process_wall_seconds": 2.46147987479344,
+          "selected": true,
+          "stage": 0
+        }
+      ],
+      "top_k": 10
+    },
+    {
+      "case": "16d8",
+      "degree": 8,
+      "experts": 64,
+      "nodes": 16,
+      "routes_file": "oric/expander_switch_graph/expander_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621/routes_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621.json",
+      "selected": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_16d8_K12_uniform_mc1_T1000_seed0badf00d.json",
+      "selected_best_iteration": 1,
+      "selected_maximum_edge_load": 1126.0,
+      "selected_maximum_over_average_edge_load": 1.0446404627126384,
+      "selected_stage": 0,
+      "stages": [
+        {
+          "best_iteration": 1,
+          "kind": "base",
+          "maximum_edge_load": 1126.0,
+          "maximum_over_average_edge_load": 1.0446404627126384,
+          "optimizer_seconds": 2.8911834587343037,
+          "process_wall_seconds": 2.9891985410358757,
+          "selected": true,
+          "stage": 0
+        }
+      ],
+      "top_k": 12
+    },
+    {
+      "case": "32d8",
+      "degree": 8,
+      "experts": 128,
+      "nodes": 32,
+      "routes_file": "oric/expander_switch_graph/expander_32n_8d_diam2_circulant_1_2_8_13_swap1000000_seed20260621/routes_32n_8d_diam2_circulant_1_2_8_13_swap1000000_seed20260621.json",
+      "selected": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_32d8_K8_uniform_mc1_T1000_seed0badf00d.json",
+      "selected_best_iteration": 3,
+      "selected_maximum_edge_load": 1006.0,
+      "selected_maximum_over_average_edge_load": 1.044118481759874,
+      "selected_stage": 0,
+      "stages": [
+        {
+          "best_iteration": 3,
+          "kind": "base",
+          "maximum_edge_load": 1006.0,
+          "maximum_over_average_edge_load": 1.044118481759874,
+          "optimizer_seconds": 7.659076500218362,
+          "process_wall_seconds": 7.772320958087221,
+          "selected": true,
+          "stage": 0
+        },
+        {
+          "best_iteration": 0,
+          "kind": "continuation",
+          "maximum_edge_load": 1006.0,
+          "maximum_over_average_edge_load": 1.044118481759874,
+          "optimizer_seconds": 7.575860750162974,
+          "process_wall_seconds": 7.681159584084526,
+          "selected": false,
+          "stage": 1
+        }
+      ],
+      "top_k": 8
+    },
+    {
+      "case": "32d8",
+      "degree": 8,
+      "experts": 128,
+      "nodes": 32,
+      "routes_file": "oric/expander_switch_graph/expander_32n_8d_diam2_circulant_1_2_8_13_swap1000000_seed20260621/routes_32n_8d_diam2_circulant_1_2_8_13_swap1000000_seed20260621.json",
+      "selected": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_32d8_K10_uniform_mc1_T1000_seed0badf00d.json",
+      "selected_best_iteration": 2,
+      "selected_maximum_edge_load": 1181.0,
+      "selected_maximum_over_average_edge_load": 1.038916054719581,
+      "selected_stage": 0,
+      "stages": [
+        {
+          "best_iteration": 2,
+          "kind": "base",
+          "maximum_edge_load": 1181.0,
+          "maximum_over_average_edge_load": 1.038916054719581,
+          "optimizer_seconds": 9.194320833077654,
+          "process_wall_seconds": 9.283592958934605,
+          "selected": true,
+          "stage": 0
+        }
+      ],
+      "top_k": 10
+    },
+    {
+      "case": "32d8",
+      "degree": 8,
+      "experts": 128,
+      "nodes": 32,
+      "routes_file": "oric/expander_switch_graph/expander_32n_8d_diam2_circulant_1_2_8_13_swap1000000_seed20260621/routes_32n_8d_diam2_circulant_1_2_8_13_swap1000000_seed20260621.json",
+      "selected": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_32d8_K12_uniform_mc1_T1000_seed0badf00d.json",
+      "selected_best_iteration": 2,
+      "selected_maximum_edge_load": 1348.0,
+      "selected_maximum_over_average_edge_load": 1.0332223526312008,
+      "selected_stage": 0,
+      "stages": [
+        {
+          "best_iteration": 2,
+          "kind": "base",
+          "maximum_edge_load": 1348.0,
+          "maximum_over_average_edge_load": 1.0332223526312008,
+          "optimizer_seconds": 11.01120175095275,
+          "process_wall_seconds": 11.103895042091608,
+          "selected": true,
+          "stage": 0
+        }
+      ],
+      "top_k": 12
+    },
+    {
+      "case": "64d8",
+      "degree": 8,
+      "experts": 256,
+      "nodes": 64,
+      "routes_file": "oric/microbench/generalized_expander/generated/optimized_64n_8d_swaps50000_seed20260626/optimized_64n_8d_swaps50000_seed20260626_routes.json",
+      "selected": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_64d8_K8_uniform_mc1_T1000_seed0badf00d.json",
+      "selected_best_iteration": 3,
+      "selected_maximum_edge_load": 1369.0,
+      "selected_maximum_over_average_edge_load": 1.1195788290015078,
+      "selected_stage": 1,
+      "stages": [
+        {
+          "best_iteration": 3,
+          "kind": "base",
+          "maximum_edge_load": 1371.0,
+          "maximum_over_average_edge_load": 1.1212251899983707,
+          "optimizer_seconds": 26.02056712517515,
+          "process_wall_seconds": 26.12825566693209,
+          "selected": false,
+          "stage": 0
+        },
+        {
+          "best_iteration": 3,
+          "kind": "continuation",
+          "maximum_edge_load": 1369.0,
+          "maximum_over_average_edge_load": 1.1195788290015078,
+          "optimizer_seconds": 26.38082137494348,
+          "process_wall_seconds": 26.488732374971732,
+          "selected": true,
+          "stage": 1
+        }
+      ],
+      "top_k": 8
+    },
+    {
+      "case": "64d8",
+      "degree": 8,
+      "experts": 256,
+      "nodes": 64,
+      "routes_file": "oric/microbench/generalized_expander/generated/optimized_64n_8d_swaps50000_seed20260626/optimized_64n_8d_swaps50000_seed20260626_routes.json",
+      "selected": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_64d8_K10_uniform_mc1_T1000_seed0badf00d.json",
+      "selected_best_iteration": 3,
+      "selected_maximum_edge_load": 1563.0,
+      "selected_maximum_over_average_edge_load": 1.0958853084683466,
+      "selected_stage": 0,
+      "stages": [
+        {
+          "best_iteration": 3,
+          "kind": "base",
+          "maximum_edge_load": 1563.0,
+          "maximum_over_average_edge_load": 1.0958853084683466,
+          "optimizer_seconds": 31.29949324997142,
+          "process_wall_seconds": 31.39298704196699,
+          "selected": true,
+          "stage": 0
+        },
+        {
+          "best_iteration": 0,
+          "kind": "continuation",
+          "maximum_edge_load": 1563.0,
+          "maximum_over_average_edge_load": 1.0958853084683466,
+          "optimizer_seconds": 31.523223959142342,
+          "process_wall_seconds": 31.62720225006342,
+          "selected": false,
+          "stage": 1
+        }
+      ],
+      "top_k": 10
+    },
+    {
+      "case": "64d8",
+      "degree": 8,
+      "experts": 256,
+      "nodes": 64,
+      "routes_file": "oric/microbench/generalized_expander/generated/optimized_64n_8d_swaps50000_seed20260626/optimized_64n_8d_swaps50000_seed20260626_routes.json",
+      "selected": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_64d8_K12_uniform_mc1_T1000_seed0badf00d.json",
+      "selected_best_iteration": 2,
+      "selected_maximum_edge_load": 1767.0,
+      "selected_maximum_over_average_edge_load": 1.0932172975768553,
+      "selected_stage": 1,
+      "stages": [
+        {
+          "best_iteration": 3,
+          "kind": "base",
+          "maximum_edge_load": 1773.0,
+          "maximum_over_average_edge_load": 1.0969545956579847,
+          "optimizer_seconds": 36.11702600005083,
+          "process_wall_seconds": 36.21881445799954,
+          "selected": false,
+          "stage": 0
+        },
+        {
+          "best_iteration": 2,
+          "kind": "continuation",
+          "maximum_edge_load": 1767.0,
+          "maximum_over_average_edge_load": 1.0932172975768553,
+          "optimizer_seconds": 36.30509704211727,
+          "process_wall_seconds": 36.4055996669922,
+          "selected": true,
+          "stage": 1
+        }
+      ],
+      "top_k": 12
+    }
+  ],
+  "training": {
+    "distribution": "uniform",
+    "iterations": 3,
+    "learning_rate": 0.05,
+    "monte_carlo_samples": 1,
+    "seed": 195948557,
+    "selection": "minimum maximum edge load, then minimum maximum/average load",
+    "tokens_per_rank": 1000
+  }
+}
