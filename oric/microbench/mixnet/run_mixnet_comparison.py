@@ -120,6 +120,7 @@ def sample_endpoint_traffic(
     tokens_per_rank: int,
     skew_exponent: float,
     seed: int,
+    placement_seed: int | None = None,
 ) -> np.ndarray:
     """Sample the same K-distinct-expert token semantics as the microbench.
 
@@ -131,8 +132,17 @@ def sample_endpoint_traffic(
         raise ValueError("experts must be divisible by node count")
     if top_k > experts:
         raise ValueError("top-k cannot exceed expert count")
+    # Keep the expert placement separately controllable from token sampling.
+    # This lets a study deliberately decorrelate an expert-level workload from
+    # the four-experts-per-GPU grouping without changing the sampled tokens.
     rng = np.random.default_rng(seed)
-    permutation = rng.permutation(experts)
+    # Preserve the historical seed-only stream exactly when no independent
+    # placement is requested.
+    permutation = (
+        rng.permutation(experts)
+        if placement_seed is None
+        else np.random.default_rng(placement_seed).permutation(experts)
+    )
     expert_to_node = np.repeat(np.arange(nodes), experts // nodes)
     traffic = np.zeros((nodes, nodes), dtype=np.int64)
 
@@ -268,6 +278,188 @@ def optimize_direct_graph(
     return best
 
 
+def _undirected_demand(traffic: np.ndarray, left: int, right: int) -> float:
+    return float(traffic[left, right] + traffic[right, left])
+
+
+def _direct_pair_priority(traffic: np.ndarray, left: int, right: int) -> float:
+    """Priority for one full-duplex direct link.
+
+    Hybrid completion is limited by a directed switch port.  A physical graph
+    link carries both directions, so score the pair by its more-loaded matrix
+    direction rather than by the bidirectional sum.  This makes the largest
+    actual switch flows receive direct links first.
+    """
+    return float(max(traffic[left, right], traffic[right, left]))
+
+
+def mixnet_bottleneck_graph(traffic: np.ndarray, degree: int, seed: int = 0) -> nx.Graph:
+    """Allocate direct ports to pairs in descending directional demand.
+
+    This is the hybrid's intended policy: inspect all physical pairs from the
+    largest directed matrix entry to the smallest and directly connect a pair
+    whenever each endpoint still has a free graph port. It prioritizes the
+    switch bottleneck rather than maximizing aggregate covered bytes, so a
+    heavy pair is never displaced merely to make every node's graph degree
+    exactly ``degree``. Some ports can remain unused when the only nodes with
+    spare ports are already paired; that is preferable to replacing a selected
+    heavy direct pair.
+
+    The ASTRA specialization permits at most one fixed-bandwidth direct link
+    per GPU pair. ``seed`` remains only for call-site compatibility.
+    """
+    nodes = traffic.shape[0]
+    if degree >= nodes or (nodes * degree) % 2:
+        raise ValueError(f"cannot build a {degree}-regular graph on {nodes} nodes")
+    pairs = [(left, right) for left in range(nodes) for right in range(left + 1, nodes)]
+    graph = nx.Graph()
+    graph.add_nodes_from(range(nodes))
+    for _demand, left, right in sorted(
+        ((_direct_pair_priority(traffic, left, right), left, right) for left, right in pairs),
+        reverse=True,
+    ):
+        if graph.degree(left) < degree and graph.degree(right) < degree:
+            graph.add_edge(left, right)
+    if max(dict(graph.degree()).values(), default=0) > degree:
+        raise RuntimeError("hybrid direct-port allocation exceeded a node's graph-port budget")
+    return graph
+
+
+def noopt_ordered_shortest_paths(
+    graph: nx.Graph, source: int, destination: int, max_hops: int = 3,
+) -> List[List[int]]:
+    """Mirror the generator's shortest-path enumeration and first-hop order."""
+    frontier: List[List[int]] = [[source]]
+    shortest: List[List[int]] = []
+    for _depth in range(max_hops):
+        next_frontier: List[List[int]] = []
+        for path in frontier:
+            for neighbour in sorted(graph.neighbors(path[-1])):
+                if neighbour in path:
+                    continue
+                candidate = path + [neighbour]
+                if neighbour == destination:
+                    shortest.append(candidate)
+                else:
+                    next_frontier.append(candidate)
+        if shortest:
+            break
+        frontier = next_frontier
+    if not shortest:
+        return []
+    by_first_hop: Dict[int, List[List[int]]] = {}
+    for path in sorted(shortest):
+        by_first_hop.setdefault(path[1], []).append(path)
+    ordered: List[List[int]] = []
+    offset = 0
+    while True:
+        added = False
+        for first_hop in sorted(by_first_hop):
+            paths = by_first_hop[first_hop]
+            if offset < len(paths):
+                ordered.append(paths[offset])
+                added = True
+        if not added:
+            return ordered
+        offset += 1
+
+
+def generator_noopt_link_loads(
+    graph: nx.Graph, traffic: np.ndarray, max_hops: int = 3,
+) -> Tuple[np.ndarray, float]:
+    """Reproduce the generator's ``regular_generalized`` byte matrix.
+
+    For a fixed ``(source, destination)`` the trace generator round-robins
+    successive token copies over its ordered set of all shortest paths.  The
+    aggregate endpoint count is sufficient to recreate that exact directed
+    link matrix; no token-level state from another destination affects it.
+    ``unrouted`` is nonzero only when a candidate graph exceeds the generator's
+    ``--max-hop-depth``.
+    """
+    loads = np.zeros_like(traffic, dtype=np.float64)
+    unrouted = 0.0
+    for source in range(traffic.shape[0]):
+        for destination in range(traffic.shape[1]):
+            amount = float(traffic[source, destination])
+            if source == destination or amount == 0:
+                continue
+            paths = noopt_ordered_shortest_paths(graph, source, destination, max_hops)
+            if not paths:
+                unrouted += amount
+                continue
+            whole, remainder = divmod(int(amount), len(paths))
+            for index, path in enumerate(paths):
+                copies = whole + (1 if index < remainder else 0)
+                for left, right in zip(path, path[1:]):
+                    loads[left, right] += copies
+    return loads, unrouted
+
+
+def routed_load_objective(graph: nx.Graph, traffic: np.ndarray) -> Tuple[float, float, float]:
+    """Minimize the exact generated no-opt link matrix's bottleneck first."""
+    loads, unrouted = generator_noopt_link_loads(graph, traffic)
+    if unrouted:
+        return (float("inf"), float("inf"), float("inf"))
+    active = loads[loads > 0]
+    if not active.size:
+        return (0.0, 0.0, 0.0)
+    return (float(active.max()), float(active.sum()), float(np.square(active).sum()))
+
+
+def optimize_routed_load_graph(
+    traffic: np.ndarray,
+    seed: int,
+    iterations: int,
+    initial_graph: nx.Graph,
+) -> nx.Graph:
+    """Improve an initial graph using the load created by its naive routing.
+
+    Unlike ``optimize_direct_graph``, every accepted edge swap is scored after
+    routing the *entire* traffic matrix on the candidate graph.  This is the
+    required objective for the non-hybrid experiment, where all non-neighbour
+    demand really traverses graph links.
+    """
+    rng = np.random.default_rng(seed)
+    graph = initial_graph.copy()
+    current = routed_load_objective(graph, traffic)
+    best = graph.copy()
+    best_objective = current
+    for _step in range(iterations):
+        edges = list(graph.edges())
+        first_index, second_index = rng.choice(len(edges), size=2, replace=False)
+        a, b = canonical_edge(*edges[int(first_index)])
+        c, d = canonical_edge(*edges[int(second_index)])
+        if len({a, b, c, d}) != 4:
+            continue
+        candidates = ((a, c, b, d), (a, d, b, c))
+        chosen_graph = None
+        chosen_objective = None
+        for left, right, other_left, other_right in candidates:
+            first_new, second_new = canonical_edge(left, right), canonical_edge(other_left, other_right)
+            if first_new == second_new or graph.has_edge(*first_new) or graph.has_edge(*second_new):
+                continue
+            candidate = graph.copy()
+            candidate.remove_edge(a, b)
+            candidate.remove_edge(c, d)
+            candidate.add_edge(*first_new)
+            candidate.add_edge(*second_new)
+            if not nx.is_connected(candidate):
+                continue
+            objective = routed_load_objective(candidate, traffic)
+            if chosen_objective is None or objective < chosen_objective:
+                chosen_graph, chosen_objective = candidate, objective
+        if chosen_graph is not None and chosen_objective < current:
+            graph, current = chosen_graph, chosen_objective
+            if current < best_objective:
+                best, best_objective = graph.copy(), current
+    print(
+        f"[routed-load optimizer] max_link_tokens={best_objective[0]:.0f} "
+        f"wire_tokens={best_objective[1]:.0f}",
+        flush=True,
+    )
+    return best
+
+
 def lexicographic_shortest_path(graph: nx.Graph, source: int, destination: int) -> List[int]:
     """A deterministic, intentionally naive shortest path selection."""
     parents: Dict[int, int | None] = {source: None}
@@ -398,21 +590,17 @@ def run(args: argparse.Namespace) -> None:
             args.tokens_per_rank, exponent, args.seed,
         )
         traffic_bytes = traffic_tokens.astype(np.float64) * args.hidden_size * args.bytes_per_value
-        optimized_8 = optimize_direct_graph(
-            traffic_tokens, 8, args.seed + index * 1009, args.optimizer_iterations,
-            args.optimizer_restarts, initial_graph=expander,
+        optimized_8 = optimize_routed_load_graph(
+            traffic_tokens, args.seed + index * 1009, args.optimizer_iterations, expander,
         )
-        optimized_6 = optimize_direct_graph(
-            traffic_tokens, 6, args.seed + index * 1009 + 503, args.optimizer_iterations,
-            args.optimizer_restarts,
-        )
+        optimized_6 = mixnet_bottleneck_graph(traffic_tokens, 6, args.seed + index * 1009 + 503)
         graph_dir = output / "graphs"
         suffix = f"skew_{exponent:g}".replace(".", "p")
         write_json(
             graph_dir / f"optimized_8_{suffix}.json",
             graph_payload(optimized_8, {
                 "nodes": args.nodes, "degree": 8, "skew_exponent": exponent,
-                "objective": "maximise bidirectional direct logical traffic",
+                "objective": "minimize naive routed-link bottleneck, then wire bytes",
                 "direct_fraction": direct_score(optimized_8, traffic_tokens) / float(traffic_tokens.sum()),
             }),
         )
@@ -422,7 +610,7 @@ def run(args: argparse.Namespace) -> None:
                 "nodes": args.nodes, "degree": 6, "switch_port_gbps": MIXNET_SWITCH_GBPS,
                 "skew_exponent": exponent,
                 "routing": "direct graph neighbour else switch",
-                "objective": "maximise bidirectional direct logical traffic",
+                "objective": "descending directed-demand greedy selection, at most six graph ports per node",
                 "direct_fraction": direct_score(optimized_6, traffic_tokens) / float(traffic_tokens.sum()),
             }),
         )
