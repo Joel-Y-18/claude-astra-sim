@@ -265,6 +265,81 @@
         }
       ],
       "top_k": 12
+    },
+    {
+      "case": "64d16",
+      "degree": 16,
+      "experts": 256,
+      "nodes": 64,
+      "routes_file": "oric/microbench/generalized_expander/generated/optimized_64n_16d_swaps50000_seed20260626/optimized_64n_16d_swaps50000_seed20260626_routes.json",
+      "selected": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_64d16_K8_uniform_mc1_T1000_seed0badf00d.json",
+      "selected_best_iteration": 2,
+      "selected_maximum_edge_load": 556.0,
+      "selected_maximum_over_average_edge_load": 1.082687092811422,
+      "selected_stage": 0,
+      "stages": [
+        {
+          "best_iteration": 2,
+          "kind": "base",
+          "maximum_edge_load": 556.0,
+          "maximum_over_average_edge_load": 1.082687092811422,
+          "optimizer_seconds": 23.897810291033238,
+          "process_wall_seconds": 24.008357499958947,
+          "selected": true,
+          "stage": 0
+        }
+      ],
+      "top_k": 8
+    },
+    {
+      "case": "64d16",
+      "degree": 16,
+      "experts": 256,
+      "nodes": 64,
+      "routes_file": "oric/microbench/generalized_expander/generated/optimized_64n_16d_swaps50000_seed20260626/optimized_64n_16d_swaps50000_seed20260626_routes.json",
+      "selected": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_64d16_K10_uniform_mc1_T1000_seed0badf00d.json",
+      "selected_best_iteration": 2,
+      "selected_maximum_edge_load": 642.0,
+      "selected_maximum_over_average_edge_load": 1.0481281717289441,
+      "selected_stage": 0,
+      "stages": [
+        {
+          "best_iteration": 2,
+          "kind": "base",
+          "maximum_edge_load": 642.0,
+          "maximum_over_average_edge_load": 1.0481281717289441,
+          "optimizer_seconds": 27.174429332837462,
+          "process_wall_seconds": 27.290227958001196,
+          "selected": true,
+          "stage": 0
+        }
+      ],
+      "top_k": 10
+    },
+    {
+      "case": "64d16",
+      "degree": 16,
+      "experts": 256,
+      "nodes": 64,
+      "routes_file": "oric/microbench/generalized_expander/generated/optimized_64n_16d_swaps50000_seed20260626/optimized_64n_16d_swaps50000_seed20260626_routes.json",
+      "selected": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_64d16_K12_uniform_mc1_T1000_seed0badf00d.json",
+      "selected_best_iteration": 2,
+      "selected_maximum_edge_load": 750.0,
+      "selected_maximum_over_average_edge_load": 1.0544250843334124,
+      "selected_stage": 0,
+      "stages": [
+        {
+          "best_iteration": 2,
+          "kind": "base",
+          "maximum_edge_load": 750.0,
+          "maximum_over_average_edge_load": 1.0544250843334124,
+          "optimizer_seconds": 31.278754833852872,
+          "process_wall_seconds": 31.394583333050832,
+          "selected": true,
+          "stage": 0
+        }
+      ],
+      "top_k": 12
     }
   ],
   "training": {

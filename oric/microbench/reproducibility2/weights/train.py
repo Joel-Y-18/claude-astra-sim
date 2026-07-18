@@ -146,6 +146,10 @@ def stem(case: Case, top_k: int) -> str:
     )
 
 
+def selected_path(output_dir: Path, case: Case, top_k: int) -> Path:
+    return output_dir / "selected" / f"{stem(case, top_k)}.json"
+
+
 def trainer_command(case: Case, top_k: int, output: Path, initial: Path | None) -> list[str]:
     command = [
         sys.executable,
@@ -211,7 +215,7 @@ def train_one(
     force: bool,
     maximum_continuations: int,
 ) -> dict[str, Any]:
-    stable = output_dir / "selected" / f"{stem(case, top_k)}.json"
+    stable = selected_path(output_dir, case, top_k)
     if stable.is_file() and not force:
         selected = validate_artifact(stable, case, top_k)
         selection = selected.get("selection_provenance")
@@ -243,12 +247,12 @@ def train_one(
         candidates.append((continuation, current, continuation_timing))
         previous = continuation
 
-    selected_path, selected, _ = min(candidates, key=lambda item: artifact_key(item[1]))
+    winning_path, selected, _ = min(candidates, key=lambda item: artifact_key(item[1]))
     stages = [
         {
             "stage": index,
             "kind": "base" if index == 0 else "continuation",
-            "selected": path == selected_path,
+            "selected": path == winning_path,
             "best_iteration": artifact["best_iteration"],
             "maximum_edge_load": artifact["best_metrics"]["maximum_edge_load"],
             "maximum_over_average_edge_load": artifact["best_metrics"][
@@ -311,6 +315,21 @@ def result_row(
         ],
         "stages": stages,
     }
+
+
+def discover_selected(output_dir: Path) -> list[dict[str, Any]]:
+    rows = []
+    for case in CASES.values():
+        for top_k in (8, 10, 12, 16, 20):
+            stable = selected_path(output_dir, case, top_k)
+            if not stable.is_file():
+                continue
+            selected = validate_artifact(stable, case, top_k)
+            selection = selected.get("selection_provenance", {})
+            stages = selection.get("stages", [])
+            rows.append(result_row(case, top_k, stable, selected, stages))
+    rows.sort(key=lambda row: (row["nodes"], row["degree"], row["top_k"]))
+    return rows
 
 
 def write_manifest(output_dir: Path, rows: list[dict[str, Any]]) -> Path:
@@ -455,7 +474,6 @@ def main() -> int:
         return 0
 
     tasks = [(CASES[name], top_k) for name in case_names for top_k in top_ks]
-    rows: list[dict[str, Any]] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as executor:
         futures = {
             executor.submit(
@@ -471,9 +489,8 @@ def main() -> int:
         for future in concurrent.futures.as_completed(futures):
             name, top_k = futures[future]
             row = future.result()
-            rows.append(row)
             print(f"completed {name} k={top_k}: {row['selected']}", flush=True)
-    rows.sort(key=lambda row: (row["nodes"], row["degree"], row["top_k"]))
+    rows = discover_selected(args.output_dir)
     manifest = write_manifest(args.output_dir, rows)
     verify_manifest(args.output_dir, case_names, top_ks)
     print(manifest)

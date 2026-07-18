@@ -22,6 +22,9 @@ filename and validated inside every JSON artifact. The `64d16` case is also
 supported, but it must be requested explicitly and requires its separately
 maintained optimized degree-16 topology input.
 
+The committed selected set contains all 12 requested tables: 16d8, 32d8,
+64d8, and 64d16, each at top-k 8, 10, and 12.
+
 ## Commands
 
 Check the interpreter, trainer, and topology inputs without training:
