@@ -23,6 +23,33 @@ The microbench bypasses MLSynth entirely. It generates Chakra `.et` traces
 directly from a per-token routing simulation written in
 `oric/microbench/gen_microbench.py`.
 
+## Canonical BATON Policy And Weight Training
+
+For generalized-expander BATON experiments, the canonical runtime policy is
+V5.5:
+
+```text
+--staged-path-policy source_local_weighted_edge_balance_lookahead
+--link-costs-file <topology/top-k-specific artifact>
+```
+
+Train one static table per `(topology, top-k)` from synthetic uniform traffic
+that is independent of every runtime/evaluation traffic file. The required
+production budget is MC1 x 1,000 unique source tokens/GPU, seed `0x0badf00d`,
+learning rate 0.05, and iterations 0--3 (`--iterations 3`). Run at most one
+continuation, only when iteration 3 is the best point in the preceding stage.
+The k=8 convergence evidence is in
+`oric/microbench/generalized_expander/versions/`
+`v5_5_weighted_source_local_balanced_lookahead/`
+`TRAINING_SAMPLE_CONVERGENCE.md`.
+
+Do not train on a known traffic matrix or reuse a table across top-k values.
+Older MC16 x 10,000 files remain valid only as provenance for saved figures
+that consumed them. V5.6--V5.8 are stale or negative ablations, not later
+canonical BATON policies. The `subset_lp` policy documented below belongs to
+the legacy 16-rank `gen_microbench.py` workflow and must not be substituted for
+V5.5 in generalized-expander paper evaluations.
+
 ## Layout
 
 ```
@@ -202,7 +229,8 @@ piggyback, else `F`; always `F` for regular):
 | `subset_lp`     | Case split: case 1 (`F ∩ D(t)` empty, every `D` bills `A→D` residual) round-robins via the `least_loaded` counter; case 2/3 (free-ride available) uses weighted least-loaded against precomputed LP weights (default `oric/microbench/routing_analysis/subset_aware_lp_weights_replacement_dedup_topk8_residual_bg.json`, score = `count[D] / lp_prob[D]`, prob-0 relays skipped). |
 | `subset_lp_nosplit` | LP weights for *every* multi-hop pick (case 1 too). Drops forward to the LP floor but inflates case-1 residual (3.5 — 4.8); slower than `subset_lp` in every NE × LP combination tested. Use only as a sanity reference. |
 
-`subset_lp` is the recommended policy at K≥4 piggyback; it achieves the
+Within the legacy 16-rank `gen_microbench.py` workflow, `subset_lp` is the
+recommended policy at K≥4 piggyback; it achieves the
 LP-optimal forward placement in case 2/3 (the case that dominates at
 high K) without inflating residual on the chosen relays.
 
@@ -371,6 +399,78 @@ MFLOPS`. Total = 57.72 TFLOPs. At peak-perf 800 TFLOPS, max-rank
 load 43k–46k apps gives **max-rank FFN time ≈ 4.7–5.0 ms**, which is the
 extra wall `phase=both, --experts-compute=sized` adds over
 `--experts-compute=none`.
+
+## Paper-evaluation maintenance contract
+
+When a routing policy becomes the new best paper candidate, updating its
+version directory is not sufficient. In the same change:
+
+1. Update the canonical harness in `oric/microbench/paper_evaluation/`, its
+   category name, exact generator policy, required weight arguments, README,
+   and version link. Do not leave the paper category pointing at a superseded
+   policy.
+2. Keep one shared implementation for scale presets where possible. A new
+   scale needs a named wrapper, fixed topology, expert count, token count,
+   distribution provenance, top-k set, ASTRA configs, and output directory.
+3. Treat trained artifacts as part of the experiment configuration. Validate
+   topology, EP size, expert count, top-k, tokens/rank, distribution, training
+   seeds, iteration count, and learning rate before reuse. Missing or stale
+   artifacts must fail or be regenerated; never silently fall back to an
+   unweighted policy.
+4. Paper evaluation seeds must be disjoint from offline weight-training seeds.
+   Same-seed tuning is allowed only for an explicitly labeled exploratory
+   result, never as the canonical paper number.
+   Do not use "more seeds" as a synonym for more Monte Carlo samples. A seed
+   identifies one reproducible random stream; an explicit sample count draws
+   independent deterministic substreams from it. Record the base seed, sample
+   count, derived substreams, and optimizer update count as separate fields.
+   Unless the deployment is explicitly assumed to know its traffic
+   distribution in advance, train static routing weights on uniform traffic.
+   Traffic-matrix files, measured expert popularity, and evaluation seeds are
+   held-out evaluation inputs, not optimizer inputs. Label a traffic-aware
+   table exploratory and distribution-specific; never present it as a
+   distribution-agnostic paper result.
+   Train one static table per `(topology, routing policy, top-k)` and record the
+   training token count used to reduce Monte Carlo noise. Reuse that exact
+   table across evaluation token counts; do not retrain it on each evaluated
+   batch or traffic realization.
+5. Run every category on the same sampled workload and packet size. Record
+   both fast physical-byte/link-spread metrics and ASTRA maximum-rank wall
+   time, normalized to the matching switch seed and top-k.
+6. Checkpoint each `(backend, seed, top-k, category)`. Generated Chakra traces
+   and bulk logs stay ignored; scripts, compact trained weights, configuration,
+   aggregate CSV/JSON results, and explanatory documentation are tracked when
+   they support a paper claim.
+7. Before handoff, run Python syntax checks with a writable
+   `PYTHONPYCACHEPREFIX`, a small fast smoke test, an ASTRA dry run, and verify
+   that old result stores cannot be mistaken for the new policy configuration.
+8. Give every canonical paper experiment a dedicated
+   `oric/microbench/reproducibility2/<experiment>/` directory. It must name
+   the frozen inputs, provide a saved-result rebuild that never launches
+   ASTRA or retrains weights, provide an explicit full scientific rerun, and
+   verify the generated tables/figures against both source artifacts and a
+   frozen reference. Keep checkpointed full-rerun output separate from the
+   canonical saved artifacts.
+9. Documentation must identify the exact canonical figure, plotted categories,
+   normalization order, phase, token definition, topology, traffic provenance,
+   evaluation seeds, and weight-training provenance. Before deleting stale
+   scripts or artifacts, inventory them against the canonical reproduction
+   dependency closure; delete only after the latest saved rebuild passes and
+   the intended commit path list has been reviewed explicitly.
+
+For the current canonical training figures, start from
+`paper_evaluation/CANONICAL_TRAINING_FIGURES.md`, use
+`paper_evaluation/run_training_full_forward_16_32_64_degree8.py` for the main
+full-MoE matrix, and use `paper_evaluation/run_64_degree_comparison.py` for the
+measured degree dispatch inputs. Treat uniform-trained weights as supplied,
+validated inputs; the figure-reproduction workflow must never retrain them.
+The older `run_32_case.sh` and `run_64_case.sh` presets remain supporting
+dispatch-only harnesses, not the final training-figure entrypoints.
+
+When producing a new supplied weight table outside the figure-only workflow,
+use `oric/microbench/reproducibility2/weights/reproduce.sh` and the V5.5 MC1 x
+1,000 uniform-training requirement above. Never infer a new training budget
+from the legacy MC16 x 10,000 metadata embedded in frozen figure inputs.
 
 ## Pitfalls
 
