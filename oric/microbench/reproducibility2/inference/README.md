@@ -119,7 +119,6 @@ training never reads these files.
 - 16/32 saved raw rows: [`raw_results.csv`](results/mc1_t1000/16_32/raw_results.csv)
 - 64 saved summary: [`summary.csv`](results/mc1_t1000/64/summary.csv)
 - 64 saved raw rows: [`raw_results.csv`](results/mc1_t1000/64/raw_results.csv)
-- Result assembler: [`assemble_results.py`](assemble_results.py)
 - 16/32 driver: [`run_inference_weighted_tree_16_32.py`](../../paper_evaluation/inference/run_inference_weighted_tree_16_32.py)
 - 64 driver: [`run_inference_full_moe_64.py`](../../paper_evaluation/inference/run_inference_full_moe_64.py)
 - Figure builder: [`plot_inference_full_moe_16_32_64.py`](../../paper_evaluation/inference/plot_inference_full_moe_16_32_64.py)
