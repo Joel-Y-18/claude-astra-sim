@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "experiment": "full_moe_inference_16_32_64_degree8",
+  "sizes": [16, 32, 64],
+  "degree": 8,
+  "experts_per_gpu": 4,
+  "tokens_per_gpu": [64, 128, 256],
+  "top_k": [8, 10, 12],
+  "evaluation_seeds": [3735928559, 3405691582, 305419896],
+  "phase": "both",
+  "experts_compute": "sized",
+  "hidden_size": 7168,
+  "intermediate_size": 2048,
+  "bytes_per_value": 2,
+  "packet_size_kib": 14,
+  "traffic": "file",
+  "categories": {
+    "switch": "Switch",
+    "expander_weighted_tree_load_balancer": "BATON",
+    "expander_no_opt": "Min-Hop"
+  },
+  "canonical_sources": {
+    "small_configuration": "oric/microbench/reproducibility2/inference/results/mc1_t1000/16_32/configuration.json",
+    "small_raw": "oric/microbench/reproducibility2/inference/results/mc1_t1000/16_32/raw_results.csv",
+    "small_summary": "oric/microbench/reproducibility2/inference/results/mc1_t1000/16_32/summary.csv",
+    "large_configuration": "oric/microbench/reproducibility2/inference/results/mc1_t1000/64/configuration.json",
+    "large_raw": "oric/microbench/reproducibility2/inference/results/mc1_t1000/64/raw_results.csv",
+    "large_summary": "oric/microbench/reproducibility2/inference/results/mc1_t1000/64/summary.csv"
+  },
+  "traffic_files": {
+    "16": "extern/MLSynth/distribution_files/traffic_matrix_16ranks_64experts_per_iteration.json",
+    "32": "extern/MLSynth/distribution_files/traffic_matrix_32ranks_128experts_per_iteration.json",
+    "64": "extern/MLSynth/distribution_files/traffic_matrix_256experts_per_iteration.json"
+  },
+  "traffic_shapes": {
+    "16": {"num_ranks": 16, "num_experts": 64},
+    "32": {"num_ranks": 32, "num_experts": 128},
+    "64": {"num_ranks": 256, "num_experts": 256}
+  },
+  "routes_files": {
+    "16": "oric/expander_switch_graph/expander_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621/routes_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621.json",
+    "32": "oric/expander_switch_graph/expander_32n_8d_diam2_circulant_1_2_8_13_swap1000000_seed20260621/routes_32n_8d_diam2_circulant_1_2_8_13_swap1000000_seed20260621.json",
+    "64": "oric/microbench/generalized_expander/generated/optimized_64n_8d_swaps50000_seed20260626/optimized_64n_8d_swaps50000_seed20260626_routes.json"
+  },
+  "weights_dirs": {
+    "16": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected",
+    "32": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected",
+    "64": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected"
+  },
+  "weight_training": {
+    "distribution": "uniform",
+    "tokens_per_gpu": 1000,
+    "base_seed": 195948557,
+    "monte_carlo_samples": 1,
+    "optimizer_iterations_per_stage": 3,
+    "learning_rate": 0.05,
+    "maximum_continuations": 1
+  },
+  "reference_csv": "oric/microbench/paper_evaluation/inference/figures/inference_full_moe_16_32_64/inference_full_moe_normalized_to_switch_by_tokens.csv",
+  "figure_basenames": {
+    "horizontal": "inference_full_moe_normalized_to_switch_by_tokens",
+    "vertical": "inference_full_moe_normalized_to_switch_by_tokens_vertical",
+    "canonical": "inference_full_moe_normalized_to_switch_by_tokens_vertical_with_baton_values"
+  }
+}

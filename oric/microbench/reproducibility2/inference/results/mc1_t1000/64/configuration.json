@@ -1,0 +1,36 @@
+{
+  "categories": [
+    "switch",
+    "expander_weighted_tree_load_balancer",
+    "expander_no_opt"
+  ],
+  "degree": 8,
+  "evaluation_seeds": [
+    3735928559,
+    3405691582,
+    305419896
+  ],
+  "experts_per_gpu": 4,
+  "packet_size_kib": 14,
+  "phase": "both",
+  "size": 64,
+  "tokens_per_gpu": [
+    64,
+    128,
+    256
+  ],
+  "top_k": [
+    8,
+    10,
+    12
+  ],
+  "traffic": "file",
+  "weight_policy": {
+    "distribution": "uniform",
+    "monte_carlo_samples": 1,
+    "seed": 195948557,
+    "tokens_per_gpu": 1000
+  },
+  "weight_training": "reused; no training performed",
+  "weights_dir": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected"
+}

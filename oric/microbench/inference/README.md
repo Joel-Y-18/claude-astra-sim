@@ -20,6 +20,16 @@ aggressive staged-middle routing without trained load balancing, and the same
 aggressive routing with scale-specific trained weights at 64/128/256 unique
 source tokens per GPU.
 
+The historical MC16 16/32 source matrix is retained in
+[`WEIGHTED_TREE_RERUN_RESULTS.md`](WEIGHTED_TREE_RERUN_RESULTS.md). The current
+16/32/64 result instead uses the canonical V5.5 uniform-trained MC1 x 1,000
+weights at top-k 8/10/12 and 64/128/256 unique tokens/GPU. Its canonical
+combined record is
+[`RESULTS_INFERENCE_FULL_MOE_16_32_64.md`](../paper_evaluation/inference/RESULTS_INFERENCE_FULL_MOE_16_32_64.md).
+The complete compact data is under
+`reproducibility2/inference/results/mc1_t1000/`. No inference distribution or
+batch is used to retrain weights.
+
 The degree-64 HGX supernode study is in
 [`LARGE_SCALE_INFERENCE_RESULTS.md`](LARGE_SCALE_INFERENCE_RESULTS.md). It
 scales from 128 to 2,048 eight-GPU supernodes and evaluates 512/1,024/2,048
