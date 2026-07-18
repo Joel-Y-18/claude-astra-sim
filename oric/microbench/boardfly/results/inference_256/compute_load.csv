@@ -1,0 +1,4 @@
+top_k,total_expert_applications,average_applications_per_tpu,maximum_applications_per_tpu,maximum_over_average_tpu_compute_load,bottleneck_expert,bottleneck_board,bottleneck_local_tpu,compute_time_ms
+8,524288,512.0,765,1.494140625,641,160,1,0.026685740102970295
+10,655360,640.0,927,1.4484375,209,52,1,0.032336838007128714
+12,786432,768.0,1163,1.5143229166666667,209,52,1,0.04056930162059406

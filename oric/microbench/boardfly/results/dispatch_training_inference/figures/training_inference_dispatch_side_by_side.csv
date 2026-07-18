@@ -1,0 +1,19 @@
+category,category_label,top_k,workload,workload_label,tokens_per_board,maximum_per_cable_load,no_optimization_maximum,normalized_maximum_load
+no_optimization,Min-Hop Routing,8,training,Training,5120,15461.0,15461.0,1.0
+piggyback_only,BW-Tax,8,training,Training,5120,11186.0,15461.0,0.7234978332578746
+piggyback_weighted_tree,BATON,8,training,Training,5120,9048.0,15461.0,0.5852144104521053
+no_optimization,Min-Hop Routing,10,training,Training,5120,19290.0,19290.0,1.0
+piggyback_only,BW-Tax,10,training,Training,5120,13317.0,19290.0,0.6903576982892691
+piggyback_weighted_tree,BATON,10,training,Training,5120,10513.0,19290.0,0.5449974079834111
+no_optimization,Min-Hop Routing,12,training,Training,5120,23088.0,23088.0,1.0
+piggyback_only,BW-Tax,12,training,Training,5120,15376.0,23088.0,0.665973665973666
+piggyback_weighted_tree,BATON,12,training,Training,5120,12170.0,23088.0,0.5271136521136521
+no_optimization,Min-Hop Routing,8,inference,Inference,256,829.0,829.0,1.0
+piggyback_only,BW-Tax,8,inference,Inference,256,565.0,829.0,0.6815440289505428
+piggyback_weighted_tree,BATON,8,inference,Inference,256,535.0,829.0,0.6453558504221955
+no_optimization,Min-Hop Routing,10,inference,Inference,256,978.0,978.0,1.0
+piggyback_only,BW-Tax,10,inference,Inference,256,660.0,978.0,0.6748466257668712
+piggyback_weighted_tree,BATON,10,inference,Inference,256,594.0,978.0,0.6073619631901841
+no_optimization,Min-Hop Routing,12,inference,Inference,256,1184.0,1184.0,1.0
+piggyback_only,BW-Tax,12,inference,Inference,256,795.0,1184.0,0.6714527027027027
+piggyback_weighted_tree,BATON,12,inference,Inference,256,690.0,1184.0,0.5827702702702703

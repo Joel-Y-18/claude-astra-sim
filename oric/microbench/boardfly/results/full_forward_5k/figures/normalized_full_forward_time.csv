@@ -1,0 +1,10 @@
+category,label,top_k,full_forward_time_ms,normalized_full_forward_time
+no_optimization,No Optimization,8,1.6151340086748516,1.0
+no_optimization,No Optimization,10,2.012246483187327,1.0
+no_optimization,No Optimization,12,2.4129275088855446,1.0
+piggyback_only,BW-Tax Relaying,8,1.3087020086748515,0.8102745664730233
+piggyback_only,BW-Tax Relaying,10,1.5841018431873266,0.7872305189363114
+piggyback_only,BW-Tax Relaying,12,1.8601313488855447,0.7709022927691189
+piggyback_weighted_tree,Relay + Load Balancing,8,1.1554501686748513,0.7153896596003504
+piggyback_weighted_tree,Relay + Load Balancing,10,1.3831111231873268,0.6873467712546467
+piggyback_weighted_tree,Relay + Load Balancing,12,1.6303252688855447,0.6756627635442479

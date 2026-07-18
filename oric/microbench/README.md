@@ -48,9 +48,11 @@ the completed V5.4 table is a one-seed uniform-traffic reference.
 The real-GPU software-cost methodology is in
 [`relay_overhead/GPU_OVERHEAD_STUDY.md`](relay_overhead/GPU_OVERHEAD_STUDY.md).
 The analytical 256-board hierarchical-topology experiment is in
-[`boardfly/README.md`](boardfly/README.md); it reports bandwidth tax and
-maximum physical-link load for independent routing, BW-tax relaying, and
-weighted tree load balancing.
+[`boardfly/README.md`](boardfly/README.md). Its final dispatch-only
+Training/Inference figure compares Min-Hop Routing, BW-Tax, and BATON using
+maximum physical-link load normalized within each workload and top-k. The
+supported rebuild and rerun workflow is in
+[`reproducibility2/boardfly/`](reproducibility2/boardfly/README.md).
 Inference-shaped decode and prefill sweeps are in
 [`inference/README.md`](inference/README.md); they remove training capacity
 inflation, sweep local serving batch sizes, and report paired switch/expander

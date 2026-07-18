@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="560" viewBox="0 0 1400 560">
+<title>Boardfly Dispatch: Training vs. Inference</title>
+<desc>Two aligned panels compare normalized dispatch-only bottleneck load for training and inference using top-k color coding.</desc>
+<rect width="100%" height="100%" fill="white"/>
+<style>text{font-family:Arial,Helvetica,sans-serif;fill:#222}.tick{font-size:25px}.category{font-size:26px;font-weight:600}.value{font-size:25px}.title{font-size:32px;font-weight:600}.panel{font-size:29px;font-weight:600}.legend{font-size:28px}.axis{font-size:28px}</style>
+<text class="title" x="700.0" y="29" text-anchor="middle">Boardfly Dispatch: Training vs. Inference</text>
+<text class="legend" x="510" y="58">Top-k:</text>
+<rect x="600" y="44" width="18" height="18" fill="#0173B2" stroke="#222222" stroke-width="0.65"/>
+<text class="legend" x="626" y="58">8</text>
+<rect x="710" y="44" width="18" height="18" fill="#DE8F05" stroke="#222222" stroke-width="0.65"/>
+<text class="legend" x="736" y="58">10</text>
+<rect x="820" y="44" width="18" height="18" fill="#029E73" stroke="#222222" stroke-width="0.65"/>
+<text class="legend" x="846" y="58">12</text>
+<text class="panel" x="396.50" y="88" text-anchor="middle">Training</text>
+<line x1="88.00" y1="462.0" x2="705.00" y2="462.0" stroke="#b0b0b0" stroke-opacity="0.22" stroke-width="0.6"/>
+<text class="tick" x="76" y="467.0" text-anchor="end">0.0</text>
+<line x1="88.00" y1="399.1428571428571" x2="705.00" y2="399.1428571428571" stroke="#b0b0b0" stroke-opacity="0.22" stroke-width="0.6"/>
+<text class="tick" x="76" y="404.1428571428571" text-anchor="end">0.2</text>
+<line x1="88.00" y1="336.2857142857143" x2="705.00" y2="336.2857142857143" stroke="#b0b0b0" stroke-opacity="0.22" stroke-width="0.6"/>
+<text class="tick" x="76" y="341.2857142857143" text-anchor="end">0.4</text>
+<line x1="88.00" y1="273.42857142857144" x2="705.00" y2="273.42857142857144" stroke="#b0b0b0" stroke-opacity="0.22" stroke-width="0.6"/>
+<text class="tick" x="76" y="278.42857142857144" text-anchor="end">0.6</text>
+<line x1="88.00" y1="210.57142857142856" x2="705.00" y2="210.57142857142856" stroke="#b0b0b0" stroke-opacity="0.22" stroke-width="0.6"/>
+<text class="tick" x="76" y="215.57142857142856" text-anchor="end">0.8</text>
+<line x1="88.00" y1="147.71428571428572" x2="705.00" y2="147.71428571428572" stroke="#b0b0b0" stroke-opacity="0.22" stroke-width="0.6"/>
+<text class="tick" x="76" y="152.71428571428572" text-anchor="end">1.0</text>
+<line x1="88.00" y1="147.71428571428572" x2="705.00" y2="147.71428571428572" stroke="#444444" stroke-width="0.8" stroke-dasharray="3,1.3"/>
+<rect x="88.00" y="110" width="617.00" height="352" fill="none" stroke="#000000" stroke-width="0.8"/>
+<text class="category" x="190.83" y="496" text-anchor="middle">Min-Hop Routing</text>
+<text class="category" x="396.50" y="496" text-anchor="middle">BW-Tax</text>
+<text class="category" x="602.17" y="496" text-anchor="middle">BATON</text>
+<text class="panel" x="1061.50" y="88" text-anchor="middle">Inference</text>
+<line x1="753.00" y1="462.0" x2="1370.00" y2="462.0" stroke="#b0b0b0" stroke-opacity="0.22" stroke-width="0.6"/>
+<line x1="753.00" y1="399.1428571428571" x2="1370.00" y2="399.1428571428571" stroke="#b0b0b0" stroke-opacity="0.22" stroke-width="0.6"/>
+<line x1="753.00" y1="336.2857142857143" x2="1370.00" y2="336.2857142857143" stroke="#b0b0b0" stroke-opacity="0.22" stroke-width="0.6"/>
+<line x1="753.00" y1="273.42857142857144" x2="1370.00" y2="273.42857142857144" stroke="#b0b0b0" stroke-opacity="0.22" stroke-width="0.6"/>
+<line x1="753.00" y1="210.57142857142856" x2="1370.00" y2="210.57142857142856" stroke="#b0b0b0" stroke-opacity="0.22" stroke-width="0.6"/>
+<line x1="753.00" y1="147.71428571428572" x2="1370.00" y2="147.71428571428572" stroke="#b0b0b0" stroke-opacity="0.22" stroke-width="0.6"/>
+<line x1="753.00" y1="147.71428571428572" x2="1370.00" y2="147.71428571428572" stroke="#444444" stroke-width="0.8" stroke-dasharray="3,1.3"/>
+<rect x="753.00" y="110" width="617.00" height="352" fill="none" stroke="#000000" stroke-width="0.8"/>
+<text class="category" x="855.83" y="496" text-anchor="middle">Min-Hop Routing</text>
+<text class="category" x="1061.50" y="496" text-anchor="middle">BW-Tax</text>
+<text class="category" x="1267.17" y="496" text-anchor="middle">BATON</text>
+<rect x="119.83" y="147.71" width="38" height="314.29" fill="#0173B2" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="138.83" y="140.71" text-anchor="middle">1.00</text>
+<rect x="171.83" y="147.71" width="38" height="314.29" fill="#DE8F05" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="190.83" y="140.71" text-anchor="middle">1.00</text>
+<rect x="223.83" y="147.71" width="38" height="314.29" fill="#029E73" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="242.83" y="140.71" text-anchor="middle">1.00</text>
+<rect x="325.50" y="234.61" width="38" height="227.39" fill="#0173B2" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="344.50" y="227.61" text-anchor="middle">0.72</text>
+<rect x="377.50" y="245.03" width="38" height="216.97" fill="#DE8F05" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="396.50" y="238.03" text-anchor="middle">0.69</text>
+<rect x="429.50" y="252.69" width="38" height="209.31" fill="#029E73" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="448.50" y="245.69" text-anchor="middle">0.67</text>
+<rect x="531.17" y="278.08" width="38" height="183.92" fill="#0173B2" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="550.17" y="271.08" text-anchor="middle">0.59</text>
+<rect x="583.17" y="290.72" width="38" height="171.28" fill="#DE8F05" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="602.17" y="283.72" text-anchor="middle">0.54</text>
+<rect x="635.17" y="296.34" width="38" height="165.66" fill="#029E73" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="654.17" y="289.34" text-anchor="middle">0.53</text>
+<rect x="784.83" y="147.71" width="38" height="314.29" fill="#0173B2" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="803.83" y="140.71" text-anchor="middle">1.00</text>
+<rect x="836.83" y="147.71" width="38" height="314.29" fill="#DE8F05" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="855.83" y="140.71" text-anchor="middle">1.00</text>
+<rect x="888.83" y="147.71" width="38" height="314.29" fill="#029E73" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="907.83" y="140.71" text-anchor="middle">1.00</text>
+<rect x="990.50" y="247.80" width="38" height="214.20" fill="#0173B2" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="1009.50" y="240.80" text-anchor="middle">0.68</text>
+<rect x="1042.50" y="249.91" width="38" height="212.09" fill="#DE8F05" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="1061.50" y="242.91" text-anchor="middle">0.67</text>
+<rect x="1094.50" y="250.97" width="38" height="211.03" fill="#029E73" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="1113.50" y="243.97" text-anchor="middle">0.67</text>
+<rect x="1196.17" y="259.17" width="38" height="202.83" fill="#0173B2" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="1215.17" y="252.17" text-anchor="middle">0.65</text>
+<rect x="1248.17" y="271.11" width="38" height="190.89" fill="#DE8F05" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="1267.17" y="264.11" text-anchor="middle">0.61</text>
+<rect x="1300.17" y="278.84" width="38" height="183.16" fill="#029E73" stroke="#222222" stroke-width="0.65"/>
+<text class="value" x="1319.17" y="271.84" text-anchor="middle">0.58</text>
+<line x1="729.00" y1="78" x2="729.00" y2="506" stroke="#bdbdbd" stroke-width="1"/>
+<text class="axis" transform="translate(25 286.0) rotate(-90)" text-anchor="middle">Normalized Maximum Physical-Link Load</text>
+</svg>

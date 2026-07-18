@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="480" viewBox="0 0 920 480">
+<title>Boardfly Dispatch + Compute + Combine</title>
+<desc>Grouped columns compare normalized analytical full-forward time for three routing methods and top-k 8, 10, and 12.</desc>
+<rect width="100%" height="100%" fill="white"/>
+<style>text{font-family:Arial,Helvetica,sans-serif;fill:#222}.tick{font-size:12px}.label{font-size:13px}.value{font-size:11px}.title{font-size:18px;font-weight:600}.legend{font-size:12px}</style>
+<text class="title" x="460.0" y="28" text-anchor="middle">Boardfly Dispatch + Compute + Combine</text>
+<rect x="305.0" y="43" width="15" height="15" fill="#4C78A8"/>
+<text class="legend" x="326.0" y="55">Top-k 8</text>
+<rect x="420.0" y="43" width="15" height="15" fill="#F58518"/>
+<text class="legend" x="441.0" y="55">Top-k 10</text>
+<rect x="535.0" y="43" width="15" height="15" fill="#54A24B"/>
+<text class="legend" x="556.0" y="55">Top-k 12</text>
+<line x1="92" y1="392.0" x2="896" y2="392.0" stroke="#d8d8d8" stroke-width="1"/>
+<text class="tick" x="82" y="396.0" text-anchor="end">0.0</text>
+<line x1="92" y1="334.85714285714283" x2="896" y2="334.85714285714283" stroke="#d8d8d8" stroke-width="1"/>
+<text class="tick" x="82" y="338.85714285714283" text-anchor="end">0.2</text>
+<line x1="92" y1="277.7142857142857" x2="896" y2="277.7142857142857" stroke="#d8d8d8" stroke-width="1"/>
+<text class="tick" x="82" y="281.7142857142857" text-anchor="end">0.4</text>
+<line x1="92" y1="220.57142857142858" x2="896" y2="220.57142857142858" stroke="#d8d8d8" stroke-width="1"/>
+<text class="tick" x="82" y="224.57142857142858" text-anchor="end">0.6</text>
+<line x1="92" y1="163.42857142857142" x2="896" y2="163.42857142857142" stroke="#d8d8d8" stroke-width="1"/>
+<text class="tick" x="82" y="167.42857142857142" text-anchor="end">0.8</text>
+<line x1="92" y1="106.28571428571433" x2="896" y2="106.28571428571433" stroke="#d8d8d8" stroke-width="1"/>
+<text class="tick" x="82" y="110.28571428571433" text-anchor="end">1.0</text>
+<line x1="92" y1="106.28571428571433" x2="896" y2="106.28571428571433" stroke="#555" stroke-width="1.2"/>
+<rect x="139.00" y="106.29" width="54" height="285.71" fill="#4C78A8"/>
+<text class="value" x="166.00" y="100.29" text-anchor="middle">1.000×</text>
+<rect x="199.00" y="106.29" width="54" height="285.71" fill="#F58518"/>
+<text class="value" x="226.00" y="100.29" text-anchor="middle">1.000×</text>
+<rect x="259.00" y="106.29" width="54" height="285.71" fill="#54A24B"/>
+<text class="value" x="286.00" y="100.29" text-anchor="middle">1.000×</text>
+<rect x="407.00" y="160.49" width="54" height="231.51" fill="#4C78A8"/>
+<text class="value" x="434.00" y="154.49" text-anchor="middle">0.810×</text>
+<rect x="467.00" y="167.08" width="54" height="224.92" fill="#F58518"/>
+<text class="value" x="494.00" y="161.08" text-anchor="middle">0.787×</text>
+<rect x="527.00" y="171.74" width="54" height="220.26" fill="#54A24B"/>
+<text class="value" x="554.00" y="165.74" text-anchor="middle">0.771×</text>
+<rect x="675.00" y="187.60" width="54" height="204.40" fill="#4C78A8"/>
+<text class="value" x="702.00" y="181.60" text-anchor="middle">0.715×</text>
+<rect x="735.00" y="195.62" width="54" height="196.38" fill="#F58518"/>
+<text class="value" x="762.00" y="189.62" text-anchor="middle">0.687×</text>
+<rect x="795.00" y="198.95" width="54" height="193.05" fill="#54A24B"/>
+<text class="value" x="822.00" y="192.95" text-anchor="middle">0.676×</text>
+<text class="label" x="226.00" y="419" text-anchor="middle">No Optimization</text>
+<text class="label" x="494.00" y="419" text-anchor="middle">BW-Tax Relaying</text>
+<text class="label" x="762.00" y="419" text-anchor="middle">Relay + Load Balancing</text>
+<text class="label" transform="translate(22 232.0) rotate(-90)" text-anchor="middle">Normalized Full-Forward Time (No Optimization = 1)</text>
+</svg>
