@@ -1,0 +1,31 @@
+{
+  "categories": [
+    "switch",
+    "expander_weighted_tree_load_balancer",
+    "expander_weighted_tree_stateless_sampling"
+  ],
+  "counter_policy_score": "(source_local_edge_counter + 1) * link_cost",
+  "degree": 8,
+  "ep_size": 32,
+  "experts_compute": "sized",
+  "experts_per_gpu": 4,
+  "hidden_size": 7168,
+  "intermediate_size": 2048,
+  "num_experts": 128,
+  "packet_size_kib": 1000,
+  "phase": "both",
+  "seeds": [
+    3735928559,
+    3405691582,
+    305419896
+  ],
+  "stateless_policy": "preserve distance-reduction lookahead; sample tied actions with probability proportional to inverse saved directed-link/path cost",
+  "tokens_per_gpu": 5120,
+  "top_k": 8,
+  "traffic": [
+    "file",
+    "uniform"
+  ],
+  "weight_training": "reused without retraining; uniform MC1 T1000",
+  "weights": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_32d8_K8_uniform_mc1_T1000_seed0badf00d.json"
+}

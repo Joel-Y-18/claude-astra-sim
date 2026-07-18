@@ -140,7 +140,8 @@ above into the paper as if it were the file-distribution result.
 
 - `../../gen_microbench_generalized.py`: V5.4 policy and exact trace generator.
 - `../../evaluate_decentralized_routing.py`: focused analytical research tool.
-- `../../../paper_evaluation/run_64_case.py`: canonical fast/ASTRA paper harness.
+- `../../../paper_evaluation/run_moe_ep_routing_policy_evaluation.py`: shared
+  fast/ASTRA evaluation harness.
 - `../../../paper_evaluation/README.md`: configuration and reproduction guide.
 - `../../results/aggressive_rr_vs_source_local_tree_64n_T5120_astra.json`:
   exact uniform ASTRA comparison.

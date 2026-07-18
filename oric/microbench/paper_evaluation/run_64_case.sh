@@ -10,4 +10,4 @@ if [ ! -x "$PYTHON" ]; then
   exit 1
 fi
 
-exec "$PYTHON" "$SCRIPT_DIR/run_64_case.py" "$@"
+exec "$PYTHON" "$SCRIPT_DIR/run_moe_ep_routing_policy_evaluation.py" "$@"

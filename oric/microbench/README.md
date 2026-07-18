@@ -39,7 +39,7 @@ The 64-node and larger work is documented separately in
 version history, and its [paper note](generalized_expander/paper/README.md)
 records related work, claim boundaries, and the current HotNets direction.
 The canonical 64-GPU paper matrix is driven by
-[`paper_evaluation/run_64_case.py`](paper_evaluation/run_64_case.py). It uses
+[`paper_evaluation/run_moe_ep_routing_policy_evaluation.py`](paper_evaluation/run_moe_ep_routing_policy_evaluation.py). It uses
 file-distribution traffic, three seeds, top-k 8/10/12/16/20, and runs switch,
 unoptimized expander, bandwidth-tax-only expander, and the V5.4 source-local
 tree load balancer through both the fast analytical and exact ASTRA backends.
