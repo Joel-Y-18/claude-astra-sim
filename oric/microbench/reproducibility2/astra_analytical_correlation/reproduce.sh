@@ -53,6 +53,7 @@ find_plot_python() {
 
 run_case() {
   local size="$1"
+  local driver="$PAPER/run_${size}_case.py"
   local seeds=(0xdeadbeef 0xcafebabe 0x12345678)
   local args=(
     --mode fast
@@ -67,12 +68,14 @@ run_case() {
   )
   if [[ "$size" != 64 ]]; then
     seeds+=(0xa5a5a5a5 0xfeedface)
+  else
+    driver="$PAPER/run_moe_ep_routing_policy_evaluation.py"
   fi
   args+=(--seeds "${seeds[@]}")
   if [[ "$FORCE" -eq 1 ]]; then
     args+=(--force)
   fi
-  "$RUN_PYTHON" "$PAPER/run_${size}_case.py" "${args[@]}"
+  "$RUN_PYTHON" "$driver" "${args[@]}"
 }
 
 run_all() {
@@ -165,6 +168,7 @@ case "$action" in
       "$PAPER/artifacts/16_32_frontier/frontier.csv" \
       "$PAPER/artifacts/64_degree_comparison/comparison.csv" \
       "$PAPER/artifacts/training_full_forward_16_32_64_degree8/summary.csv" \
+      "$PAPER/run_moe_ep_routing_policy_evaluation.py" \
       "$PLOT" \
       "$VERIFY"
     do
