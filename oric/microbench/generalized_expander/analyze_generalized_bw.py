@@ -54,6 +54,18 @@ def matrix_stats(matrix: np.ndarray) -> Dict[str, float]:
     nonzero_source_totals = source_totals[source_totals > 0]
     source_average = float(nonzero_source_totals.mean()) if nonzero_source_totals.size else 0.0
     maximum_source_total = int(source_totals.max()) if source_totals.size else 0
+    destination_totals = (
+        matrix.sum(axis=0) if matrix.size else np.zeros(0, dtype=np.int64)
+    )
+    nonzero_destination_totals = destination_totals[destination_totals > 0]
+    destination_average = (
+        float(nonzero_destination_totals.mean())
+        if nonzero_destination_totals.size
+        else 0.0
+    )
+    maximum_destination_total = (
+        int(destination_totals.max()) if destination_totals.size else 0
+    )
     return {
         "total": float(matrix.sum()),
         "total_gb": float(matrix.sum()) / 1e9,
@@ -65,6 +77,12 @@ def matrix_stats(matrix: np.ndarray) -> Dict[str, float]:
         "source_total_maximum_divided_by_average": float(maximum_source_total) / source_average
         if source_average
         else 0.0,
+        "maximum_destination_total_mb": float(maximum_destination_total) / 1e6,
+        "destination_total_maximum_divided_by_average": (
+            float(maximum_destination_total) / destination_average
+            if destination_average
+            else 0.0
+        ),
         "nonzero_entries": int(nz.size),
     }
 

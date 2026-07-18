@@ -1,0 +1,25 @@
+size,top_k,category,category_label,seed_count,astra_wall_time_ms_mean,slowdown_percent_vs_switch_mean_ratio,bandwidth_tax_vs_switch_mean,maximum_over_average_link_mean,source
+16,8,switch,Switch,1,5.089588,0.0,1.0,1.1135321875572968,file64_16gpu dispatch result; seed 0xdeadbeef
+16,8,no_opt,Expander: no optimization,1,8.418074,65.39794576692653,1.467551892846459,1.2354081458199082,file64_16gpu dispatch result; seed 0xdeadbeef
+16,8,relay_only,Expander: relaying only,1,5.454939,7.17840029487653,1.0021094888397812,1.1731878866316916,file64_16gpu dispatch result; seed 0xdeadbeef
+16,8,fully_optimized,Expander: relaying + load balance,5,5.1617922,1.4186649292634357,1.0019700819144584,1.1102488310027883,16_32_uniform_weight_study artifact
+16,10,switch,Switch,1,6.062141,0.0,1.0,1.1194559604806376,file64_16gpu dispatch result; seed 0xdeadbeef
+16,10,no_opt,Expander: no optimization,1,9.93769,63.93036717555729,1.4674221330472241,1.2248370921782157,file64_16gpu dispatch result; seed 0xdeadbeef
+16,10,relay_only,Expander: relaying only,1,6.479463,6.8840695061365365,1.0003905908131745,1.172261059043669,file64_16gpu dispatch result; seed 0xdeadbeef
+16,10,fully_optimized,Expander: relaying + load balance,5,6.0868434,0.4074863979574239,1.0003637798276586,1.1015192312673545,16_32_uniform_weight_study artifact
+16,12,switch,Switch,1,6.81992,0.0,1.0,1.1034005345075097,file64_16gpu dispatch result; seed 0xdeadbeef
+16,12,no_opt,Expander: no optimization,1,11.305919,65.77788302502081,1.4674444072470594,1.2196521510490377,file64_16gpu dispatch result; seed 0xdeadbeef
+16,12,relay_only,Expander: relaying only,1,7.220925,5.879907682201568,1.0000624159512475,1.143842767010122,file64_16gpu dispatch result; seed 0xdeadbeef
+16,12,fully_optimized,Expander: relaying + load balance,5,6.8962486,1.119200811739729,1.0000601468238481,1.0923903066139242,16_32_uniform_weight_study artifact
+32,8,switch,Switch,3,6.0279446666666665,0.0,1.0,1.212717856751772,32gpu_file_training artifact
+32,8,no_opt,Expander: no optimization,3,12.011587,99.26505076301852,1.742030688158626,1.3185002583559935,32gpu_file_training artifact
+32,8,relay_only,Expander: relaying only,3,7.046302333333333,16.893945166716318,1.0817180384238683,1.2453977048805736,32gpu_file_training artifact
+32,8,fully_optimized,Expander: relaying + load balance,5,6.3313998,5.034139331294463,1.0819017866042124,1.1191079426150918,16_32_uniform_weight_study artifact
+32,10,switch,Switch,3,7.2968660000000005,0.0,1.0,1.1960880886947143,32gpu_file_training artifact
+32,10,no_opt,Expander: no optimization,3,14.661521,100.92901527861412,1.7420445498238362,1.3186127451000382,32gpu_file_training artifact
+32,10,relay_only,Expander: relaying only,3,8.415821,15.334734117359417,1.045665368258867,1.2608873860349077,32gpu_file_training artifact
+32,10,fully_optimized,Expander: relaying + load balance,5,7.474191,2.430152890295645,1.0457416917100193,1.1199235793220061,16_32_uniform_weight_study artifact
+32,12,switch,Switch,3,8.504039333333333,0.0,1.0,1.1789241606408025,32gpu_file_training artifact
+32,12,no_opt,Expander: no optimization,3,17.098681,101.0654035074626,1.7419667365947769,1.3126871572327363,32gpu_file_training artifact
+32,12,relay_only,Expander: relaying only,3,9.675059666666668,13.77016600503338,1.0249123765934247,1.2623470095873663,32gpu_file_training artifact
+32,12,fully_optimized,Expander: relaying + load balance,5,8.655946199999999,1.7862907344658563,1.024944783410696,1.1295579740238548,16_32_uniform_weight_study artifact
