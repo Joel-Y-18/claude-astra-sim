@@ -116,12 +116,6 @@ extern/MLSynth/mlsynth_venv/bin/python \
   oric/microbench/boardfly/run_dispatch_evaluation.py
 ```
 
-To generate the older single-workload dispatch figure:
-
-```bash
-python3 oric/microbench/boardfly/plot_dispatch_results.py
-```
-
 The following commands reproduce supplementary analytical full-forward
 estimates; they are not inputs to the final dispatch-only figure. Extend saved
 dispatch results to dispatch + compute + combine without retraining or
@@ -171,11 +165,9 @@ boardfly/
   generate_boardfly_graph.py       constrained randomized topology generator
   run_dispatch_evaluation.py       training and token-precise evaluation
   diagnose_dispatch_bottlenecks.py class and cut-bound diagnostics
-  plot_dispatch_results.py         SVG/PDF grouped-column figure
   run_full_forward_evaluation.py   BF16 compute and reverse-combine extension
   run_inference_dispatch_evaluation.py 256-token dispatch with saved weights
   plot_full_forward_results.py     full-forward SVG/PDF figure
-  plot_dispatch_training_inference.py dispatch-only workload comparison
   plot_dispatch_training_inference_panels.py side-by-side workload panels
   generated/                       fixed topology artifact
   results/dispatch_5k/             results, weights, diagnostics, figures

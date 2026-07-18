@@ -37,11 +37,6 @@ For the primary bottleneck metric:
 - BATON reduces it by 41.48%, 45.50%, and 47.29%.
 - BATON improves over BW-Tax by 19.11%, 21.06%, and 20.85%.
 
-The older single-workload figure is available as
-[`figures/normalized_max_link_load.svg`](figures/normalized_max_link_load.svg)
-and [`figures/normalized_max_link_load.pdf`](figures/normalized_max_link_load.pdf).
-Its exact data are in
-[`figures/normalized_max_link_load.csv`](figures/normalized_max_link_load.csv).
 The canonical Training/Inference figure is documented in
 [`../dispatch_training_inference/README.md`](../dispatch_training_inference/README.md).
 Full machine-readable rows and saved costs are in `k8`, `k10`, and `k12`.

@@ -10,19 +10,22 @@ from xml.sax.saxutils import escape
 
 from reportlab.pdfgen import canvas
 
-from plot_dispatch_training_inference import (
-    CATEGORIES,
-    COLORS,
-    INFERENCE,
-    NO_BW_TAX_CATEGORIES,
-    OUTPUT,
-    TOP_K,
-    TRAINING,
-    load_data,
-    rgb,
+HERE = Path(__file__).resolve().parent
+TRAINING = HERE / "results/dispatch_5k"
+INFERENCE = HERE / "results/inference_256"
+OUTPUT = HERE / "results/dispatch_training_inference/figures"
+TOP_K = (8, 10, 12)
+CATEGORIES = (
+    ("no_optimization", "Min-Hop Routing"),
+    ("piggyback_only", "BW-Tax"),
+    ("piggyback_weighted_tree", "BATON"),
 )
-
-
+WORKLOADS = (
+    ("training", "Training", 5120),
+    ("inference", "Inference", 256),
+)
+# Seaborn's colorblind categorical palette, matching the ACM full-MoE figures.
+COLORS = {8: "#0173B2", 10: "#DE8F05", 12: "#029E73"}
 WIDTH, HEIGHT = 1400, 560
 LEFT, RIGHT, TOP, BOTTOM = 88, 30, 110, 98
 PANEL_GAP = 48
@@ -30,6 +33,43 @@ Y_MAX = 1.12
 TITLE = "Boardfly Dispatch: Training vs. Inference"
 Y_LABEL = "Normalized Maximum Physical-Link Load"
 PANELS = (("training", "Training"), ("inference", "Inference"))
+
+
+def rgb(color: str) -> tuple[float, float, float]:
+    color = color.lstrip("#")
+    return tuple(int(color[index:index + 2], 16) / 255 for index in (0, 2, 4))
+
+
+def read_case(root: Path, top_k: int) -> dict[str, dict[str, str]]:
+    with (root / f"k{top_k}/results.csv").open(encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    return {row["category"]: row for row in rows}
+
+
+def load_data(
+    training_dir: Path = TRAINING,
+    inference_dir: Path = INFERENCE,
+) -> list[dict[str, object]]:
+    output: list[dict[str, object]] = []
+    for workload, workload_label, tokens in WORKLOADS:
+        root = training_dir if workload == "training" else inference_dir
+        for top_k in TOP_K:
+            rows = read_case(root, top_k)
+            baseline = float(rows["no_optimization"]["maximum_per_cable_load"])
+            for category, category_label in CATEGORIES:
+                maximum = float(rows[category]["maximum_per_cable_load"])
+                output.append({
+                    "category": category,
+                    "category_label": category_label,
+                    "top_k": top_k,
+                    "workload": workload,
+                    "workload_label": workload_label,
+                    "tokens_per_board": tokens,
+                    "maximum_per_cable_load": maximum,
+                    "no_optimization_maximum": baseline,
+                    "normalized_maximum_load": maximum / baseline,
+                })
+    return output
 
 
 def panel_geometry(
@@ -202,28 +242,20 @@ def main() -> None:
     args = parser.parse_args()
     data = load_data(args.training_dir, args.inference_dir)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    for base_name, categories in (
-        ("training_inference_dispatch_side_by_side", CATEGORIES),
-        (
-            "training_inference_dispatch_side_by_side_no_bw_tax",
-            NO_BW_TAX_CATEGORIES,
-        ),
-    ):
-        category_ids = {category for category, _label in categories}
-        selected = [row for row in data if row["category"] in category_ids]
-        svg = args.output_dir / f"{base_name}.svg"
-        write_svg(svg, selected, categories)
-        write_pdf(svg.with_suffix(".pdf"), selected, categories)
-        with (args.output_dir / f"{base_name}.csv").open(
-            "w", newline="", encoding="utf-8"
-        ) as handle:
-            writer = csv.DictWriter(
-                handle, fieldnames=list(selected[0]), lineterminator="\n"
-            )
-            writer.writeheader()
-            writer.writerows(selected)
-        print(svg)
-        print(svg.with_suffix(".pdf"))
+    base_name = "training_inference_dispatch_side_by_side"
+    svg = args.output_dir / f"{base_name}.svg"
+    write_svg(svg, data, CATEGORIES)
+    write_pdf(svg.with_suffix(".pdf"), data, CATEGORIES)
+    with (args.output_dir / f"{base_name}.csv").open(
+        "w", newline="", encoding="utf-8"
+    ) as handle:
+        writer = csv.DictWriter(
+            handle, fieldnames=list(data[0]), lineterminator="\n"
+        )
+        writer.writeheader()
+        writer.writerows(data)
+    print(svg)
+    print(svg.with_suffix(".pdf"))
 
 
 if __name__ == "__main__":
