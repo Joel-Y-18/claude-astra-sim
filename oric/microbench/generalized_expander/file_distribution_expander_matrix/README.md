@@ -7,6 +7,11 @@ BF16, and seed `0xdeadbeef`. Traffic comes from the DeepSeek-V3 distribution
 file; at 32 GPUs, its 16 source-rank profiles repeat using the generator's
 modulo mapping.
 
+This directory preserves the pre-BATON staged-middle experiment and its
+distribution-dependent weight trainer for historical reproducibility. It is
+not the current weighted-tree policy or the canonical selected-weight paper
+evaluation under `paper_evaluation/` and `reproducibility2/`.
+
 The 256-expert input is explicitly extrapolated from the measured 64-expert
 file. These results are therefore a separate extrapolated scenario. The
 corrected measured 32-GPU, 64-expert evaluation is in

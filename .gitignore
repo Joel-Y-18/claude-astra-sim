@@ -44,6 +44,7 @@ __pycache__
 
 *rank*.json
 *stage*
+!/oric/microbench/generalized_expander/file_distribution_expander_matrix/train_file_staged_weights.py
 
 # Local crash/debug artifacts
 /core
