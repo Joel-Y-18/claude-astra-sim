@@ -50,6 +50,20 @@ canonical BATON policies. The `subset_lp` policy documented below belongs to
 the legacy 16-rank `gen_microbench.py` workflow and must not be substituted for
 V5.5 in generalized-expander paper evaluations.
 
+For finalized training-paper figures, keep `reproducibility2` as a thin gate
+layer: order canonical drivers and plotters, validate supplied weight metadata
+and result matrices, and keep generated output ignored. Do not copy scientific
+routing implementations or weight tables into a reproduction directory. The
+canonical gates are `reproducibility2/training/`, `degree_comparison/`, and
+`routing_isolation/`.
+
+All normal generalized-expander evaluation drivers must default to
+`oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/`.
+Before generating routing, traces, or result stores, require exactly one table
+whose embedded topology and top-k match the requested case. A missing k=16,
+k=20, or new-topology table is a hard preflight failure; never reuse the
+nearest available table and never train inside the evaluation driver.
+
 ## Layout
 
 ```

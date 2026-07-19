@@ -1,0 +1,7 @@
+engine,size,tokens_per_gpu,top_k,category,samples,wall_time_ms_mean,wall_time_ms_population_stdev,bandwidth_tax_vs_switch_mean,bandwidth_tax_vs_switch_population_stdev,maximum_over_average_entry_mean,maximum_over_average_entry_population_stdev
+astra,64,5120,8,weighted_tree,1,8.018541,0.0,,,,
+astra,64,5120,10,weighted_tree,1,9.366237,0.0,,,,
+astra,64,5120,12,weighted_tree,1,10.545971,0.0,,,,
+fast,64,5120,8,weighted_tree,1,,,1.2946017644418788,0.0,1.1177075392599254,0.0
+fast,64,5120,10,weighted_tree,1,,,1.2219364062798406,0.0,1.119759437388367,0.0
+fast,64,5120,12,weighted_tree,1,,,1.1681900483183973,0.0,1.112039808511241,0.0

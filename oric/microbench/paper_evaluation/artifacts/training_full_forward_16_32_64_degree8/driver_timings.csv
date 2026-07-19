@@ -1,0 +1,4 @@
+size,process_seconds,log
+16,3400.3,oric/microbench/paper_evaluation/output/training_full_forward_16_32_64_degree8/size16/driver.log
+32,10185.8,oric/microbench/paper_evaluation/output/training_full_forward_16_32_64_degree8/size32/driver.log
+64,4451.6,oric/microbench/paper_evaluation/output/training_full_forward_16_32_64_degree8/size64

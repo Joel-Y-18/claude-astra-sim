@@ -9,19 +9,26 @@ scaling argument, and explicit open implementation questions.
 
 ## Reproducibility Status
 
-The canonical 64-GPU evaluation is
+The canonical training result is in
 [`../../paper_evaluation/`](../../paper_evaluation/). It fixes the workload to
-file-distribution traffic, three routing seeds, top-k 8/10/12/16/20, 5,120
-tokens per GPU, dispatch only, and 1,000 KiB packets. It compares four
-categories—switch, no optimization, bandwidth-tax-only lookahead, and V5.4
-source-local tree balancing—with both fast analytical and exact ASTRA runs.
+held-out file traffic, 5,120 tokens per GPU, top-k 8/10/12, full MoE
+(dispatch, sized compute, exact combine), and 1,000-KiB packets. It evaluates
+16-, 32-, and 64-GPU degree-8 expanders using Switch, Min-Hop, Bandwidth Tax,
+and BATON. BATON uses static link costs trained only on uniform Monte Carlo
+workloads; file traffic remains held out. The exact configuration, seed
+policy, normalization, and the three final training figures are frozen in
+[`../../paper_evaluation/CANONICAL_TRAINING_FIGURES.md`](../../paper_evaluation/CANONICAL_TRAINING_FIGURES.md).
 
-The harness is implemented and smoke-tested, but the complete three-seed
-matrix has not been executed. Until it is, the completed 64-node V5.4 numbers
-must be described as a uniform-traffic, one-seed reference rather than as the
-paper's file-distribution result. The exact policy and completed reference
-table are in
-[`../versions/v5_4_source_local_balanced_lookahead/README.md`](../versions/v5_4_source_local_balanced_lookahead/README.md).
+The supporting dispatch-only harness retains top-k 16/20 at 64 GPUs, but the
+canonical full-MoE figures stop at top-k 12. The 32-GPU workload uses 128
+experts and the 64-GPU workload uses 256 experts, always four experts/GPU.
+The exact BATON policy is in
+[`../versions/v5_5_weighted_source_local_balanced_lookahead/README.md`](../versions/v5_5_weighted_source_local_balanced_lookahead/README.md).
+
+Reproducible plots of the 16-, 32-, and 64-GPU results are in
+[`figures/`](figures/). The canonical full-MoE plots distinguish measured
+results from the controlled degree-16 construction; older dispatch-only plots
+remain supporting data.
 
 ## Central Thesis
 

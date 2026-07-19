@@ -80,6 +80,37 @@ canonical paper harness under `../../paper_evaluation/` uses file traffic,
 three seeds, and both fast analytical and exact ASTRA backends. That matrix
 must be run before finalizing paper claims.
 
+## V5.5: Weighted Source-Local Balanced Lookahead
+
+Directory:
+[`v5_5_weighted_source_local_balanced_lookahead/`](v5_5_weighted_source_local_balanced_lookahead/)
+
+Idea: retain V5.4's distance-reduction lookahead and source-private dynamic
+edge counters, but multiply projected local load by an offline-trained static
+cost for each directed edge. Lookahead benefit remains primary; costs affect
+only otherwise equivalent destinations, relays, and paths.
+
+Outcome: current best completed 64-node dispatch policy. The exact V5.4 matrix
+was repeated at top-k 8/10/12/16/20. Directed-link spread improves from
+1.124/1.103/1.089/1.056/1.040 to
+1.033/1.020/1.009/1.003/1.002. ASTRA dispatch improves by
+8.12%/7.54%/7.36%/5.05%/3.63% relative to V5.4. At top-k 20 the weighted tree
+is 1.49% slower than switch, versus 5.31% for V5.4.
+
+Runtime remains decentralized: sources share no live load. The learned costs
+are static. The original discovery artifacts were
+topology/workload/top-k-specific, and same-seed training/evaluation was their
+main limitation.
+
+The later paper workflow removes that training/evaluation leak by training on
+uniform seed `0x0badf00d` and evaluating held-out synthetic or recorded
+traffic. See
+[`CORRELATED_ZIPF_FULL_MOE_EVALUATION.md`](../../paper_evaluation/CORRELATED_ZIPF_FULL_MOE_EVALUATION.md).
+The final production rule is one table per `(topology, top-k)` with MC1 x
+1,000 unique source tokens/GPU, learning rate 0.05, iterations 0--3, and at
+most one conditional continuation. The k=8 convergence evidence is in
+[`v5_5_weighted_source_local_balanced_lookahead/TRAINING_SAMPLE_CONVERGENCE.md`](v5_5_weighted_source_local_balanced_lookahead/TRAINING_SAMPLE_CONVERGENCE.md).
+
 ## V6.0: Degree-64 Eight-GPU Endpoint Scaling
 
 Directory: [`v6_0_hgx_supernode_scaling/`](v6_0_hgx_supernode_scaling/)

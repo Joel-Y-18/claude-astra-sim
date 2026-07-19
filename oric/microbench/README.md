@@ -12,6 +12,12 @@ The point of this directory is to study the **collectives only**:
   form `f_pig`), so the resulting per-link bytes match the algorithm to the
   byte.
 
+For current paper-result reproduction, start at the experiment-specific
+[`reproducibility2/` hub](reproducibility2/README.md). The older
+[`reproducibility/` hub](reproducibility/README.md) remains a broader historical
+index. Saved-result rebuild modes do not launch ASTRA-Sim or retrain routing
+weights.
+
 ## Layout
 
 ```
@@ -30,6 +36,8 @@ oric/microbench/
   inference/                    # origin-faithful 32-rank batch sweep; 16/64 sensitivities
   boardfly/                     # 256-board hierarchical capacitated-graph routing study
   relay_overhead/               # real-GPU relay latency, warp, and SM study
+  reproducibility/              # cross-project saved-result and rebuild index
+  reproducibility2/             # current experiment-specific paper reproduction
   README.md                     # this file
 ```
 
@@ -38,13 +46,14 @@ The 64-node and larger work is documented separately in
 [research log](generalized_expander/versions/research_log.md) records the
 version history, and its [paper note](generalized_expander/paper/README.md)
 records related work, claim boundaries, and the current HotNets direction.
-The canonical 64-GPU paper matrix is driven by
-[`paper_evaluation/run_moe_ep_routing_policy_evaluation.py`](paper_evaluation/run_moe_ep_routing_policy_evaluation.py). It uses
-file-distribution traffic, three seeds, top-k 8/10/12/16/20, and runs switch,
-unoptimized expander, bandwidth-tax-only expander, and the V5.4 source-local
-tree load balancer through both the fast analytical and exact ASTRA backends.
-The matrix is a reproducibility target and has not yet been run at full scale;
-the completed V5.4 table is a one-seed uniform-traffic reference.
+The canonical training-paper study is driven by
+[`paper_evaluation/run_training_full_forward_16_32_64_degree8.py`](paper_evaluation/run_training_full_forward_16_32_64_degree8.py).
+It uses held-out file traffic, top-k 8/10/12, and full-MoE ASTRA traces for
+Switch, Min-Hop, Bandwidth Tax, and BATON at 16/32/64 GPUs. BATON consumes
+uniform-trained static weights; it never trains on the evaluation traffic.
+The exact figure set, seed policy, normalization, degree comparison, and
+known 64-GPU Min-Hop extrapolations are frozen in
+[`paper_evaluation/CANONICAL_TRAINING_FIGURES.md`](paper_evaluation/CANONICAL_TRAINING_FIGURES.md).
 The real-GPU software-cost methodology is in
 [`relay_overhead/GPU_OVERHEAD_STUDY.md`](relay_overhead/GPU_OVERHEAD_STUDY.md).
 The analytical 256-board hierarchical-topology experiment is in
@@ -53,10 +62,12 @@ Training/Inference figure compares Min-Hop Routing, BW-Tax, and BATON using
 maximum physical-link load normalized within each workload and top-k. The
 supported rebuild and rerun workflow is in
 [`reproducibility2/boardfly/`](reproducibility2/boardfly/README.md).
-Inference-shaped decode and prefill sweeps are in
-[`inference/README.md`](inference/README.md); they remove training capacity
-inflation, sweep local serving batch sizes, and report paired switch/expander
-latency ratios.
+Inference-shaped experiments are indexed in
+[`inference/README.md`](inference/README.md). The canonical 16/32/64-GPU
+full-MoE paper result is
+[`RESULTS_INFERENCE_FULL_MOE_16_32_64.md`](paper_evaluation/inference/RESULTS_INFERENCE_FULL_MOE_16_32_64.md):
+64/128/256 unique tokens per GPU, top-k 8/10/12, and paired three-seed
+Switch/BATON/Min-Hop ASTRA ratios.
 
 ## Variants and modes
 

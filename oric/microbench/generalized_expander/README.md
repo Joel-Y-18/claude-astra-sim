@@ -1,7 +1,7 @@
 # Generalized Expander Microbench
 
-This directory is isolated from the existing 16/32 expander microbench scripts.
-Use it for diameter-3 / 64+ expander experiments only.
+This directory contains the generalized token-tree policies used by the
+canonical 32-, 64-, and larger-node expander experiments.
 
 ## Version History
 
@@ -11,33 +11,51 @@ Use it for diameter-3 / 64+ expander experiments only.
 - [V5.2 runtime newly-enabled-one-hop look-ahead](versions/v5_2_runtime_lookahead/README.md)
 - [V5.3 generalized fused tree combine](versions/v5_3_generalized_tree_combine/README.md)
 - [V5.4 source-local balanced lookahead](versions/v5_4_source_local_balanced_lookahead/README.md)
+- [V5.5 weighted source-local balanced lookahead](versions/v5_5_weighted_source_local_balanced_lookahead/README.md)
+- [V5.5 weight-training sample convergence](versions/v5_5_weighted_source_local_balanced_lookahead/TRAINING_SAMPLE_CONVERGENCE.md)
 - [V6.0 degree-64 HGX supernode scaling](versions/v6_0_hgx_supernode_scaling/README.md)
 - [V6.1 degree-64 diameter-two topology optimization](versions/v6_1_degree64_diameter2_topologies/README.md)
+- [V6.2 HGX file-distribution evaluation](versions/v6_2_hgx_file_distribution/README.md)
 - [Cumulative generalized-routing research log](versions/research_log.md)
 - [Relay-choice distributions and evaluation semantics](RELAY_CHOICE_DISTRIBUTIONS.md)
 - [Shared-switch expert-parallel packet-size sweep](switch_packet_size_sweep/README.md)
 - [Shared-switch file-distribution packet-size sweep](switch_file_distribution_packet_sweep/README.md)
 - [File-distribution optimized-expander matrix](file_distribution_expander_matrix/README.md)
-- [Canonical 64-GPU paper evaluation harness](../paper_evaluation/README.md)
+- [Canonical 32-/64-GPU paper evaluation harness](../paper_evaluation/README.md)
+- [HGX degree-64 file-distribution evaluation](hgx_file_evaluation/README.md)
+- [16-node MixNet traffic-specialized graph comparison](../mixnet/README.md)
 - [Paper direction and related work](paper/README.md)
 - [Version index and common evaluation configuration](versions/README.md)
 
-## Canonical Paper Matrix
+## Canonical Training Matrix
 
-The paper harness compares the switch, independent shortest paths,
-bandwidth-tax-only lookahead, and V5.4 source-local tree balancing using the
-same sampled file-distribution traffic. Its defaults are 64 GPUs, 256 experts,
-5,120 tokens per GPU, top-k 8/10/12/16/20, three seeds, dispatch only, and
-1,000 KiB EP packets for both network types:
+The paper harness compares Switch, independent Min-Hop paths, Bandwidth-Tax
+lookahead, and BATON using the same sampled file-distribution traffic. The
+final training result covers 16/32/64 GPUs, four experts/GPU, 5,120 tokens/GPU,
+top-k 8/10/12, full MoE, and 1,000-KiB EP packets:
 
 ```bash
-./oric/microbench/paper_evaluation/run_64_case.sh --mode all
+extern/MLSynth/mlsynth_venv/bin/python \
+  oric/microbench/paper_evaluation/run_training_full_forward_16_32_64_degree8.py \
+  --jobs 2
 ```
 
 See [`../paper_evaluation/README.md`](../paper_evaluation/README.md) for the
-exact categories, checkpointing behavior, and output schema. The full
-file-distribution matrix is not yet a completed result; the V5.4 uniform table
-is retained as a clearly labeled one-seed reference.
+exact categories, disjoint weight-training/evaluation seeds, checkpointing
+behavior, completed results, and output schema. The three exact training
+figures and the controlled degree-8/degree-16 construction are frozen in
+[`../paper_evaluation/CANONICAL_TRAINING_FIGURES.md`](../paper_evaluation/CANONICAL_TRAINING_FIGURES.md).
+Older V5.4 and dispatch-only tables are retained only as clearly labeled
+historical or supporting references.
+
+The canonical BATON technique is V5.5
+`source_local_weighted_edge_balance_lookahead`. Newly reproduced weights are
+trained once per `(topology, top-k)` using synthetic uniform traffic, MC1 x
+1,000 unique source tokens/GPU, seed `0x0badf00d`, learning rate 0.05, and
+iterations 0--3 with at most one conditional continuation. Runtime/evaluation
+traffic is held out. V5.6--V5.8 are stale or negative ablations, not later
+canonical techniques. Historical artifacts keep their original larger-budget
+provenance.
 
 ## Analytical BW Comparison
 

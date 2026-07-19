@@ -31,6 +31,10 @@ REPO = HERE.parents[2]
 PYTHON = REPO / "extern/MLSynth/mlsynth_venv/bin/python"
 RUNNER = REPO / "oric/microbench/mixnet/run_astra_comparison.py"
 DEFAULT_ROOT = HERE / "artifacts/correlated_zipf_topology/16n"
+BASELINE_MC1_WEIGHT = REPO / (
+    "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/"
+    "baton_v5_5_16d8_K8_uniform_mc1_T1000_seed0badf00d.json"
+)
 DEFAULT_SEEDS = (0xDEADBEEF, 0xCAFEBABE, 0x12345678)
 AXIS_LABEL_SIZE = 22
 X_TICK_LABEL_SIZE = 18
@@ -142,6 +146,7 @@ def common_command(args: argparse.Namespace, output: Path, alphas: list[float]) 
         "--weight-training-iterations", "3",
         "--weight-training-maximum-refinements", "1",
         "--weighted-staged-path-policy", "source_local_weighted_edge_balance_lookahead",
+        "--baseline-link-costs-file", str(BASELINE_MC1_WEIGHT),
         "--cleanup-traces",
         *( ["--force"] if args.force else [] ),
     ]
@@ -312,6 +317,10 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    if not BASELINE_MC1_WEIGHT.is_file():
+        raise FileNotFoundError(
+            f"canonical fixed-expander BATON table is missing: {BASELINE_MC1_WEIGHT}"
+        )
     if args.mode in ("analytical", "all"):
         run_backend(args, "analytical")
         print("\n".join(map(str, plot_both(args.root, "analytical", args.seeds))))

@@ -59,7 +59,6 @@ run_case() {
     --mode fast
     --tokens-per-rank 5120
     --top-k 8 10 12
-    --training-seeds 0x0badf00d
     --categories switch expander_no_opt expander_weighted_tree_load_balancer
     --phase dispatch
     --traffic file

@@ -78,6 +78,10 @@ BASELINE_ROUTES = REPO / (
     "expander_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621/"
     "routes_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621.json"
 )
+BASELINE_MC1_WEIGHT = GENERALIZED / (
+    "weights/v5_5_mc1_t1000/selected/"
+    "baton_v5_5_16d8_K8_uniform_mc1_T1000_seed0badf00d.json"
+)
 
 CATEGORY_ORDER = (
     "shared_switch",
@@ -266,7 +270,7 @@ def run(args: argparse.Namespace) -> None:
     system = REPO / "oric/microbench/configs/system/1D_16npus.json"
     graph_network = REPO / "oric/microbench/configs/network/1D_16npus_fc.yml"
     switch_network = REPO / "oric/microbench/configs/network/1D_16npus_shared_switch.yml"
-    baseline_costs: Path | None = None
+    baseline_costs = args.baseline_link_costs_file
 
     for seed in args.seeds:
         picks_path, distribution_path, endpoint_tokens = prepare_seed_inputs(
@@ -359,13 +363,6 @@ def run(args: argparse.Namespace) -> None:
             wall = astra(runtime, root, "expander", graph_network, "expander_naive")
             save(row(0.0, seed, "expander_naive_routing", wall, routed, switch_bytes))
 
-        if baseline_costs is None and args.baseline_link_costs_file is not None:
-            baseline_costs = args.baseline_link_costs_file
-        if baseline_costs is None:
-            # Store one traffic-independent artifact outside per-seed directories.
-            weight_runtime = SimpleNamespace(**vars(runtime))
-            weight_runtime.output_dir = args.output_dir / "baseline_uniform_training"
-            baseline_costs = train_uniform_weights(weight_runtime, BASELINE_ROUTES, "baseline_qwen3_reduced")
         if (seed, "expander_weighted_tree_uniform_train") not in rows:
             root = weighted_generator_command(
                 runtime, f"baton_seed{seed:08x}", distribution_path, BASELINE_ROUTES, baseline_costs,
@@ -499,7 +496,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--experts-compute", choices=("none", "sized"), default="sized")
     parser.add_argument("--intermediate-size", type=int, default=2_048)
     parser.add_argument(
-        "--baseline-link-costs-file", type=Path,
+        "--baseline-link-costs-file", type=Path, default=BASELINE_MC1_WEIGHT,
         help="pre-trained MC1 x 1,000 V5.5 table for the fixed 16-node expander",
     )
     parser.add_argument("--topology-seed", type=lambda value: int(value, 0), default=0x70A0109)
@@ -512,7 +509,7 @@ def parse_args() -> argparse.Namespace:
     args = parser.parse_args()
     if not args.input.is_file():
         parser.error(f"input matrix does not exist: {args.input}")
-    if args.baseline_link_costs_file is not None and not args.baseline_link_costs_file.is_file():
+    if not args.baseline_link_costs_file.is_file():
         parser.error(f"baseline link-cost table does not exist: {args.baseline_link_costs_file}")
     if not args.docker_bin.is_file():
         parser.error(f"Docker client does not exist: {args.docker_bin}")

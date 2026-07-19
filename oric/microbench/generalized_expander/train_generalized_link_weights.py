@@ -66,6 +66,7 @@ def sample_destinations(
     external_matrix: Optional[np.ndarray],
     dirichlet_alpha: float,
     seed: int,
+    extrapolate_external_experts: bool = False,
 ) -> Dict[int, np.ndarray]:
     assert num_experts % ep_size == 0
     experts_per_gpu = num_experts // ep_size
@@ -80,11 +81,40 @@ def sample_destinations(
         probs = _per_source_distribution(
             source, ep_size, num_experts, distribution, rng,
             external_matrix, dist_permutation, dirichlet_alpha,
+            extrapolate_external_experts,
         )
-        gumbel = -np.log(-np.log(rng.uniform(low=1e-30, high=1.0,
-                                             size=(tokens_per_rank, num_experts))))
-        scores = np.log(probs + 1e-30)[None, :] + gumbel
-        expert_picks = np.argpartition(-scores, top_k - 1, axis=1)[:, :top_k]
+        if (distribution == "file" and extrapolate_external_experts
+                and external_matrix is not None
+                and external_matrix.shape[1] < num_experts):
+            # Match the exact generator's O(T*K) tiled-file sampler.
+            expert_picks = rng.choice(
+                num_experts,
+                size=(tokens_per_rank, top_k),
+                replace=True,
+                p=probs,
+            )
+            duplicate_rows = np.flatnonzero(
+                np.array([
+                    len(set(int(value) for value in row)) != top_k
+                    for row in expert_picks
+                ])
+            )
+            for token in duplicate_rows:
+                seen: set[int] = set()
+                for position in range(top_k):
+                    expert = int(expert_picks[token, position])
+                    while expert in seen:
+                        expert = int(rng.choice(num_experts, p=probs))
+                    expert_picks[token, position] = expert
+                    seen.add(expert)
+        else:
+            gumbel = -np.log(-np.log(rng.uniform(
+                low=1e-30,
+                high=1.0,
+                size=(tokens_per_rank, num_experts),
+            )))
+            scores = np.log(probs + 1e-30)[None, :] + gumbel
+            expert_picks = np.argpartition(-scores, top_k - 1, axis=1)[:, :top_k]
         out[source] = expert_to_gpu[expert_picks]
     return out
 
@@ -235,12 +265,20 @@ def loads_and_grad(log_weights: np.ndarray, fixed: np.ndarray, terms: List[Term]
     return objective, grad, loads
 
 
-def optimize(fixed: np.ndarray, terms: List[Term], tau: float, maxiter: int):
+def optimize(
+    fixed: np.ndarray,
+    terms: List[Term],
+    tau: float,
+    maxiter: int,
+    initialization: str = "all",
+):
     initials = [
         np.zeros_like(fixed),
         -np.log(np.maximum(fixed, 1e-3)),
         np.random.default_rng(1234).normal(scale=0.1, size=len(fixed)),
     ]
+    if initialization == "zero":
+        initials = initials[:1]
     best = None
 
     def objective_and_grad(x: np.ndarray):

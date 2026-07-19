@@ -4,6 +4,24 @@ Policy specifications are versioned as [V5.0 round-robin](versions/v5_0_complete
 [V5.1 one-hop weights](versions/v5_1_one_hop_relay_weights/README.md), and
 [V5.2 runtime look-ahead](versions/v5_2_runtime_lookahead/README.md).
 
+## V5.5 Weighted Source-Local Balanced Lookahead
+
+V5.5 repeats the canonical V5.4 one-seed uniform dispatch matrix with
+1,000 KiB packets and topology/top-k-specific static directed-edge costs.
+Lookahead benefit remains primary; tied choices minimize projected
+source-private load multiplied by the trained cost.
+
+| Top-k | Switch | V5.4 | V5.5 | V5.5 / switch | V5.5 improvement |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 6.022311 ms | 8.070111 ms | **7.414599 ms** | 1.2312x | 8.12% |
+| 10 | 7.250591 ms | 9.225279 ms | **8.529657 ms** | 1.1764x | 7.54% |
+| 12 | 8.582627 ms | 10.327085 ms | **9.566787 ms** | 1.1147x | 7.36% |
+| 16 | 11.078391 ms | 12.242697 ms | **11.625003 ms** | 1.0493x | 5.05% |
+| 20 | 13.434793 ms | 14.148495 ms | **13.634941 ms** | 1.0149x | 3.63% |
+
+Complete analytical, tree-structure, training, and reproduction details are
+in the [V5.5 version record](versions/v5_5_weighted_source_local_balanced_lookahead/README.md).
+
 ## Evaluation Configuration
 
 - Dispatch only

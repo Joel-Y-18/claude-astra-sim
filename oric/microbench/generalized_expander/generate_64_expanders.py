@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate random and edge-swap optimized 64-node degree-8 expanders.
+"""Generate random and edge-swap optimized regular expanders.
 
 Outputs live under this generalized_expander directory and use the route JSON
 shape consumed by the generalized microbench tools.
@@ -172,10 +172,13 @@ def main() -> int:
         random_graph, args.max_diameter, args.swap_iterations, args.swap_seed
     )
 
-    random_route = write_artifacts(random_graph, "random_64n_8d", out_dir, args.max_diameter)
+    prefix = f"{args.node_count}n_{args.degree}d"
+    random_route = write_artifacts(
+        random_graph, f"random_{prefix}", out_dir, args.max_diameter
+    )
     optimized_route = write_artifacts(
         optimized_graph,
-        f"optimized_64n_8d_swaps{args.swap_iterations}_seed{args.swap_seed}",
+        f"optimized_{prefix}_swaps{args.swap_iterations}_seed{args.swap_seed}",
         out_dir,
         args.max_diameter,
     )

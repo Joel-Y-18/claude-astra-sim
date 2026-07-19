@@ -1,0 +1,46 @@
+{
+  "categories": [
+    "switch",
+    "expander_no_opt",
+    "expander_bw_tax_only",
+    "expander_weighted_tree_load_balancer"
+  ],
+  "degree": 8,
+  "evaluation_seeds": [
+    3735928559,
+    3405691582,
+    305419896
+  ],
+  "experts_compute": "sized",
+  "intermediate_size": 2048,
+  "packet_size_kib": 1000,
+  "phase": "both",
+  "size64_no_opt_extrapolation": {
+    "factor": 2.5,
+    "reason": "Exact T5120 k=10 exceeded the 31.3 GiB Docker limit; k=12 has a larger event graph",
+    "source_tokens_per_gpu": 2000,
+    "top_k": [
+      10,
+      12
+    ]
+  },
+  "size64_seed_policy": "three switch seeds; one expander seed",
+  "sizes": [
+    16,
+    32,
+    64
+  ],
+  "tokens_per_gpu": 5120,
+  "top_k": [
+    8,
+    10,
+    12
+  ],
+  "traffic": "file",
+  "weight_training": "reused; no training performed",
+  "weights": {
+    "16": "oric/microbench/paper_evaluation/artifacts/16_32_uniform_weight_study/weights",
+    "32": "oric/microbench/paper_evaluation/artifacts/16_32_uniform_weight_study/weights",
+    "64": "oric/microbench/paper_evaluation/artifacts/64_degree_comparison/weights/degree8"
+  }
+}

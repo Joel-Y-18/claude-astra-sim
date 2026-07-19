@@ -1,0 +1,279 @@
+{
+  "configuration": {
+    "categories": [
+      "weighted_tree"
+    ],
+    "evaluation_distribution_files": {
+      "64": "extern/MLSynth/distribution_files/traffic_matrix_256experts_per_iteration.json"
+    },
+    "evaluation_seeds": [
+      3735928559
+    ],
+    "experiment": "uniform-trained weighted-tree multi-seed study",
+    "iterations_per_stage": 3,
+    "learning_rate": 0.05,
+    "maximum_refinements": 1,
+    "monte_carlo_samples": 16,
+    "packet_size_kib": 1000,
+    "phase": "dispatch",
+    "pretrained_weights_dir": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights",
+    "routes_files": {
+      "64": "oric/microbench/generalized_expander/generated/optimized_64n_8d_swaps50000_seed20260626/optimized_64n_8d_swaps50000_seed20260626_routes.json"
+    },
+    "sizes": [
+      64
+    ],
+    "tokens_per_gpu": [
+      5120
+    ],
+    "top_k": [
+      8,
+      10,
+      12
+    ],
+    "training_seed": 195948557,
+    "training_tokens_per_gpu": 10000,
+    "weight_training_distribution": "uniform"
+  },
+  "results": {
+    "astra:size=64:T=5120:k=10:seed=deadbeef:category=weighted_tree": {
+      "category": "weighted_tree",
+      "engine": "astra",
+      "key": "astra:size=64:T=5120:k=10:seed=deadbeef:category=weighted_tree",
+      "link_costs_file": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K10_seed0badf00d_mc16_refine1x3.json",
+      "log": "oric/microbench/paper_evaluation/output/64_degree8_weighted_tree_k8_12/traces/uniform_mc_64n_T5120_K10_seeddeadbeef_weighted_tree/log/run_expander_100_GBps.log",
+      "recovered_from_complete_log": false,
+      "seed": 3735928559,
+      "seed_hex": "0xdeadbeef",
+      "simulation_process_seconds": 348.0975333750248,
+      "size": 64,
+      "tokens_per_gpu": 5120,
+      "top_k": 10,
+      "trace_generation_seconds": 99.93655416695401,
+      "trace_root": "oric/microbench/paper_evaluation/output/64_degree8_weighted_tree_k8_12/traces/uniform_mc_64n_T5120_K10_seeddeadbeef_weighted_tree",
+      "wall_time_ms": 9.366237
+    },
+    "astra:size=64:T=5120:k=12:seed=deadbeef:category=weighted_tree": {
+      "category": "weighted_tree",
+      "engine": "astra",
+      "key": "astra:size=64:T=5120:k=12:seed=deadbeef:category=weighted_tree",
+      "link_costs_file": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K12_seed0badf00d_mc16_refine1x3.json",
+      "log": "oric/microbench/paper_evaluation/output/64_degree8_weighted_tree_k8_12/traces/uniform_mc_64n_T5120_K12_seeddeadbeef_weighted_tree/log/run_expander_100_GBps.log",
+      "recovered_from_complete_log": false,
+      "seed": 3735928559,
+      "seed_hex": "0xdeadbeef",
+      "simulation_process_seconds": 583.3116999159101,
+      "size": 64,
+      "tokens_per_gpu": 5120,
+      "top_k": 12,
+      "trace_generation_seconds": 115.7584988749586,
+      "trace_root": "oric/microbench/paper_evaluation/output/64_degree8_weighted_tree_k8_12/traces/uniform_mc_64n_T5120_K12_seeddeadbeef_weighted_tree",
+      "wall_time_ms": 10.545971
+    },
+    "astra:size=64:T=5120:k=8:seed=deadbeef:category=weighted_tree": {
+      "category": "weighted_tree",
+      "engine": "astra",
+      "key": "astra:size=64:T=5120:k=8:seed=deadbeef:category=weighted_tree",
+      "link_costs_file": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K8_seed0badf00d_mc16_refine1x3.json",
+      "log": "oric/microbench/paper_evaluation/output/64_degree8_weighted_tree_k8_12/traces/uniform_mc_64n_T5120_K8_seeddeadbeef_weighted_tree/log/run_expander_100_GBps.log",
+      "recovered_from_complete_log": false,
+      "seed": 3735928559,
+      "seed_hex": "0xdeadbeef",
+      "simulation_process_seconds": 280.8468001659494,
+      "size": 64,
+      "tokens_per_gpu": 5120,
+      "top_k": 8,
+      "trace_generation_seconds": 82.31940450007096,
+      "trace_root": "oric/microbench/paper_evaluation/output/64_degree8_weighted_tree_k8_12/traces/uniform_mc_64n_T5120_K8_seeddeadbeef_weighted_tree",
+      "wall_time_ms": 8.018541
+    },
+    "fast:size=64:T=5120:k=10:seed=deadbeef:category=weighted_tree": {
+      "bandwidth_tax_vs_switch": 1.2219364062798406,
+      "category": "weighted_tree",
+      "engine": "fast",
+      "host_seconds": 36.33541079214774,
+      "key": "fast:size=64:T=5120:k=10:seed=deadbeef:category=weighted_tree",
+      "link_costs_file": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K10_seed0badf00d_mc16_refine1x3.json",
+      "maximum_entry_mb": 117.153792,
+      "maximum_over_average_entry": 1.119759437388367,
+      "seed": 3735928559,
+      "seed_hex": "0xdeadbeef",
+      "size": 64,
+      "tokens_per_gpu": 5120,
+      "top_k": 10,
+      "total_physical_bytes_gb": 53.567524864
+    },
+    "fast:size=64:T=5120:k=12:seed=deadbeef:category=weighted_tree": {
+      "bandwidth_tax_vs_switch": 1.1681900483183973,
+      "category": "weighted_tree",
+      "engine": "fast",
+      "host_seconds": 42.23577737505548,
+      "key": "fast:size=64:T=5120:k=12:seed=deadbeef:category=weighted_tree",
+      "link_costs_file": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K12_seed0badf00d_mc16_refine1x3.json",
+      "maximum_entry_mb": 131.905536,
+      "maximum_over_average_entry": 1.112039808511241,
+      "seed": 3735928559,
+      "seed_hex": "0xdeadbeef",
+      "size": 64,
+      "tokens_per_gpu": 5120,
+      "top_k": 12,
+      "total_physical_bytes_gb": 60.73131008
+    },
+    "fast:size=64:T=5120:k=8:seed=deadbeef:category=weighted_tree": {
+      "bandwidth_tax_vs_switch": 1.2946017644418788,
+      "category": "weighted_tree",
+      "engine": "fast",
+      "host_seconds": 30.357706042006612,
+      "key": "fast:size=64:T=5120:k=8:seed=deadbeef:category=weighted_tree",
+      "link_costs_file": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K8_seed0badf00d_mc16_refine1x3.json",
+      "maximum_entry_mb": 100.294656,
+      "maximum_over_average_entry": 1.1177075392599254,
+      "seed": 3735928559,
+      "seed_hex": "0xdeadbeef",
+      "size": 64,
+      "tokens_per_gpu": 5120,
+      "top_k": 8,
+      "total_physical_bytes_gb": 45.943023616
+    }
+  },
+  "training": {
+    "size=64:k=10": {
+      "best_iteration": 3,
+      "best_metrics": {
+        "iteration": 3,
+        "maximum_edge_load": 15330.5,
+        "maximum_over_average_edge_load": 1.075219299223805,
+        "mean_edge_load": 14258.021606445312,
+        "seconds": 1223.8701379590202,
+        "total_edge_load": 7300107.0625,
+        "worst_sample_maximum_over_average_edge_load": 1.0874033201231104,
+        "worst_seed_maximum_over_average_edge_load": 1.0874033201231104
+      },
+      "selected_path": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K10_seed0badf00d_mc16_refine1x3.json",
+      "stages": [
+        {
+          "best_iteration": 3,
+          "best_metrics": {
+            "iteration": 3,
+            "maximum_edge_load": 15394.9375,
+            "maximum_over_average_edge_load": 1.079737307612442,
+            "mean_edge_load": 14258.039794921875,
+            "seconds": 1202.401114541106,
+            "total_edge_load": 7300116.375,
+            "worst_sample_maximum_over_average_edge_load": 1.091744091799697,
+            "worst_seed_maximum_over_average_edge_load": 1.091744091799697
+          },
+          "path": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K10_seed0badf00d_mc16.json"
+        },
+        {
+          "best_iteration": 3,
+          "best_metrics": {
+            "iteration": 3,
+            "maximum_edge_load": 15330.5,
+            "maximum_over_average_edge_load": 1.075219299223805,
+            "mean_edge_load": 14258.021606445312,
+            "seconds": 1223.8701379590202,
+            "total_edge_load": 7300107.0625,
+            "worst_sample_maximum_over_average_edge_load": 1.0874033201231104,
+            "worst_seed_maximum_over_average_edge_load": 1.0874033201231104
+          },
+          "path": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K10_seed0badf00d_mc16_refine1x3.json"
+        }
+      ],
+      "training_distribution": "uniform",
+      "training_tokens_per_gpu": 10000
+    },
+    "size=64:k=12": {
+      "best_iteration": 3,
+      "best_metrics": {
+        "iteration": 3,
+        "maximum_edge_load": 17095.375,
+        "maximum_over_average_edge_load": 1.0576809150130564,
+        "mean_edge_load": 16163.074096679688,
+        "seconds": 1367.0306974169798,
+        "total_edge_load": 8275493.9375,
+        "worst_sample_maximum_over_average_edge_load": 1.068443048865936,
+        "worst_seed_maximum_over_average_edge_load": 1.068443048865936
+      },
+      "selected_path": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K12_seed0badf00d_mc16_refine1x3.json",
+      "stages": [
+        {
+          "best_iteration": 3,
+          "best_metrics": {
+            "iteration": 3,
+            "maximum_edge_load": 17158.4375,
+            "maximum_over_average_edge_load": 1.0615849765301615,
+            "mean_edge_load": 16163.037231445312,
+            "seconds": 1409.5479379170574,
+            "total_edge_load": 8275475.0625,
+            "worst_sample_maximum_over_average_edge_load": 1.0720905291678084,
+            "worst_seed_maximum_over_average_edge_load": 1.0720905291678084
+          },
+          "path": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K12_seed0badf00d_mc16.json"
+        },
+        {
+          "best_iteration": 3,
+          "best_metrics": {
+            "iteration": 3,
+            "maximum_edge_load": 17095.375,
+            "maximum_over_average_edge_load": 1.0576809150130564,
+            "mean_edge_load": 16163.074096679688,
+            "seconds": 1367.0306974169798,
+            "total_edge_load": 8275493.9375,
+            "worst_sample_maximum_over_average_edge_load": 1.068443048865936,
+            "worst_seed_maximum_over_average_edge_load": 1.068443048865936
+          },
+          "path": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K12_seed0badf00d_mc16_refine1x3.json"
+        }
+      ],
+      "training_distribution": "uniform",
+      "training_tokens_per_gpu": 10000
+    },
+    "size=64:k=8": {
+      "best_iteration": 3,
+      "best_metrics": {
+        "iteration": 3,
+        "maximum_edge_load": 13362.25,
+        "maximum_over_average_edge_load": 1.0926917415878068,
+        "mean_edge_load": 12228.746215820312,
+        "seconds": 1022.5271105840802,
+        "total_edge_load": 6261118.0625,
+        "worst_sample_maximum_over_average_edge_load": 1.1039508402642466,
+        "worst_seed_maximum_over_average_edge_load": 1.1039508402642466
+      },
+      "selected_path": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K8_seed0badf00d_mc16_refine1x3.json",
+      "stages": [
+        {
+          "best_iteration": 3,
+          "best_metrics": {
+            "iteration": 3,
+            "maximum_edge_load": 13418.8125,
+            "maximum_over_average_edge_load": 1.097320618750491,
+            "mean_edge_load": 12228.707153320312,
+            "seconds": 1013.438194999937,
+            "total_edge_load": 6261098.0625,
+            "worst_sample_maximum_over_average_edge_load": 1.1081155779415999,
+            "worst_seed_maximum_over_average_edge_load": 1.1081155779415999
+          },
+          "path": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K8_seed0badf00d_mc16.json"
+        },
+        {
+          "best_iteration": 3,
+          "best_metrics": {
+            "iteration": 3,
+            "maximum_edge_load": 13362.25,
+            "maximum_over_average_edge_load": 1.0926917415878068,
+            "mean_edge_load": 12228.746215820312,
+            "seconds": 1022.5271105840802,
+            "total_edge_load": 6261118.0625,
+            "worst_sample_maximum_over_average_edge_load": 1.1039508402642466,
+            "worst_seed_maximum_over_average_edge_load": 1.1039508402642466
+          },
+          "path": "oric/microbench/paper_evaluation/output/64_degree8_uniform_weight_study/weights/link_costs_64n_8d_uniform_trainT10000_K8_seed0badf00d_mc16_refine1x3.json"
+        }
+      ],
+      "training_distribution": "uniform",
+      "training_tokens_per_gpu": 10000
+    }
+  }
+}

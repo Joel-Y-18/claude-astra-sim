@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Reproduce the paper's 32- or 64-GPU EP dispatch evaluation.
+"""Reproduce the paper's supplied-weight EP routing evaluation.
 
 The harness supports a fast analytical backend and exact ASTRA-sim traces for
 the same sampled tokens. Results are checkpointed after every (seed, top-k,
-category), so a long ASTRA sweep can be resumed safely.
+category), so a long ASTRA sweep can be resumed safely. Normal experiments
+never train weights; they require one metadata-matched supplied table per
+topology and top-k.
 """
 
 from __future__ import annotations
@@ -45,11 +47,11 @@ from gen_microbench_generalized import (  # noqa: E402
 
 DEFAULT_TOP_K = (8, 10, 12, 16, 20)
 DEFAULT_SEEDS = (0xDEADBEEF, 0xCAFEBABE, 0x12345678)
-DEFAULT_TRAINING_SEEDS = (0x0BADF00D, 0x31415926, 0xA5A5A5A5)
 GENERATOR = GENERALIZED / "gen_microbench_generalized.py"
-TRAINER = GENERALIZED / "train_weighted_lookahead_costs.py"
 ASTRA_RUNNER = HERE / "run_astra_sim_case.sh"
-TRACKED_ARTIFACTS = HERE / "artifacts"
+CANONICAL_WEIGHTS = (
+    GENERALIZED / "weights/v5_5_mc1_t1000/selected"
+)
 
 CASE_DEFAULTS = {
     16: {
@@ -79,7 +81,10 @@ CASE_DEFAULTS = {
         ),
     },
     64: {
-        "top_k": DEFAULT_TOP_K,
+        # Canonical supplied tables currently cover the paper's k=8/10/12
+        # matrix. Higher-k ablations require a separately produced matching
+        # table and must pass it explicitly via --weights-dir.
+        "top_k": (8, 10, 12),
         "num_experts": 256,
         "routes": GENERALIZED
         / "generated/optimized_64n_8d_swaps50000_seed20260626"
@@ -334,58 +339,32 @@ def compute_routing(
 
 
 def weight_path(args: argparse.Namespace, top_k: int) -> Path:
-    if args.weights_dir is not None:
-        candidates = []
-        for candidate in sorted(args.weights_dir.glob("*.json")):
-            try:
-                config = json.loads(candidate.read_text(encoding="utf-8")).get(
-                    "configuration", {}
-                )
-            except (OSError, json.JSONDecodeError):
-                continue
-            if (
-                config.get("ep_size") == args.ep_size
-                and config.get("top_k") == top_k
-                and config.get("routes_file") == display_path(args.routes_file)
-            ):
-                candidates.append(candidate)
-        if len(candidates) != 1:
-            raise RuntimeError(
-                f"expected exactly one ep_size={args.ep_size}, K={top_k}, "
-                f"routes={display_path(args.routes_file)} table "
-                f"in {args.weights_dir}, "
-                f"found {len(candidates)}: {candidates}"
+    if args.weights_dir is None:
+        raise RuntimeError(
+            "evaluation requires supplied weights; use reproducibility2/weights "
+            "to produce tables instead of training inside an experiment"
+        )
+    candidates = []
+    for candidate in sorted(args.weights_dir.glob("*.json")):
+        try:
+            config = json.loads(candidate.read_text(encoding="utf-8")).get(
+                "configuration", {}
             )
-        return candidates[0]
-    seed_tag = "-".join(f"{seed:08x}" for seed in args.training_seeds)
-    filename = (
-        f"weighted_lookahead_{args.ep_size}n_T{args.tokens_per_rank}_K{top_k}_"
-        f"train-{seed_tag}.json"
-    )
-    tracked = TRACKED_ARTIFACTS / f"{args.ep_size}gpu_file_training/weights" / filename
-    if tracked.exists():
-        return tracked
-    return args.output_dir / "weights" / filename
-
-
-def weight_training_command(
-    args: argparse.Namespace, top_k: int, output: Path
-) -> List[str]:
-    return [
-        sys.executable,
-        str(TRAINER),
-        "--routes-file", str(args.routes_file),
-        "--distribution", "file",
-        "--distribution-file", str(args.distribution_file),
-        "--output", str(output),
-        "--ep-size", str(args.ep_size),
-        "--num-experts", str(args.num_experts),
-        "--tokens-per-rank", str(args.tokens_per_rank),
-        "--top-k", str(top_k),
-        "--training-seeds", *(hex(seed) for seed in args.training_seeds),
-        "--iterations", str(args.weight_training_iterations),
-        "--learning-rate", str(args.weight_learning_rate),
-    ]
+        except (OSError, json.JSONDecodeError):
+            continue
+        if (
+            config.get("ep_size") == args.ep_size
+            and config.get("top_k") == top_k
+            and config.get("routes_file") == display_path(args.routes_file)
+        ):
+            candidates.append(candidate)
+    if len(candidates) != 1:
+        raise RuntimeError(
+            f"expected exactly one ep_size={args.ep_size}, K={top_k}, "
+            f"routes={display_path(args.routes_file)} table in {args.weights_dir}, "
+            f"found {len(candidates)}: {candidates}"
+        )
+    return candidates[0]
 
 
 def ensure_weight_costs(
@@ -393,43 +372,14 @@ def ensure_weight_costs(
 ) -> Tuple[Path, Optional[Dict[Tuple[int, int], float]]]:
     output = weight_path(args, top_k)
     if not output.exists():
-        command = weight_training_command(args, top_k, output)
-        if dry_run:
-            print("+ " + " ".join(command))
-            return output, None
-        output.parent.mkdir(parents=True, exist_ok=True)
-        run_command(command)
+        raise RuntimeError(f"supplied weight table disappeared: {output}")
     payload = json.loads(output.read_text(encoding="utf-8"))
     config = payload.get("configuration", {})
-    if args.weights_dir is not None:
-        expected = {
-            "ep_size": args.ep_size,
-            "num_experts": args.num_experts,
-            "top_k": top_k,
-            "routes_file": display_path(args.routes_file),
-        }
-        mismatches = {
-            key: (config.get(key), value)
-            for key, value in expected.items()
-            if config.get(key) != value
-        }
-        if mismatches:
-            raise RuntimeError(
-                f"pretrained weight artifact does not match this case: "
-                f"{output}: {mismatches}"
-            )
-        return output, load_link_costs(str(output))
     expected = {
         "ep_size": args.ep_size,
         "num_experts": args.num_experts,
-        "tokens_per_rank": args.tokens_per_rank,
         "top_k": top_k,
-        "training_seeds": list(args.training_seeds),
-        "distribution": "file",
         "routes_file": display_path(args.routes_file),
-        "distribution_file": display_path(args.distribution_file),
-        "iterations": args.weight_training_iterations,
-        "learning_rate": args.weight_learning_rate,
     }
     mismatches = {
         key: (config.get(key), value)
@@ -438,7 +388,8 @@ def ensure_weight_costs(
     }
     if mismatches:
         raise RuntimeError(
-            f"weight artifact does not match this paper case: {output}: {mismatches}"
+            f"pretrained weight artifact does not match this case: "
+            f"{output}: {mismatches}"
         )
     return output, load_link_costs(str(output))
 
@@ -830,15 +781,10 @@ def build_configuration(args: argparse.Namespace) -> Dict[str, Any]:
         "categories": list(args.categories),
         "category_description": CATEGORY_DESCRIPTION,
     }
-    if args.weights_dir is not None:
-        config["pretrained_weights_dir"] = display_path(args.weights_dir)
-        config["weight_training"] = (
-            "reused pretrained tables; see each table's embedded configuration"
-        )
-    else:
-        config["weight_training_seeds"] = list(args.training_seeds)
-        config["weight_training_iterations"] = args.weight_training_iterations
-        config["weight_learning_rate"] = args.weight_learning_rate
+    config["pretrained_weights_dir"] = display_path(args.weights_dir)
+    config["weight_training"] = (
+        "reused pretrained tables; see each table's embedded configuration"
+    )
     if args.skip_astra_cases:
         config["intentionally_skipped_astra_cases"] = [
             f"{top_k}:{category}"
@@ -865,13 +811,6 @@ def parse_args(default_ep_size: int = 64) -> argparse.Namespace:
     parser.add_argument("--top-k", nargs="+", type=int, default=list(defaults["top_k"]))
     parser.add_argument("--seeds", nargs="+", type=parse_int, default=list(DEFAULT_SEEDS))
     parser.add_argument(
-        "--training-seeds",
-        nargs="+",
-        type=parse_int,
-        default=list(DEFAULT_TRAINING_SEEDS),
-        help="Held-out seeds used only to train the static link-cost table.",
-    )
-    parser.add_argument(
         "--categories",
         nargs="+",
         choices=CATEGORY_ORDER,
@@ -896,7 +835,11 @@ def parse_args(default_ep_size: int = 64) -> argparse.Namespace:
     parser.add_argument(
         "--weights-dir",
         type=Path,
-        help="Reuse one validated pretrained JSON table per requested top-k.",
+        default=CANONICAL_WEIGHTS,
+        help=(
+            "validated pretrained table root; defaults to the canonical V5.5 "
+            "uniform MC1 x 1,000 tables. Weight production is a separate workflow."
+        ),
     )
     parser.add_argument(
         "--expander-network-config",
@@ -906,8 +849,6 @@ def parse_args(default_ep_size: int = 64) -> argparse.Namespace:
             "when evaluating a non-default degree at the same endpoint count."
         ),
     )
-    parser.add_argument("--weight-training-iterations", type=int, default=9)
-    parser.add_argument("--weight-learning-rate", type=float, default=1.0)
     parser.add_argument(
         "--output-dir",
         type=Path,
@@ -926,14 +867,12 @@ def parse_args(default_ep_size: int = 64) -> argparse.Namespace:
     args = parser.parse_args()
     args.routes_file = args.routes_file.resolve()
     args.distribution_file = args.distribution_file.resolve()
-    if args.weights_dir is not None:
-        args.weights_dir = args.weights_dir.resolve()
+    args.weights_dir = args.weights_dir.resolve()
     if args.expander_network_config is not None:
         args.expander_network_config = args.expander_network_config.resolve()
     args.output_dir = args.output_dir.resolve()
     args.top_k = tuple(args.top_k)
     args.seeds = tuple(args.seeds)
-    args.training_seeds = tuple(args.training_seeds)
     parsed_skips = set()
     for value in args.skip_astra_case:
         try:
@@ -945,8 +884,6 @@ def parse_args(default_ep_size: int = 64) -> argparse.Namespace:
             parser.error(f"invalid --skip-astra-case {value!r} for this sweep")
         parsed_skips.add((top_k, category))
     args.skip_astra_cases = frozenset(parsed_skips)
-    if set(args.seeds) & set(args.training_seeds):
-        parser.error("evaluation --seeds and --training-seeds must be disjoint")
     requested_categories = set(args.categories)
     args.categories = tuple(
         category for category in CATEGORY_ORDER if category in requested_categories
@@ -961,11 +898,9 @@ def parse_args(default_ep_size: int = 64) -> argparse.Namespace:
                 "ASTRA output must be inside the repository because Docker mounts "
                 f"only {REPO_ROOT}; got {args.output_dir}"
             )
-    required_paths = [args.routes_file, GENERATOR, TRAINER, ASTRA_RUNNER]
+    required_paths = [args.routes_file, GENERATOR, ASTRA_RUNNER, args.weights_dir]
     if args.traffic == "file":
         required_paths.append(args.distribution_file)
-    if args.weights_dir is not None:
-        required_paths.append(args.weights_dir)
     for required in required_paths:
         if not required.exists():
             parser.error(f"required path does not exist: {required}")
@@ -982,6 +917,13 @@ def parse_args(default_ep_size: int = 64) -> argparse.Namespace:
 
 def main(default_ep_size: int = 64) -> int:
     args = parse_args(default_ep_size)
+    weighted_categories = {
+        "expander_weighted_tree_load_balancer",
+        "expander_weighted_tree_stateless_sampling",
+    }
+    if weighted_categories.intersection(args.categories):
+        for top_k in args.top_k:
+            ensure_weight_costs(args, top_k, dry_run=True)
     configuration = build_configuration(args)
     if args.dry_run:
         run_astra(args, {"configuration": configuration, "results": {}}, args.output_dir)

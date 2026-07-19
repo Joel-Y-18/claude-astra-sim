@@ -1,0 +1,16 @@
+engine,top_k,category,samples,wall_time_ms_mean,wall_time_ms_population_stdev,total_physical_bytes_gb_mean,total_physical_bytes_gb_population_stdev,bandwidth_tax_vs_switch_mean,bandwidth_tax_vs_switch_population_stdev,maximum_entry_mb_mean,maximum_entry_mb_population_stdev,maximum_over_average_entry_mean,maximum_over_average_entry_population_stdev
+astra,8,expander_no_opt,1,16.149411,0.0,,,,,,,,
+astra,8,expander_bw_tax_only,1,9.498027,0.0,,,,,,,,
+astra,10,expander_no_opt,1,19.973613,0.0,,,,,,,,
+astra,10,expander_bw_tax_only,1,11.228487,0.0,,,,,,,,
+astra,12,expander_no_opt,1,23.594973,0.0,,,,,,,,
+astra,12,expander_bw_tax_only,1,12.854661,0.0,,,,,,,,
+astra,16,expander_bw_tax_only,1,15.729975,0.0,,,,,,,,
+fast,8,expander_no_opt,1,,,75.355119616,0.0,2.1233881259096807,0.0,202.008576,0.0,1.3725463039413617,0.0
+fast,8,expander_bw_tax_only,1,,,45.928687616,0.0,1.2941977986286977,0.0,118.802432,0.0,1.3243758605201248,0.0
+fast,10,expander_no_opt,1,,,93.092163584,0.0,2.123538545255717,0.0,249.847808,0.0,1.3741444260297149,0.0
+fast,10,expander_bw_tax_only,1,,,53.554507776,0.0,1.2216394716394716,0.0,140.449792,0.0,1.3427495927098407,0.0
+fast,12,expander_no_opt,1,,,110.388332544,0.0,2.1233619258088408,0.0,295.149568,0.0,1.3689542665731091,0.0
+fast,12,expander_bw_tax_only,1,,,60.724027392,0.0,1.1680499630207906,0.0,160.792576,0.0,1.3557368054748933,0.0
+fast,16,expander_no_opt,1,,,143.709454336,0.0,2.123232232946948,0.0,384.262144,0.0,1.3690276581804195,0.0
+fast,16,expander_bw_tax_only,1,,,74.191552512,0.0,1.0961414921077564,0.0,196.7616,0.0,1.3578626648054797,0.0
