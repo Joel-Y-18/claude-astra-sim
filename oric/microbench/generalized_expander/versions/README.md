@@ -17,7 +17,7 @@ V5.6--V5.8 record the later stale 16-node direct-parent ablations.
 | [V5.8](v5_8_direct_first_fixed_background/README.md) | Direct-first weighted lookahead with fixed background | Add uniform expected global physical-edge background to every local weighted decision | **Stale negative ablation**; do not use as BATON |
 | [V6.0](v6_0_hgx_supernode_scaling/README.md) | Degree-64 HGX supernode scaling | Pool eight GPU port budgets and evaluate 1K-16K GPUs | Architecture scaling study |
 | [V6.1](v6_1_degree64_diameter2_topologies/README.md) | Degree-64 diameter-two topology optimization | Keep every server pair within two hops while retaining expansion | Topology scaling study |
-| [V6.2](v6_2_hgx_file_distribution/README.md) | HGX file-distribution evaluation | Compare four policies with repeated measured traffic and gate ASTRA one scale at a time | Fast 128–1,024 complete; ASTRA 128 complete |
+| [V6.2](v6_2_hgx_file_distribution/README.md) | HGX file-distribution evaluation | Historical large-HGX file-traffic study predating canonical selected weights | **Stale / archived; artifacts removed** |
 
 ## Common Evaluation Configuration
 
