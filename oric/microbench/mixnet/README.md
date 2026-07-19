@@ -12,8 +12,6 @@ Current dependencies:
 - `run_astra_comparison.py` constructs reproducible traffic files, reuses or
   optimizes degree-8 graphs, trains graph-specific V5.5 BATON tables, generates
   traces, and checkpoints ASTRA results.
-- `run_expander_skew_matching.py` remains only for the older Zipf ablations
-  that will be removed separately.
 
 Every newly trained table defaults to the canonical V5.5 policy: uniform
 traffic, `MC=1`, 1,000 tokens/GPU, training seed `0x0badf00d`, learning rate
@@ -26,6 +24,7 @@ saved results are documented in
 Its frozen entrypoint is
 [`reproducibility2/mixnet/reproduce.sh`](../reproducibility2/mixnet/reproduce.sh).
 
-Obsolete standalone MixNet output, link-bell result stores, copied figures, and
-the old paper wrapper were deleted. Their method and conclusions remain in
+Obsolete standalone MixNet output, link-bell result stores, copied figures,
+older Zipf runners, and the old paper wrapper were deleted. Their method and
+conclusions remain in
 [`MIXNET_EVALUATION.md`](../paper_evaluation/MIXNET_EVALUATION.md).

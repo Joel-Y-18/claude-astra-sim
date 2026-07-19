@@ -1,0 +1,16 @@
+seed,design,skew_exponent,wall_time_ms,max_link_bytes
+305419896,expander_naive_routing,0.0,8.382969,104853504
+305419896,expander_weighted_tree_uniform_train,0.0,5.184483,64841728
+305419896,optimized_graph_8_naive,0.0,7.892481,98717696
+305419896,shared_switch,0.0,5.124997,35495936
+305419896,topology_optimized_weighted_routing,0.0,5.181545,64798720
+3405691582,expander_naive_routing,0.0,8.369217,104681472
+3405691582,expander_weighted_tree_uniform_train,0.0,5.171877,64684032
+3405691582,optimized_graph_8_naive,0.0,7.892481,98717696
+3405691582,shared_switch,0.0,5.214185,35883008
+3405691582,topology_optimized_weighted_routing,0.0,5.189067,64899072
+3735928559,expander_naive_routing,0.0,8.417349,105283584
+3735928559,expander_weighted_tree_uniform_train,0.0,5.211987,65185792
+3735928559,optimized_graph_8_naive,0.0,7.817991,97785856
+3735928559,shared_switch,0.0,5.15031,35768320
+3735928559,topology_optimized_weighted_routing,0.0,5.254389,65716224

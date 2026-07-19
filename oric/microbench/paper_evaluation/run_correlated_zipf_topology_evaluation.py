@@ -44,9 +44,10 @@ DESIGNS = (
     ("optimized_graph_8_naive", "Topology Optimized", "#F58518", "D"),
     ("topology_optimized_weighted_routing", "Topology Optimized, BATON", "#54A24B", "P"),
 )
-DSV3_RESULTS = HERE / "artifacts/smooth_zipf_topology/16n/comparison.csv"
-DSV3_TRAFFIC = HERE / "artifacts/smooth_zipf_topology/16n/topology/traffic"
-QWEN3_ROOT = HERE / "artifacts/qwen3_reduced_ep16_topology"
+RECORDED_INPUTS = DEFAULT_ROOT / "recorded_analytical_inputs"
+DSV3_RESULTS = RECORDED_INPUTS / "dsv3/results.csv"
+DSV3_TRAFFIC = RECORDED_INPUTS / "dsv3/traffic"
+QWEN3_ROOT = RECORDED_INPUTS / "qwen3"
 
 
 def parse_ints(value: str) -> tuple[int, ...]:

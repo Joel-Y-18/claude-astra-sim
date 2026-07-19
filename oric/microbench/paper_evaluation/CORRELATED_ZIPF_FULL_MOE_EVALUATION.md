@@ -76,6 +76,13 @@ The obsolete MixNet traces, figures, and wrappers have been deleted. This
 section preserves the method and the conclusions without treating that study
 as a current reproducible result.
 
+The superseded ordinary-, smooth-, and FAST-Zipf runners and their generated
+stores have likewise been removed. The table above preserves why each model
+was rejected. The small recorded DSv3 and Qwen3 inputs still needed by the
+analytical comparison were migrated into
+`artifacts/correlated_zipf_topology/16n/recorded_analytical_inputs` so the
+current runner has no dependency on a stale experiment tree.
+
 ## Synthetic Workload
 
 The synthetic distribution combines a persistent global expert ranking with
@@ -224,6 +231,8 @@ is a 0.323% decrease.
 - Full-MoE plotter: `plot_correlated_zipf_full_moe.py`
 - Qwen3 reduction and evaluation:
   `run_qwen3_reduced_ep16_topology_evaluation.py`
+- Recorded inputs used by the analytical comparison:
+  `artifacts/correlated_zipf_topology/16n/recorded_analytical_inputs`
 - Saved results:
   `artifacts/correlated_zipf_topology/16n/full_moe_mc1_t1000/results.csv`
 - Absolute figure:

@@ -67,7 +67,7 @@ PLACEMENT_SEED = 0xC0FFEE
 WEIGHT_TRAINING_SEED = 0x0BADF00D
 DEFAULT_SEEDS = (0xDEADBEEF, 0xCAFEBABE, 0x12345678)
 DEFAULT_INPUT = Path("/Users/oric/Downloads/traffic_matrix_ep128_8k_layer00.txt")
-DEFAULT_OUTPUT = HERE / "artifacts/qwen3_reduced_ep16_topology"
+DEFAULT_OUTPUT = HERE / "artifacts/correlated_zipf_topology/16n/qwen3_reduced_dispatch"
 BASELINE_GRAPH = REPO / (
     "oric/expander_switch_graph/"
     "expander_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621/"
