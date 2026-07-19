@@ -1,0 +1,81 @@
+{
+  "configuration": {
+    "bytes_per_val": 2,
+    "case": "64-GPU paper evaluation",
+    "categories": [
+      "expander_weighted_tree_load_balancer"
+    ],
+    "category_description": {
+      "expander_bw_tax_only": "token-local distance-reduction lookahead; no physical-edge load counters",
+      "expander_no_opt": "independent shortest paths; no token-tree reuse",
+      "expander_weighted_tree_load_balancer": "distance-reduction lookahead plus source-private counters and offline-trained directed-edge congestion costs",
+      "expander_weighted_tree_stateless_sampling": "distance-reduction lookahead plus counter-free inverse-cost statistical sampling using the same offline-trained link costs",
+      "switch": "flat shared-switch baseline"
+    },
+    "distribution_file": "extern/MLSynth/distribution_files/traffic_matrix_256experts_per_iteration.json",
+    "ep_size": 64,
+    "expander_network_config": null,
+    "experts_compute": "sized",
+    "hidden_size": 7168,
+    "intermediate_size": 2048,
+    "num_experts": 256,
+    "packet_size_kib": 1000,
+    "phase": "both",
+    "policy_version": "V5.5 weighted source-local balanced lookahead",
+    "pretrained_weights_dir": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected",
+    "routes_file": "oric/microbench/generalized_expander/generated/optimized_64n_8d_swaps50000_seed20260626/optimized_64n_8d_swaps50000_seed20260626_routes.json",
+    "seeds": [
+      3735928559
+    ],
+    "tokens_per_rank": 5120,
+    "top_k": [
+      8,
+      10,
+      12
+    ],
+    "traffic": "file",
+    "weight_training": "reused pretrained tables; see each table's embedded configuration"
+  },
+  "results": {
+    "astra:seed=deadbeef:k=10:category=expander_weighted_tree_load_balancer": {
+      "category": "expander_weighted_tree_load_balancer",
+      "description": "distance-reduction lookahead plus source-private counters and offline-trained directed-edge congestion costs",
+      "engine": "astra",
+      "experts_compute": "sized",
+      "key": "astra:seed=deadbeef:k=10:category=expander_weighted_tree_load_balancer",
+      "link_costs_file": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_64d8_K10_uniform_mc1_T1000_seed0badf00d.json",
+      "packet_size_kib": 1000,
+      "phase": "both",
+      "seed": 3735928559,
+      "seed_hex": "0xdeadbeef",
+      "simulation_process_seconds": 927.1486856669653,
+      "slowdown_percent_vs_switch": null,
+      "slowdown_vs_switch": null,
+      "time_ratio_vs_switch": null,
+      "top_k": 10,
+      "trace_generation_seconds": 149.92842525010929,
+      "trace_root": "oric/microbench/reproducibility2/output/mc1_t1000_validation/64d8/traces/paper_file_both_T5120_K10_seeddeadbeef_expander_weighted_tree_load_balancer",
+      "wall_time_ms": 25.282952
+    },
+    "astra:seed=deadbeef:k=8:category=expander_weighted_tree_load_balancer": {
+      "category": "expander_weighted_tree_load_balancer",
+      "description": "distance-reduction lookahead plus source-private counters and offline-trained directed-edge congestion costs",
+      "engine": "astra",
+      "experts_compute": "sized",
+      "key": "astra:seed=deadbeef:k=8:category=expander_weighted_tree_load_balancer",
+      "link_costs_file": "oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/baton_v5_5_64d8_K8_uniform_mc1_T1000_seed0badf00d.json",
+      "packet_size_kib": 1000,
+      "phase": "both",
+      "seed": 3735928559,
+      "seed_hex": "0xdeadbeef",
+      "simulation_process_seconds": 610.1929135830142,
+      "slowdown_percent_vs_switch": null,
+      "slowdown_vs_switch": null,
+      "time_ratio_vs_switch": null,
+      "top_k": 8,
+      "trace_generation_seconds": 126.59682766580954,
+      "trace_root": "oric/microbench/reproducibility2/output/mc1_t1000_validation/64d8/traces/paper_file_both_T5120_K8_seeddeadbeef_expander_weighted_tree_load_balancer",
+      "wall_time_ms": 21.250113
+    }
+  }
+}

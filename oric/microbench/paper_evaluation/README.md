@@ -122,6 +122,13 @@ Every new experiment driver defaults to the shared selected root:
 
 `oric/microbench/generalized_expander/weights/v5_5_mc1_t1000/selected/`
 
+The latest full-MoE and degree-dispatch BATON measurements made with those
+tables are committed under
+[`artifacts/v5_5_mc1_t1000_selected_weight_results/`](artifacts/v5_5_mc1_t1000_selected_weight_results/README.md).
+They are the result source of truth for new selected-weight measurements; the
+older multi-category artifacts remain the source for unchanged baseline rows
+and frozen figures.
+
 This applies to training, inference, degree comparison, analytical
 correlation, and routing-isolation reruns. A requested topology/top-k without
 exactly one metadata-matching table fails before evaluation. Normal experiment

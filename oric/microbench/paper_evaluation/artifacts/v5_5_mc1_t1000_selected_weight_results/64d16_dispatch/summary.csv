@@ -1,0 +1,4 @@
+engine,top_k,category,samples,wall_time_ms_mean,wall_time_ms_population_stdev
+astra,8,expander_weighted_tree_load_balancer,1,6.978724,0.0
+astra,10,expander_weighted_tree_load_balancer,1,8.299492,0.0
+astra,12,expander_weighted_tree_load_balancer,1,9.771598,0.0

@@ -20,6 +20,9 @@ verification only. They call the canonical implementation under
 `paper_evaluation/` and the canonical figure builder under
 `generalized_expander/paper/figures/`; they do not copy routing code or weight
 tables. Generated traces and plots stay in each gate's ignored `output/` tree.
+Latest selected-weight BATON measurements are promoted out of that temporary
+tree and committed under
+`paper_evaluation/artifacts/v5_5_mc1_t1000_selected_weight_results/`.
 
 For generalized-expander 16/32/64-GPU experiments, every full rerun uses
 `generalized_expander/weights/v5_5_mc1_t1000/selected/` and fails on a missing
