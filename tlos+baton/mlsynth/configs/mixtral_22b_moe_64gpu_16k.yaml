@@ -1,0 +1,50 @@
+# Mixtral 22B MoE Configuration (64-GPU, 16k sequence length)
+# Full-scale configuration for production workloads
+#
+# Total GPUs = DP * PP * TP * EP = 4 * 4 * 4 * 4 = 64
+# EP uses same GPUs as TP (ep_size == tp_size)
+#
+# Mixtral 22B Architecture:
+# - Estimated: 8 experts of ~2.75B each (total ~22B parameters)
+# - 32 transformer layers (same as Mixtral 8x7B)
+# - Hidden size: 5120 (estimated, larger than 8x7B)
+# - Vocabulary: 32000 tokens
+# - 2 experts per token (top-2 routing)
+# - Standard MHA
+
+model:
+  name: "mixtral-22b-moe"
+  num_layers: 32            # Mixtral layer count
+  sequence_len: 16384       # 16k sequence length
+  vocab_size: 32000         # Mixtral vocabulary size
+  hidden_size: 5120         # Estimated hidden dimension for 22B model
+  batch_size: 256           # Global batch size
+  num_microbatches: 16      # For 1F1B pipeline scheduling
+  bytes_per_val: 2          # bf16
+  scale: 1
+
+  # MoE architecture (Mixtral 22B)
+  moe:
+    num_experts: 8                # Total routed experts
+    num_experts_per_tok: 2       # Top-k experts selected per token
+    num_shared_experts: 0        # No shared experts in Mixtral
+    moe_intermediate_size: 17920 # Expert FFN hidden dimension (3.5x hidden_size)
+    capacity_factor: 1.25
+    ep_comm_type: "p2p"           # P2P sends/receives instead of AllToAll
+    # Token distribution from profiled traces
+    token_distribution: "file"
+    token_distribution_file: "distribution_files/traffic_matrix_8experts_per_iteration.json"
+
+  # Attention architecture (Standard MHA)
+  attention:
+    num_attention_heads: 40      # Query heads (estimated based on hidden_size)
+    num_kv_heads: 40             # Key/Value heads (MHA, same as query heads)
+
+parallelism:
+  dp_size: 16
+  pp_size: 4
+  tp_size: 1
+  ep: 8
+
+workload:
+  trace_type: "moe"

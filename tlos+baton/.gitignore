@@ -1,0 +1,24 @@
+# Local metadata for the previous MLSynth overlay worktree.
+mlsynth/.git.tlos-local-overlay
+
+# Regenerable workload artifacts and local build products.
+mlsynth/output/
+mlsynth/**/__pycache__/
+tools/__pycache__/
+build/
+**/logs/
+**/debug/
+**/traces/
+microbench/**/dispatch_traces/
+microbench/**/full_forward_traces/
+microbench/**/output*/
+
+# Generated microbenchmark traces and their metadata are reproducible from the
+# checked-in run scripts; keep only compact result summaries and figures.
+microbench/
+deepseek/microbench/
+qwen36/microbench/
+qwen36/superseded_*/
+
+# Local editor and runtime files.
+.DS_Store

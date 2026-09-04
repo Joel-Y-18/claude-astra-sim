@@ -1,0 +1,77 @@
+{
+  "format": "tlos_baton_wait_profile_v1",
+  "model": "DeepSeek-V3 (58-MoE-layer approximation)",
+  "global_batch": 256,
+  "sequence_len": 4096,
+  "parallelism": {
+    "dp": 16,
+    "pp": 4,
+    "tp": 1,
+    "ep": 16
+  },
+  "moe": {
+    "num_experts": 256,
+    "top_k": 8,
+    "hidden_size": 7168,
+    "capacity_factor": 1.25,
+    "intermediate_size": 2048
+  },
+  "microbenchmark_token_coalescing_factor": 8,
+  "microbenchmark_packet_size_kib": 1000,
+  "nominal_nic_bandwidth_gbps": 400,
+  "routing": {
+    "policy": "source_local_weighted_edge_balance_lookahead",
+    "weight_training": "uniform MC1 x 1000, seed 0x0badf00d, iterations 0--3"
+  },
+  "seeds": [
+    "0xdeadbeef",
+    "0xcafebabe",
+    "0xfeedface",
+    "0x12345678",
+    "0xa5a5a5a5"
+  ],
+  "collectives": {
+    "dispatch": {
+      "samples_ns": [
+        1255396,
+        1234759,
+        1259982,
+        1237552,
+        1248517
+      ],
+      "min_ns": 1234759,
+      "median_ns": 1248517,
+      "max_ns": 1259982,
+      "logs": [
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/deepseek/microbench/traces/deepseek_baton_b256_s4096_seed0xdeadbeef_dispatch/log/run_baton_400gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/deepseek/microbench/traces/deepseek_baton_b256_s4096_seed0xcafebabe_dispatch/log/run_baton_400gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/deepseek/microbench/traces/deepseek_baton_b256_s4096_seed0xfeedface_dispatch/log/run_baton_400gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/deepseek/microbench/traces/deepseek_baton_b256_s4096_seed0x12345678_dispatch/log/run_baton_400gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/deepseek/microbench/traces/deepseek_baton_b256_s4096_seed0xa5a5a5a5_dispatch/log/run_baton_400gbps_pkt1000kib.log"
+      ]
+    },
+    "combine": {
+      "samples_ns": [
+        1255396,
+        1234759,
+        1259982,
+        1237052,
+        1251310
+      ],
+      "min_ns": 1234759,
+      "median_ns": 1251310,
+      "max_ns": 1259982,
+      "logs": [
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/deepseek/microbench/traces/deepseek_baton_b256_s4096_seed0xdeadbeef_combine/log/run_baton_400gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/deepseek/microbench/traces/deepseek_baton_b256_s4096_seed0xcafebabe_combine/log/run_baton_400gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/deepseek/microbench/traces/deepseek_baton_b256_s4096_seed0xfeedface_combine/log/run_baton_400gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/deepseek/microbench/traces/deepseek_baton_b256_s4096_seed0x12345678_combine/log/run_baton_400gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/deepseek/microbench/traces/deepseek_baton_b256_s4096_seed0xa5a5a5a5_combine/log/run_baton_400gbps_pkt1000kib.log"
+      ]
+    }
+  },
+  "backward_mapping": {
+    "grad_combine": "dispatch",
+    "grad_dispatch": "combine"
+  }
+}

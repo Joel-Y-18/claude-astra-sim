@@ -1,0 +1,51 @@
+{
+  "format": "tlos_baton_wait_profile_v1",
+  "model": "Qwen2-57B-A14B",
+  "wait_source": "baton",
+  "microbenchmark_packet_size_kib": 1000,
+  "sample_count": 5,
+  "collectives": {
+    "dispatch": {
+      "samples_ns": [
+        10225548,
+        10711770,
+        10574160,
+        10464072,
+        10477833
+      ],
+      "min_ns": 10225548,
+      "median_ns": 10477833,
+      "max_ns": 10711770,
+      "logs": [
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0x12345678_dispatch/log/run_baton_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xa5a5a5a5_dispatch/log/run_baton_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xcafebabe_dispatch/log/run_baton_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xdeadbeef_dispatch/log/run_baton_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xfeedface_dispatch/log/run_baton_100gbps_pkt1000kib.log"
+      ]
+    },
+    "combine": {
+      "samples_ns": [
+        10225548,
+        10712270,
+        10574160,
+        10464072,
+        10477833
+      ],
+      "min_ns": 10225548,
+      "median_ns": 10477833,
+      "max_ns": 10712270,
+      "logs": [
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0x12345678_combine/log/run_baton_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xa5a5a5a5_combine/log/run_baton_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xcafebabe_combine/log/run_baton_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xdeadbeef_combine/log/run_baton_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xfeedface_combine/log/run_baton_100gbps_pkt1000kib.log"
+      ]
+    }
+  },
+  "backward_mapping": {
+    "grad_combine": "dispatch",
+    "grad_dispatch": "combine"
+  }
+}

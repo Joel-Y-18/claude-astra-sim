@@ -1,0 +1,51 @@
+{
+  "format": "tlos_baton_wait_profile_v1",
+  "model": "Qwen3.6-35B-A3B",
+  "wait_source": "legacy-minhop",
+  "microbenchmark_packet_size_kib": 1000,
+  "sample_count": 5,
+  "collectives": {
+    "dispatch": {
+      "samples_ns": [
+        8338526,
+        8587521,
+        8131467,
+        8210097,
+        8377841
+      ],
+      "min_ns": 8131467,
+      "median_ns": 8338526,
+      "max_ns": 8587521,
+      "logs": [
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/legacy_minhop_traces/qwen36_legacy_b1024_s4096_seed0x12345678_dispatch/log/run_legacy_minhop_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/legacy_minhop_traces/qwen36_legacy_b1024_s4096_seed0xa5a5a5a5_dispatch/log/run_legacy_minhop_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/legacy_minhop_traces/qwen36_legacy_b1024_s4096_seed0xcafebabe_dispatch/log/run_legacy_minhop_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/legacy_minhop_traces/qwen36_legacy_b1024_s4096_seed0xdeadbeef_dispatch/log/run_legacy_minhop_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/legacy_minhop_traces/qwen36_legacy_b1024_s4096_seed0xfeedface_dispatch/log/run_legacy_minhop_100gbps_pkt1000kib.log"
+      ]
+    },
+    "combine": {
+      "samples_ns": [
+        8338526,
+        8587521,
+        8131467,
+        8210097,
+        8377841
+      ],
+      "min_ns": 8131467,
+      "median_ns": 8338526,
+      "max_ns": 8587521,
+      "logs": [
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/legacy_minhop_traces/qwen36_legacy_b1024_s4096_seed0x12345678_combine/log/run_legacy_minhop_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/legacy_minhop_traces/qwen36_legacy_b1024_s4096_seed0xa5a5a5a5_combine/log/run_legacy_minhop_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/legacy_minhop_traces/qwen36_legacy_b1024_s4096_seed0xcafebabe_combine/log/run_legacy_minhop_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/legacy_minhop_traces/qwen36_legacy_b1024_s4096_seed0xdeadbeef_combine/log/run_legacy_minhop_100gbps_pkt1000kib.log",
+        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/legacy_minhop_traces/qwen36_legacy_b1024_s4096_seed0xfeedface_combine/log/run_legacy_minhop_100gbps_pkt1000kib.log"
+      ]
+    }
+  },
+  "backward_mapping": {
+    "grad_combine": "dispatch",
+    "grad_dispatch": "combine"
+  }
+}

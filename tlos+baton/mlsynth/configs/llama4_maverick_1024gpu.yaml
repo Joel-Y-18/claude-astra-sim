@@ -1,0 +1,70 @@
+# Llama 4 Maverick Interleaved Dense + MoE Configuration (1024-GPU)
+#
+# Architecture: Interleaved Dense and MoE layers
+# - 48 total layers: 24 Dense + 24 MoE, alternating (Dense, MoE, Dense, MoE, ...)
+# - 128 experts with top-1 routing (compute-efficient)
+# - Multi-Head Latent Attention (MLA)
+#
+# Parallelism:
+# - Dense layers: TP=8, DP=16, PP=8 → 8*16*8 = 1024 GPUs
+# - MoE layers: EP=32, DP=4, PP=8 → 32*4*8 = 1024 GPUs
+# - TP=8 groups are subsets of EP=32 groups (4 TP groups per EP group)
+#
+# With PP=8, each stage has 6 layers: 3 Dense + 3 MoE
+
+model:
+  name: "llama4-maverick"
+  # Interleaved model type indicator
+  model_type: "interleaved_moe"
+  
+  # Layer counts
+  num_dense_layers: 24        # Dense transformer layers
+  num_moe_layers: 24          # MoE transformer layers
+  # Total: 48 layers, 6 per PP stage (3 Dense + 3 MoE)
+  
+  # Model dimensions (Llama 4 Maverick scale - from official config.json)
+  sequence_len: 4096          # Context length (model supports up to 1M)
+  vocab_size: 202048          # Llama 4 vocabulary (official)
+  hidden_size: 5120           # Model dimension
+  intermediate_size_mlp: 16384 # Dense FFN hidden dim (official)
+  batch_size: 1024            # Global batch size (1 per GPU baseline)
+  num_microbatches: 16        # For 1F1B pipeline scheduling
+  bytes_per_val: 2            # bf16
+  scale: 1
+  
+  # Dense FFN configuration (SwiGLU has 3 projections: gate, up, down)
+  dense:
+    num_ffn_projections: 3    # SwiGLU: gate + up + down projections
+  
+  # MoE architecture
+  moe:
+    num_experts: 128              # Total routed experts (Maverick has many experts)
+    num_experts_per_tok: 1        # Top-1 routing (compute efficient)
+    num_shared_experts: 0         # No shared experts
+    moe_intermediate_size: 8192   # Expert FFN hidden dimension (official: intermediate_size=8192)
+    capacity_factor: 1.25
+    ep_comm_type: "p2p"           # P2P for expander topology
+    token_distribution: "uniform"
+    # ep_routing: "multi_hop"     # Uncomment for expander topology
+    # ep_routes_file: "/path/to/routes.json"
+  
+  # Attention architecture (MLA - Multi-Head Latent Attention)
+  attention:
+    num_attention_heads: 40       # Query heads
+    num_kv_heads: 8               # Key/Value heads (GQA with 5:1 ratio)
+
+parallelism:
+  pp_size: 8                      # Pipeline parallel stages
+  
+  # Dense layer parallelism (TP-based)
+  dense_tp_size: 8                # Tensor parallel size for Dense
+  dense_dp_size: 16               # Data parallel size for Dense
+  
+  # MoE layer parallelism (EP-based)
+  moe_ep_size: 32                 # Expert parallel size for MoE
+  moe_dp_size: 4                  # Data parallel size for MoE
+  moe_tp_size: 1                  # No TP for MoE experts
+
+workload:
+  trace_type: "interleaved_moe"
+  token_distribution: "uniform"

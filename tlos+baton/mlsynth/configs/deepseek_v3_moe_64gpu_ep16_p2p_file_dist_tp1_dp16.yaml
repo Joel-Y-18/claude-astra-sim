@@ -1,0 +1,64 @@
+# DeepSeek-V3 MoE Configuration (64-GPU) with EP=16 P2P, SWITCH BASELINE.
+#
+# DSv3 approximation: DSv3 has 3 dense layers + 58 MoE layers. We drop the 3
+# dense layers and model all 58 MoE layers via TransformerMoe (see
+# oric/handoffs/deepseek_v3_handoff.md §6). This is the worst case for
+# piggyback: every layer contributes MoE comm, so piggyback gain is as large
+# as it can be relative to total step time.
+#
+# Attention: DSv3 uses MLA (Multi-head Latent Attention). MLSynth only models
+# MHA/GQA, so we approximate with MHA (num_attention_heads = num_kv_heads =
+# 128). KV cache sizing isn't training-critical and attention is not the
+# bottleneck in MoE training.
+#
+# Group-limited routing (n_group=8, topk_group=4): MLSynth's token
+# distribution is a traffic matrix that does not know about group-limited
+# routing. The 256-expert matrix is extrapolated from the 64-expert profile
+# under the implicit assumption of independent top-K; real DSv3 traffic is
+# slightly more concentrated. Treated as a first-order approximation.
+#
+# Shape A (DP=16, PP=4, TP=1, EP=16, experts/rank=16). Reuses the existing
+# 3D_ring_dims_1_4_16 system/network/routes files so numbers are directly
+# comparable to the Qwen2-57B run on the same topology.
+#
+# Switch baseline: ep_routing = "direct" (default). No routes file, no
+# piggyback. Use with network: 1D_64npus_shared_switch.yml and system:
+# 1D_64npus.json via the stage9_single_switch preprocessed trace.
+
+model:
+  name: "deepseek-v3-ep16-p2p-file-dist-tp1-dp16"
+  num_layers: 58            # 58 MoE layers (3 dense layers dropped; see handoff §6)
+  sequence_len: 4096
+  vocab_size: 129280
+  hidden_size: 7168
+  batch_size: 256           # Global batch; per-DP batch = 256/16 = 16 = num_microbatches
+  num_microbatches: 16      # 1F1B pipeline scheduling
+  bytes_per_val: 2          # bf16
+  scale: 1
+
+  # MoE architecture (DeepSeek-V3)
+  moe:
+    num_experts: 256              # Total routed experts
+    num_experts_per_tok: 8        # Top-K = 8 (piggyback applies since > 1)
+    num_shared_experts: 1         # DSv3 has 1 always-active shared expert
+    moe_intermediate_size: 2048   # Expert FFN hidden dimension
+    capacity_factor: 1.25
+    ep_comm_type: "p2p"
+    token_distribution: "file"
+    # 256-expert matrix extrapolated from the 64-expert profile via
+    # oric/trace_generation/extrapolate_expert_distribution.py.
+    token_distribution_file: "distribution_files/traffic_matrix_256experts_per_iteration.json"
+
+  # Attention architecture (MLA approximated as MHA)
+  attention:
+    num_attention_heads: 128      # Query heads
+    num_kv_heads: 128             # MHA approximation of MLA (no GQA, no compression)
+
+parallelism:
+  dp_size: 16
+  pp_size: 4
+  tp_size: 1
+  ep: 16
+
+workload:
+  trace_type: "moe"

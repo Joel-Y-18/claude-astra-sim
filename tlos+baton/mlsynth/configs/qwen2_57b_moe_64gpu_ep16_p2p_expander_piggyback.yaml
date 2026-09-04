@@ -1,0 +1,84 @@
+# Qwen2-57B-A14B MoE Configuration (64-GPU) with EP=16 P2P + expander piggyback routing
+#
+# Uses ep_routing="direct_piggyback". ASYMMETRIC: piggyback decomposition is
+# only applied to DISPATCH-direction phases (FWD dispatch + BWD grad_combine)
+# where the flow is 1-to-many and the decomposition saves aggregate wire
+# bytes. For each multi-hop pair (A, C):
+#   - A's direct send to C is removed (source_sends[A][C] = 0).
+#   - The bytes are re-routed through eligible forwarders D (A-D direct AND
+#     D-C direct), split mass-weighted by p_D/p_F.
+#   - A fraction f_pig of those bytes rides for free on the existing A->D
+#     direct send (tokens that naturally land on both D and C via top-K).
+#   - The (1 - f_pig) residual costs EXTRA A->D bytes (tokens that only land
+#     on C and must be carried to D explicitly).
+#   - Each forwarder D then emits a D->C forward send that depends on its
+#     recv-from-A; C's recv waits on that forward.
+# f_pig is computed from closed-form probabilities per source/layer, so the
+# per-layer cost is O(ep_size^2), not O(tokens).
+#
+# COMBINE-direction phases (FWD combine + BWD grad_dispatch) are many-to-one
+# gathers where decomposition does NOT save wire bytes (the experts->A flow
+# already needs a 3-leg C->D + D->A-fwd + D->A-direct structure) and the
+# residual augmentation double-counts A->D bytes. These phases therefore
+# emit plain A->C multi-hop sends and let the simulator route them over the
+# min-hops routes file below.
+#
+# IMPORTANT: this mode requires a routes file that supports BOTH 1-hop pairs
+# (for the decomposed dispatch sends) and 2-hop pairs (for the undecomposed
+# combine sends). `routes_16n_8d_min_hops_seed315_b.json` satisfies this: it
+# stores one 1-hop path for every direct neighbor and one 2-hop path for
+# every non-neighbor.
+#
+# On this expander (seed-315 split-b, 16 nodes, degree 8), Monte Carlo in
+# oric/expander_switch_graph/simulate_piggyback_savings.py can be used to
+# estimate piggybackable multi-hop share and aggregate link-byte reduction.
+#
+# Attention: TP=1, DP=16 (no tensor parallelism, max data parallelism)
+# MoE: EP=16 (all 16 GPUs in each PP stage form one EP group)
+# Total GPUs = DP * PP * TP = 16 * 4 * 1 = 64
+# Use with network: 3D_dims_1_4_16_fc.yml and system: 3D_ring_dims_1_4_16.json
+
+model:
+  name: "qwen2-moe-ep16-p2p-expander-piggyback-tp1-dp16"
+  num_layers: 28            # Full Qwen2-57B layer count
+  sequence_len: 4096        # Full sequence length
+  vocab_size: 151936
+  hidden_size: 3584         # Qwen2-57B hidden size
+  batch_size: 256           # Global batch size (per-DP batch = 256/16 = 16 = num_microbatches)
+  num_microbatches: 16      # For 1F1B pipeline scheduling
+  bytes_per_val: 2          # bf16
+  scale: 1
+
+  # MoE architecture (Qwen2-57B-A14B)
+  moe:
+    num_experts: 64               # Total routed experts
+    num_experts_per_tok: 8        # Top-k experts selected per token
+    num_shared_experts: 8         # Always active shared experts
+    moe_intermediate_size: 2560   # Expert FFN hidden dimension
+    capacity_factor: 1.25
+    ep_comm_type: "p2p"           # P2P sends/receives instead of AllToAll
+    # Token distribution from real profiled traces
+    token_distribution: "file"
+    # Paths are relative to the MLSynth root (cwd when running synthesise_workload.py)
+    token_distribution_file: "distribution_files/traffic_matrix_64experts_per_iteration.json"
+    # Piggyback routing on top of direct mode (asymmetric).
+    # - Dispatch phases: MLSynth decomposes multi-hop pairs into A->D direct
+    #   (with residual) + D->C forward, so only 1-hop routes are exercised.
+    # - Combine phases:  MLSynth emits plain A->C sends, so the simulator
+    #   resolves non-neighbors via the 2-hop routes in this same file.
+    ep_routing: "direct_piggyback"
+    ep_routes_file: "../../oric/expander_switch_graph/expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json"
+
+  # Attention architecture (GQA)
+  attention:
+    num_attention_heads: 28       # Query heads
+    num_kv_heads: 4               # Key/Value heads (GQA)
+
+parallelism:
+  dp_size: 16
+  pp_size: 4
+  tp_size: 1
+  ep: 16                          # EP=16: all 16 GPUs in PP stage share experts
+
+workload:
+  trace_type: "moe"

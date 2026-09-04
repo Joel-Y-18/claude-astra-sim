@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+from abc import ABC, abstractmethod
+from typing import List
+from chakra.schema.protobuf.et_def_pb2 import (
+    Node as ChakraNode,
+)
+
+
+class Layer(ABC):
+    """Interface for a layer in a model.
+    
+    Layers implement the fundamental operations that occur at each
+    level of the model, specifically forward and backward computations.
+    """
+    
+    @abstractmethod
+    def fwd(self, name: str, pg_name: str | None = None, num_batches: int = 1, 
+            npu_id: int | None = None, ep_group: List[int] | None = None) -> List[ChakraNode]:
+        """Execute forward computation for this layer and return nodes.
+        
+        Args:
+            name: Name prefix for generated nodes
+            pg_name: Process group name for collective operations
+            num_batches: Number of batches to process
+            npu_id: GPU ID (required for P2P EP communication)
+            ep_group: List of GPU IDs in the EP group (required for P2P EP communication)
+        """
+        raise NotImplementedError
+    
+    @abstractmethod
+    def bckwd(self, name: str, pg_name: str | None = None, num_batches: int = 1,
+              npu_id: int | None = None, ep_group: List[int] | None = None) -> List[ChakraNode]:
+        """Execute backward computation for this layer and return nodes.
+        
+        Args:
+            name: Name prefix for generated nodes
+            pg_name: Process group name for collective operations
+            num_batches: Number of batches to process
+            npu_id: GPU ID (required for P2P EP communication)
+            ep_group: List of GPU IDs in the EP group (required for P2P EP communication)
+        """
+        raise NotImplementedError

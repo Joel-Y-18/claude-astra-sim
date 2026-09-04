@@ -1,0 +1,71 @@
+# Qwen2-57B-A14B MoE Configuration (64-GPU) with EP=16 P2P + expander piggyback
+# routing + IN-NETWORK REDUCTION on FWD combine.
+#
+# Same DISPATCH-direction piggyback as the baseline piggyback config (see
+# qwen2_57b_moe_64gpu_ep16_p2p_expander_piggyback.yaml). ADDITIONALLY, FWD
+# COMBINE uses in-network reduction at the mid: for each multi-hop pair
+# (root=A, mid=D, leaf=C) the leaf's scaled expert output is sent C->D and
+# fused into D's existing D->A direct send (one scaled-vector-add per token
+# at D; no explicit compute node -- the reduce is modelled as a pure data
+# dependency from the incoming C->D recv to the outgoing D->A send). The
+# f_pig portion of C's output rides for free on the D->A message; the
+# (1 - f_pig) residual is billed as extra bytes on D->A (identical residual
+# accounting as dispatch piggyback's A->D residual).
+#
+# Byte savings on FWD combine match dispatch piggyback: f_pig * D_share per
+# pair, on the D->A link.
+#
+# BWD grad_dispatch is intentionally LEFT AS plain multi-hop: the gating
+# root needs each expert's o_i separately to compute dL/dr_i = dL/dy . o_i,
+# so we cannot fuse at the mid in the backward pass.
+#
+# Requires the same routes file as the baseline piggyback config: 1-hop for
+# every direct neighbor (for the decomposed dispatch + fused combine sends)
+# and 2-hop for every non-neighbor (for BWD grad_dispatch fallback).
+#
+# Attention: TP=1, DP=16 (no tensor parallelism, max data parallelism)
+# MoE: EP=16 (all 16 GPUs in each PP stage form one EP group)
+# Total GPUs = DP * PP * TP = 16 * 4 * 1 = 64
+# Use with network: 3D_dims_1_4_16_fc_100gbps.yml and system: 3D_ring_dims_1_4_16.json
+
+model:
+  name: "qwen2-moe-ep16-p2p-expander-piggyback-fwdreduce-tp1-dp16"
+  num_layers: 28            # Full Qwen2-57B layer count
+  sequence_len: 4096        # Full sequence length
+  vocab_size: 151936
+  hidden_size: 3584         # Qwen2-57B hidden size
+  batch_size: 256           # Global batch size (per-DP batch = 256/16 = 16 = num_microbatches)
+  num_microbatches: 16      # For 1F1B pipeline scheduling
+  bytes_per_val: 2          # bf16
+  scale: 1
+
+  # MoE architecture (Qwen2-57B-A14B)
+  moe:
+    num_experts: 64               # Total routed experts
+    num_experts_per_tok: 8        # Top-k experts selected per token
+    num_shared_experts: 8         # Always active shared experts
+    moe_intermediate_size: 2560   # Expert FFN hidden dimension
+    capacity_factor: 1.25
+    ep_comm_type: "p2p"           # P2P sends/receives instead of AllToAll
+    # Token distribution from real profiled traces
+    token_distribution: "file"
+    # Paths are relative to the MLSynth root (cwd when running synthesise_workload.py)
+    token_distribution_file: "distribution_files/traffic_matrix_64experts_per_iteration.json"
+    # Piggyback routing on top of direct mode with FWD-combine reduction.
+    ep_routing: "direct_piggyback"
+    ep_fwd_combine_reduce: true
+    ep_routes_file: "../../oric/expander_switch_graph/expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json"
+
+  # Attention architecture (GQA)
+  attention:
+    num_attention_heads: 28       # Query heads
+    num_kv_heads: 4               # Key/Value heads (GQA)
+
+parallelism:
+  dp_size: 16
+  pp_size: 4
+  tp_size: 1
+  ep: 16                          # EP=16: all 16 GPUs in PP stage share experts
+
+workload:
+  trace_type: "moe"
