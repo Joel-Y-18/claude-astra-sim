@@ -1,0 +1,142 @@
+/*************************************************************************
+ * gpu2 PoC wait kernel. Thread 0 runs the protocol; one __syncthreads() at end.
+ ************************************************************************/
+
+#include "reconfig.h"
+
+#define CUDACHECK_CU(cmd) do { \
+  cudaError_t err = (cmd); \
+  if (err != cudaSuccess) return ncclUnhandledCudaError; \
+} while (0)
+
+__device__ __forceinline__ uint32_t reconfigLd32(const uint32_t* p) {
+  return *reinterpret_cast<const volatile uint32_t*>(p);
+}
+__device__ __forceinline__ void reconfigSt32(uint32_t* p, uint32_t v) {
+  *reinterpret_cast<volatile uint32_t*>(p) = v;
+}
+__device__ __forceinline__ uint64_t reconfigLd64(const uint64_t* p) {
+  return *reinterpret_cast<const volatile uint64_t*>(p);
+}
+__device__ __forceinline__ void reconfigSt64(uint64_t* p, uint64_t v) {
+  *reinterpret_cast<volatile uint64_t*>(p) = v;
+}
+
+__global__ void reconfigCalibKernel() {
+  long long start = clock64();
+  while ((clock64() - start) < 50000000ll) {
+  }
+}
+
+__global__ void reconfigWaitKernel(
+    struct ReconfigFlag* mine,
+    struct ReconfigFlag* peer,
+    uint32_t* current_state,
+    uint32_t* mismatch_armed,
+    uint32_t* devErr,
+    volatile uint32_t* abortFlag,
+    uint32_t required,
+    uint64_t seq,
+    int delay_mode,
+    uint64_t delay_ticks,
+    uint64_t timeout_ticks,
+    int do_inject,
+    int rank) {
+  if (threadIdx.x == 0 && blockIdx.x == 0) {
+    reconfigSt32(devErr, RECONFIG_ERR_OK);
+
+    if (delay_mode && current_state && reconfigLd32(current_state) != required && delay_ticks != 0) {
+      unsigned long long t0 = clock64();
+      while ((clock64() - t0) < delay_ticks) {
+      }
+    }
+    if (current_state) reconfigSt32(current_state, required);
+
+    int inject = do_inject && mismatch_armed && rank == 0 && reconfigLd32(mismatch_armed) != 0;
+    uint32_t pub_state = required;
+    if (inject) {
+      pub_state = (required == RECONFIG_STATE_DP) ? RECONFIG_STATE_PP : RECONFIG_STATE_DP;
+      reconfigSt32(mismatch_armed, 0);
+    }
+
+    reconfigSt32(&mine->magic, 0);
+    __threadfence_system();
+    reconfigSt32(&mine->state, pub_state);
+    reconfigSt64(&mine->seq, seq);
+    reconfigSt32(&mine->error, inject ? RECONFIG_ERR_MISMATCH : RECONFIG_ERR_OK);
+    __threadfence_system();
+    reconfigSt32(&mine->magic, RECONFIG_MAGIC);
+
+    if (inject) {
+      reconfigSt32(devErr, RECONFIG_ERR_MISMATCH);
+    } else {
+      unsigned long long t0 = clock64();
+      for (;;) {
+        if (abortFlag && reconfigLd32((const uint32_t*)abortFlag) != 0) {
+          reconfigSt32(devErr, RECONFIG_ERR_ABORT);
+          break;
+        }
+        if ((clock64() - t0) > timeout_ticks) {
+          reconfigSt32(devErr, RECONFIG_ERR_TIMEOUT);
+          break;
+        }
+        uint32_t m1 = reconfigLd32(&peer->magic);
+        __threadfence_system();
+        uint32_t st = reconfigLd32(&peer->state);
+        uint64_t sq = reconfigLd64(&peer->seq);
+        __threadfence_system();
+        uint32_t m2 = reconfigLd32(&peer->magic);
+        if (m1 == RECONFIG_MAGIC && m2 == RECONFIG_MAGIC && sq == seq) {
+          if (st == required) {
+            reconfigSt32(devErr, RECONFIG_ERR_OK);
+            break;
+          }
+          reconfigSt32(devErr, RECONFIG_ERR_MISMATCH);
+          break;
+        }
+      }
+    }
+  }
+  __syncthreads();
+}
+
+extern "C" ncclResult_t ncclReconfigCalibrate(double* ticks_per_ns) {
+  cudaEvent_t start, stop;
+  CUDACHECK_CU(cudaEventCreate(&start));
+  CUDACHECK_CU(cudaEventCreate(&stop));
+  CUDACHECK_CU(cudaEventRecord(start, 0));
+  CUDACHECK_CU(cudaLaunchKernel((void*)reconfigCalibKernel, dim3(1), dim3(1), nullptr, 0, 0));
+  CUDACHECK_CU(cudaEventRecord(stop, 0));
+  CUDACHECK_CU(cudaEventSynchronize(stop));
+  float ms = 0;
+  CUDACHECK_CU(cudaEventElapsedTime(&ms, start, stop));
+  CUDACHECK_CU(cudaEventDestroy(start));
+  CUDACHECK_CU(cudaEventDestroy(stop));
+  if (ms < 1e-3f) ms = 1e-3f;
+  // 5e7 ticks in `ms` milliseconds → ticks/ns = 5e7 / (ms * 1e6)
+  *ticks_per_ns = 5.0e7 / ((double)ms * 1.0e6);
+  return ncclSuccess;
+}
+
+extern "C" ncclResult_t ncclReconfigWaitLaunch(
+    cudaStream_t stream,
+    struct ReconfigFlag* mine,
+    struct ReconfigFlag* peer,
+    uint32_t* current_state,
+    uint32_t* mismatch_armed,
+    uint32_t* devErr,
+    volatile uint32_t* abortFlag,
+    uint32_t required,
+    uint64_t seq,
+    int delay_mode,
+    uint64_t delay_ticks,
+    uint64_t timeout_ticks,
+    int do_inject,
+    int rank) {
+  void* args[] = {
+    &mine, &peer, &current_state, &mismatch_armed, &devErr, &abortFlag,
+    &required, &seq, &delay_mode, &delay_ticks, &timeout_ticks, &do_inject, &rank
+  };
+  CUDACHECK_CU(cudaLaunchKernel((void*)reconfigWaitKernel, dim3(1), dim3(32), args, 0, stream));
+  return ncclSuccess;
+}

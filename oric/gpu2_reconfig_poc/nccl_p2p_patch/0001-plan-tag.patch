@@ -1,0 +1,21 @@
+diff --git a/src/include/comm.h b/src/include/comm.h
+index bc5a9c5..93c4c5c 100644
+--- a/src/include/comm.h
++++ b/src/include/comm.h
+@@ -186,6 +186,8 @@ struct ncclKernelPlan {
+   struct ncclWork* workHead;
+ 
+   int collOpCount; // zero based for this plan
++  bool isP2p;
++  ncclFunc_t coll; // ncclNumFuncs if none or mixed
+ 
+   struct ncclIntruQueue<struct ncclPointerList, &ncclPointerList::next> ipcMemQueue;
+   struct ncclIntruQueue<struct ncclNvlsMcHandleList, &ncclNvlsMcHandleList::next> nvlsMcHandleQueue;
+@@ -223,6 +225,7 @@ struct ncclComm {
+   struct ncclMemoryStack memPermanent, memScoped;
+   // List of destructors to run when comm is destructed
+   struct ncclDestructor* destructorHead;
++  void* reconfigState;
+ 
+   struct ncclSharedResources* sharedRes;
+   /* map to top parent ranks. */

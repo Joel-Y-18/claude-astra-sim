@@ -1,0 +1,32 @@
+diff --git a/src/Makefile b/src/Makefile
+index 7a1881d..d032def 100644
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -11,6 +11,7 @@ INCEXPORTS  := nccl.h nccl_net.h
+ LIBSRCFILES := \
+ 	bootstrap.cc channel.cc collectives.cc debug.cc enqueue.cc group.cc \
+ 	init.cc init_nvtx.cc net.cc proxy.cc transport.cc \
++	reconfig/reconfig.cc \
+ 	$(wildcard graph/*.cc) \
+ 	$(wildcard misc/*.cc) \
+ 	$(wildcard transport/*.cc)
+@@ -40,6 +41,7 @@ LIBTARGET  := $(LIBNAME:%=%.$(NCCL_MAJOR).$(NCCL_MINOR).$(NCCL_PATCH))
+ STATICLIBTARGET := $(STATICLIBNAME)
+ PKGTARGET  := $(PKGCONFIGFILE)
+ LIBOBJ     := $(LIBSRCFILES:%.cc=$(OBJDIR)/%.o)
++LIBOBJ     += $(OBJDIR)/reconfig/reconfig_wait.o
+ DEPFILES   := $(LIBOBJ:%.o=%.d)
+ LDFLAGS    += -L${CUDA_LIB} -l$(CUDARTLIB) -lpthread -lrt -ldl
+ 
+@@ -119,6 +121,11 @@ $(OBJDIR)/%.o : %.cc $(INCTARGETS)
+                 sed -e 's/^ *//' -e 's/$$/:/' >> $(@:%.o=%.d)
+ 	@rm -f $(@:%.o=%.d.tmp)
+ 
++$(OBJDIR)/%.o : %.cu $(INCTARGETS)
++	@printf "Compiling  %-35s > %s\n" $< $@
++	mkdir -p `dirname $@`
++	$(NVCC) -I. -I$(INCDIR) -Iinclude $(NVCUFLAGS) --compiler-options "-fPIC -fvisibility=hidden" -c $< -o $@
++
+ clean :
+ 	$(MAKE) -C device clean
+ 	rm -rf ${INCDIR} ${LIBDIR} ${PKGDIR} ${OBJDIR}

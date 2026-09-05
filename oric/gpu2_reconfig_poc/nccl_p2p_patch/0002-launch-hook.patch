@@ -1,0 +1,49 @@
+diff --git a/src/enqueue.cc b/src/enqueue.cc
+index dbb9865..3734bef 100644
+--- a/src/enqueue.cc
++++ b/src/enqueue.cc
+@@ -12,6 +12,7 @@
+ #include "channel.h"
+ #include "cudawrap.h"
+ #include "transport.h"
++#include "reconfig/reconfig.h"
+ 
+ #include <cstring> // std::memcpy
+ #include <cinttypes> // PRIx64
+@@ -574,6 +575,8 @@ static ncclResult_t scheduleCollTasksToPlan(
+       int maxChannels = info.algorithm == NCCL_ALGO_NVLS || aggInfo.algorithm == NCCL_ALGO_NVLS_TREE ? comm->nvlsChannels : comm->nChannels;
+       NCCLCHECK(addCollToPlan(comm, plan, nWorkBudget, workFuncIndex, &workElem, &proxyOp,
+         maxChannels, info.nChannels, info.nBytes, regBufType, regBufSend, regBufRecv));
++      if (plan->coll == ncclNumFuncs) plan->coll = info.coll;
++      else if (plan->coll != info.coll) plan->coll = ncclNumFuncs;
+       tasks->nTasksColl -= 1;
+       tasks->collBytesTotal -= info.nBytes;
+       ncclIntruQueueDequeue(&tasks->collQueue);
+@@ -609,6 +612,7 @@ static ncclResult_t scheduleP2pTasksToPlan(
+   int const *recvOrder = tasks->p2pRecvOrder;
+ 
+   plan->threadPerBlock = std::max(plan->threadPerBlock, NCCL_MAX_NTHREADS);
++  plan->isP2p = true;
+   if (!plan->kernelSpecialized) {
+     plan->kernelFn = ncclDevKernelForFunc[ncclDevFuncId_P2p()];
+     plan->kernelSpecialized = ncclDevKernelForFuncIsSpecialized[ncclDevFuncId_P2p()];
+@@ -930,6 +934,8 @@ ncclResult_t ncclLaunchPrepare(struct ncclComm* comm) {
+       plan->comm = comm;
+       plan->reclaimer.fn = reclaimPlan;
+       plan->persistent = persistent;
++      plan->isP2p = false;
++      plan->coll = ncclNumFuncs;
+ 
+       // Non-persistent kernels fill up at most half of our fifo per kernel.
+       int nWorkBudget = plan->persistent ? INT_MAX : comm->workFifoDepth/2;
+@@ -1040,6 +1046,10 @@ ncclResult_t ncclLaunchKernel(struct ncclComm* comm, struct ncclKernelPlan* plan
+   size_t smem = ncclShmemDynamicSize(comm->cudaArch);
+   void *args[3] = {&comm->devComm, &plan->channelMask, &plan->workHead};
+ 
++  if (!plan->persistent) {
++    NCCLCHECK(reconfigGateBeforeLaunch(comm, plan, launchStream));
++  }
++
+   #if CUDART_VERSION >= 11080
+   int driverVersion;
+   NCCLCHECK(ncclCudaDriverVersion(&driverVersion));

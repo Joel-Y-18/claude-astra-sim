@@ -1,0 +1,21 @@
+diff --git a/src/init.cc b/src/init.cc
+index c681f2a..c2f17ca 100644
+--- a/src/init.cc
++++ b/src/init.cc
+@@ -26,6 +26,7 @@
+ #include <sys/stat.h>
+ #include <unistd.h>
+ #include "param.h"
++#include "reconfig/reconfig.h"
+ 
+ #define STR2(v) #v
+ #define STR(v) STR2(v)
+@@ -175,6 +176,8 @@ static ncclResult_t commFree(ncclComm_t comm) {
+   if (comm == NULL)
+     return ncclSuccess;
+ 
++  NCCLCHECK(reconfigDestroy(comm));
++
+   /* in commReclaim, we have guaranteed only last rank which calls ncclCommDestroy() will
+    * free all intra-process communicators; therefore, we only need to focus on local
+    * resource cleanup in commFree(). */
