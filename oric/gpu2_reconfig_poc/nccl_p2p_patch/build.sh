@@ -10,8 +10,8 @@ STAMP="${SRC}/.reconfig-applied"
 SO="${BUILDDIR}/lib/libnccl.so.2"
 
 if [[ ! -d "${SRC}/src" ]]; then
-  echo "NCCL sources missing at ${SRC}. Clone v2.19.3-1 into the host cache first." >&2
-  exit 1
+  echo "NCCL sources missing at ${SRC}; cloning v2.19.3-1."
+  git clone --branch v2.19.3-1 --depth 1 https://github.com/NVIDIA/nccl.git "${SRC}"
 fi
 
 rm -rf "${SRC}/src/reconfig"
@@ -33,10 +33,11 @@ if [[ ! -f "${STAMP}" ]]; then
 fi
 
 nproc_make="$(nproc 2>/dev/null || echo 4)"
+NVCC_GENCODE="${NVCC_GENCODE:--gencode=arch=compute_70,code=sm_70}"
 make -C "${SRC}" src.build \
   BUILDDIR="${BUILDDIR}" \
   CUDA_HOME="${CUDA_HOME}" \
-  NVCC_GENCODE='-gencode=arch=compute_70,code=sm_70' \
+  NVCC_GENCODE="${NVCC_GENCODE}" \
   -j"${nproc_make}"
 
 if [[ ! -e "${SO}" ]]; then

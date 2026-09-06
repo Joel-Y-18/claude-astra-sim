@@ -33,6 +33,8 @@ struct ReconfigGpuState {
   uint32_t* mismatch_armed_dev;
   uint32_t* error_host;
   uint32_t* error_dev;
+  struct ReconfigLastOp* last_op_host;
+  struct ReconfigLastOp* last_op_dev;
   double ticks_per_ns;
 };
 
@@ -72,7 +74,7 @@ static void reconfigLogOnce() {
   g_logged_patch = 1;
   ReconfigMode mode = reconfigMode();
   const char* name = mode == RECONFIG_DELAY ? "delay" : (mode == RECONFIG_CHECK ? "check" : "off");
-  INFO(NCCL_INIT, "RECONFIG patch=gpu2 v1 mode=%s delay_ns=%ld timeout_ns=%ld inject=%ld",
+  INFO(NCCL_INIT, "RECONFIG patch=gpu2 v2 mode=%s delay_ns=%ld timeout_ns=%ld inject=%ld",
        name,
        (long)reconfigEnvI64("RECONFIG_DELAY_NS", 0),
        (long)reconfigEnvI64("RECONFIG_PEER_TIMEOUT_NS", 5000000000LL),
@@ -100,6 +102,9 @@ static ncclResult_t reconfigInitGpu(int cudaDev) {
   CUDACHECKGOTO(cudaHostGetDevicePointer((void**)&g->current_state_dev, g->current_state_host, 0), res, fail);
   CUDACHECKGOTO(cudaHostGetDevicePointer((void**)&g->mismatch_armed_dev, g->mismatch_armed_host, 0), res, fail);
   CUDACHECKGOTO(cudaHostGetDevicePointer((void**)&g->error_dev, g->error_host, 0), res, fail);
+  CUDACHECKGOTO(cudaHostAlloc((void**)&g->last_op_host, sizeof(struct ReconfigLastOp), cudaHostAllocMapped), res, fail);
+  memset(g->last_op_host, 0, sizeof(struct ReconfigLastOp));
+  CUDACHECKGOTO(cudaHostGetDevicePointer((void**)&g->last_op_dev, g->last_op_host, 0), res, fail);
   if (reconfigEnvI64("RECONFIG_INJECT_MISMATCH", 0)) *g->mismatch_armed_host = 1;
   NCCLCHECKGOTO(ncclReconfigCalibrate(&g->ticks_per_ns), res, fail);
   INFO(NCCL_INIT, "RECONFIG gpu=%d ticks_per_ns=%g", cudaDev, g->ticks_per_ns);
@@ -125,6 +130,54 @@ static bool reconfigShouldGate(struct ncclComm* comm, struct ncclKernelPlan* pla
 static uint32_t reconfigRequired(struct ncclKernelPlan* plan) {
   if (plan->isP2p) return RECONFIG_STATE_PP;
   return RECONFIG_STATE_DP;
+}
+
+static const char* reconfigStateName(uint32_t s) {
+  if (s == RECONFIG_STATE_DP) return "DP";
+  if (s == RECONFIG_STATE_PP) return "PP";
+  return "UNSET";
+}
+
+static int reconfigTraceOn() {
+  return reconfigEnvI64("RECONFIG_TRACE", 0) != 0;
+}
+
+static void reconfigEmitOp(struct ncclComm* comm, uint32_t required, uint32_t err) {
+  ReconfigGpuState* g = &g_gpu[comm->cudaDev];
+  struct ReconfigLastOp* op = g->last_op_host;
+  if (op == nullptr) return;
+  uint32_t delayed = op->delayed;
+  uint32_t trans = op->transitioned;
+  uint64_t delay_ticks = op->delay_ticks;
+  uint64_t wait_ticks = op->wait_ticks;
+  uint64_t seq = op->seq;
+  uint32_t cleared = op->magic_cleared;
+  double delay_ns = g->ticks_per_ns > 0 ? (double)delay_ticks / g->ticks_per_ns : 0.0;
+  double wait_ns = g->ticks_per_ns > 0 ? (double)wait_ticks / g->ticks_per_ns : 0.0;
+  int before_nccl = (err == RECONFIG_ERR_OK) ? 1 : 0;
+  INFO(NCCL_COLL,
+       "RECONFIG op rank=%d seq=%lu required=%s delayed=%u delay_ns=%.0f trans=%u err=%u wait_done=1 before_nccl=%d magic_cleared=%u wait_ns=%.0f opCount=%lu",
+       comm->rank, (unsigned long)seq, reconfigStateName(required), delayed, delay_ns, trans, err,
+       before_nccl, cleared, wait_ns, (unsigned long)comm->opCount);
+  if (reconfigTraceOn()) {
+    fprintf(stderr,
+            "RECONFIG op rank=%d seq=%lu required=%s delayed=%u delay_ns=%.0f trans=%u err=%u wait_done=1 before_nccl=%d magic_cleared=%u wait_ns=%.0f opCount=%lu\n",
+            comm->rank, (unsigned long)seq, reconfigStateName(required), delayed, delay_ns, trans, err,
+            before_nccl, cleared, wait_ns, (unsigned long)comm->opCount);
+    fflush(stderr);
+  }
+  const char* path = getenv("RECONFIG_EVENT_LOG");
+  if (path == nullptr || path[0] == '\0') return;
+  FILE* f = fopen(path, "a");
+  if (f == nullptr) return;
+  fprintf(f,
+          "{\"rank\":%d,\"seq\":%lu,\"required\":%u,\"required_name\":\"%s\",\"delayed\":%u,\"transitioned\":%u,"
+          "\"delay_ticks\":%lu,\"delay_ns\":%.0f,\"wait_ticks\":%lu,\"wait_ns\":%.0f,\"err\":%u,"
+          "\"wait_done\":1,\"before_nccl\":%d,\"magic_cleared\":%u,\"opCount\":%lu}\n",
+          comm->rank, (unsigned long)seq, required, reconfigStateName(required), delayed, trans,
+          (unsigned long)delay_ticks, delay_ns, (unsigned long)wait_ticks, wait_ns, err,
+          before_nccl, cleared, (unsigned long)comm->opCount);
+  fclose(f);
 }
 
 static ncclResult_t reconfigSetupShm(struct ncclComm* comm, struct ReconfigCommState* cs) {
@@ -280,6 +333,7 @@ ncclResult_t reconfigGateBeforeLaunch(struct ncclComm* comm, struct ncclKernelPl
   if (timeout_ticks < 1) timeout_ticks = 1;
   int do_inject = reconfigEnvI64("RECONFIG_INJECT_MISMATCH", 0) ? 1 : 0;
   *g->error_host = 0;
+  if (g->last_op_host) memset(g->last_op_host, 0, sizeof(struct ReconfigLastOp));
   NCCLCHECK(ncclReconfigWaitLaunch(
       stream,
       cs->mine_dev,
@@ -288,6 +342,7 @@ ncclResult_t reconfigGateBeforeLaunch(struct ncclComm* comm, struct ncclKernelPl
       g->mismatch_armed_dev,
       g->error_dev,
       cs->abort_dev,
+      g->last_op_dev,
       required,
       seq,
       delay_mode,
@@ -297,9 +352,11 @@ ncclResult_t reconfigGateBeforeLaunch(struct ncclComm* comm, struct ncclKernelPl
       comm->rank));
   CUDACHECK(cudaStreamSynchronize(stream));
   uint32_t err = *g->error_host;
+  reconfigEmitOp(comm, required, err);
   if (err != RECONFIG_ERR_OK) {
-    WARN("reconfig validation failed rank=%d err=%u seq=%lu required=%u opCount=%lu",
-         comm->rank, err, (unsigned long)seq, required, (unsigned long)comm->opCount);
+    WARN("reconfig validation failed rank=%d err=%u seq=%lu required=%u opCount=%lu magic_cleared=%u",
+         comm->rank, err, (unsigned long)seq, required, (unsigned long)comm->opCount,
+         g->last_op_host ? g->last_op_host->magic_cleared : 0);
     (void)ncclCommSetAsyncError(comm, ncclInternalError);
     return ncclInternalError;
   }

@@ -59,8 +59,8 @@ docker run --rm \
   -e CUBLAS_WORKSPACE_CONFIG=:4096:8 \
   -e NCCL_ASYNC_ERROR_HANDLING=1 \
   -e NCCL_ALGO=Ring \
-  -e NCCL_DEBUG=INFO \
-  -e NCCL_DEBUG_SUBSYS=INIT,P2P,GRAPH,NET \
+  -e NCCL_DEBUG="${NCCL_DEBUG:-INFO}" \
+  -e NCCL_DEBUG_SUBSYS="${NCCL_DEBUG_SUBSYS:-INIT,P2P,GRAPH,NET}" \
   -e LD_PRELOAD="${PATCHED_NCCL}" \
   -e POC_GIT_COMMIT="${GIT_COMMIT}" \
   -e POC_GIT_DIRTY="${GIT_DIRTY}" \
@@ -69,6 +69,8 @@ docker run --rm \
   -e RECONFIG_DEBUG_SLEEP_S="${RECONFIG_DEBUG_SLEEP_S:-}" \
   -e RECONFIG_DEBUG_SLEEP_RANK="${RECONFIG_DEBUG_SLEEP_RANK:-}" \
   -e RECONFIG_PEER_TIMEOUT_NS="${RECONFIG_PEER_TIMEOUT_NS:-}" \
+  -e RECONFIG_TRACE="${RECONFIG_TRACE:-}" \
+  -e NVCC_GENCODE="${NVCC_GENCODE:--gencode=arch=compute_70,code=sm_70}" \
   "${IMAGE}" \
   bash -c 'bash /workspace/oric/gpu2_reconfig_poc/nccl_p2p_patch/build.sh && exec torchrun --standalone --nproc_per_node="$0" --max-restarts=0 /workspace/oric/gpu2_reconfig_poc/benchmark.py --out-dir /results "$@"' \
   "${NPROC}" \

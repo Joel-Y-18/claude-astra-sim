@@ -92,7 +92,18 @@ def summarize_run(run_dir: Path) -> dict:
         "git_commit": prov.get("git_commit"),
         "image_digest": prov.get("image_digest"),
         "seed": prov.get("seed"),
+        "n_params": prov.get("n_params"),
+        "max_allocated_bytes": None,
+        "max_allocated_GiB": None,
     }
+    mems = []
+    for mp in sorted(run_dir.glob("memory.r*.json")):
+        mems.append(json.loads(mp.read_text()))
+    if mems:
+        peak = max(int(m.get("max_allocated_bytes") or 0) for m in mems)
+        summary["max_allocated_bytes"] = peak
+        summary["max_allocated_GiB"] = peak / (1024 ** 3)
+        summary["hbm_frac_32GiB"] = (peak / (1024 ** 3)) / 32.0
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
     return summary
 

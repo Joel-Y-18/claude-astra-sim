@@ -20,7 +20,7 @@ from torch.nn.parallel import DistributedDataParallel as DDP
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from model import build_partition, param_checksum
-from reconfig_gate import ReconfigGate
+from reconfig_gate import EventTail, ReconfigGate
 
 VARIANT_TO_GATE = {
     "vanilla": ("off", 0, False),
@@ -29,6 +29,7 @@ VARIANT_TO_GATE = {
     "alt_0ms": ("delay", 0, True),
     "alt_1ms": ("delay", 1_000_000, True),
     "alt_5ms": ("delay", 5_000_000, True),
+    "alt_8ms": ("delay", 8_000_000, True),
     "alt_10ms": ("delay", 10_000_000, True),
 }
 
@@ -114,17 +115,21 @@ def check_preloaded_nccl() -> dict:
 def maybe_late_peer_sleep(rank: int) -> None:
     if getattr(maybe_late_peer_sleep, "done", False):
         return
-    maybe_late_peer_sleep.done = True  # type: ignore[attr-defined]
     raw = os.environ.get("RECONFIG_DEBUG_SLEEP_S", "") or "0"
     try:
         sleep_s = float(raw)
     except ValueError:
         sleep_s = 0.0
-    if sleep_s <= 0:
-        return
     rr = os.environ.get("RECONFIG_DEBUG_SLEEP_RANK", "")
-    if rr != "" and int(rr) != rank:
+    if sleep_s <= 0:
+        maybe_late_peer_sleep.done = True  # type: ignore[attr-defined]
         return
+    if rr != "" and int(rr) != int(rank):
+        return
+    maybe_late_peer_sleep.done = True  # type: ignore[attr-defined]
+    # Sleep on the DP allreduce path so both ranks have already entered NCCL.
+    # Send/recv can stay on the CPU until the peer posts, which would hide the GPU wait.
+    print(f"[reconfig-sleep] rank={rank} sleep_s={sleep_s}", flush=True)
     time.sleep(sleep_s)
 
 
@@ -268,7 +273,7 @@ def train_step(
     loss_val: Optional[float] = None
     pp_rank = groups["pp_rank"]
     hidden_shape = (args.batch_size, args.seq_len, args.d_model)
-    maybe_late_peer_sleep(int(os.environ.get("RANK", "0")))
+    rank = dist.get_rank()
 
     if pp_rank == 0:
         hidden = module(tokens)
@@ -285,6 +290,7 @@ def train_step(
         loss_val = float(loss.detach().item())
         assert hidden.grad is not None
         p2p_nccl(hidden.grad, is_send=True, nccl_group=groups["pp_nccl"], peers=groups["pp_peers"])
+    maybe_late_peer_sleep(rank)
     if manual_dp:
         reduce_dp_grads(module, gate, groups)
     opt.step()
@@ -305,6 +311,12 @@ def main() -> None:
         raise SystemExit(f"this pilot expects world_size=4, got {world}")
 
     _mode, _delay_ns, install_hook = apply_reconfig_env(args)
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    event_log = out_dir / f"reconfig.r{rank}.jsonl"
+    event_log.write_text("")
+    os.environ["RECONFIG_EVENT_LOG"] = str(event_log)
+    event_tail = EventTail(event_log)
     torch.cuda.set_device(local_rank)
     device = torch.device("cuda", local_rank)
     timeout = timeout_td(args.pg_timeout_s)
@@ -357,10 +369,11 @@ def main() -> None:
         broadcast_buffers=True,
     )
     opt = torch.optim.SGD(ddp.parameters(), lr=args.lr)
+    n_params = sum(int(p.numel()) for p in ddp.parameters())
 
-    out_dir = Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
     provenance = collect_provenance(args, rank, groups, loaded)
+    provenance["n_params"] = n_params
+    provenance["param_bytes"] = n_params * 4
     write_json(out_dir / f"provenance.r{rank}.json", provenance)
 
     try:
@@ -371,6 +384,7 @@ def main() -> None:
         raise
 
     ddp.train()
+    event_tail.poll()
 
     log_path = out_dir / f"steps.r{rank}.jsonl"
     warmup_buckets: List[int] = []
@@ -390,6 +404,9 @@ def main() -> None:
         )
         torch.cuda.synchronize()
         elapsed = time.perf_counter() - t0
+        events = event_tail.poll()
+        if gate is not None:
+            gate.ingest_kernel_events(events)
         stats = gate.stats if gate is not None else None
         rec = {
             "rank": rank,
@@ -397,12 +414,17 @@ def main() -> None:
             "measured": measured,
             "step_seconds": elapsed,
             "loss": loss_val,
-            "current_state": None,
+            "current_state": None if stats is None else stats.current_state,
             "validations": None if stats is None else stats.validations,
             "transitions": None if stats is None else stats.transitions,
             "delay_requested_ns": None if stats is None else stats.delay_requested_ns,
             "delay_achieved_ns": None if stats is None else list(stats.delay_achieved_ns),
+            "reconfig_ops": [] if stats is None else list(stats.events),
             "bucket_nbytes": [] if stats is None else list(stats.bucket_nbytes),
+            "cuda_allocated_bytes": int(torch.cuda.memory_allocated(device)),
+            "cuda_reserved_bytes": int(torch.cuda.memory_reserved(device)),
+            "cuda_max_allocated_bytes": int(torch.cuda.max_memory_allocated(device)),
+            "cuda_max_reserved_bytes": int(torch.cuda.max_memory_reserved(device)),
         }
         return rec
 
@@ -411,6 +433,23 @@ def main() -> None:
             rec = run_indexed(i, measured=False)
             if rec["bucket_nbytes"]:
                 warmup_buckets = rec["bucket_nbytes"]
+        mem = {
+            "rank": rank,
+            "n_params": n_params,
+            "param_bytes": n_params * 4,
+            "allocated_bytes": int(torch.cuda.memory_allocated(device)),
+            "reserved_bytes": int(torch.cuda.memory_reserved(device)),
+            "max_allocated_bytes": int(torch.cuda.max_memory_allocated(device)),
+            "max_reserved_bytes": int(torch.cuda.max_memory_reserved(device)),
+        }
+        write_json(out_dir / f"memory.r{rank}.json", mem)
+        if rank == 0:
+            gib = mem["max_allocated_bytes"] / (1024 ** 3)
+            print(
+                f"n_params={n_params} max_allocated_GiB={gib:.2f} "
+                f"frac_32GiB={gib / 32.0:.2f}",
+                flush=True,
+            )
         write_json(
             out_dir / f"buckets.r{rank}.json",
             {
@@ -428,12 +467,13 @@ def main() -> None:
                 if rank == 0 and (i == 0 or (i + 1) % 5 == 0):
                     print(
                         f"variant={args.variant} measured_step={i} "
-                        f"step_s={rec['step_seconds']:.6f}",
+                        f"step_s={rec['step_seconds']:.6f} "
+                        f"max_alloc_GiB={rec['cuda_max_allocated_bytes'] / (1024 ** 3):.2f}",
                         flush=True,
                     )
     except Exception as exc:
         msg = f"{type(exc).__name__}: {exc}"
-        if args.inject_mismatch or "NCCL Error 3" in msg:
+        if args.inject_mismatch or os.environ.get("RECONFIG_MODE", "off") not in ("", "off"):
             msg = f"reconfig validation failed; {msg}"
         err = {"rank": rank, "error": msg}
         write_json(out_dir / f"error.r{rank}.json", err)

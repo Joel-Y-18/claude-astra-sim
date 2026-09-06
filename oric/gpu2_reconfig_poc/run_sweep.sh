@@ -59,6 +59,47 @@ RECONFIG_DEBUG_SLEEP_S=1 RECONFIG_DEBUG_SLEEP_RANK=0 \
     2>&1 | tee "${RESULTS_ROOT}/late_peer_console.txt"
 echo "late peer succeeded"
 
+echo "===== correctness: timeout invalidates flags (sleep > timeout) ====="
+set +e
+rm -rf "${RESULTS_ROOT}/timeout_stale"
+RECONFIG_DEBUG_SLEEP_S=2 RECONFIG_DEBUG_SLEEP_RANK=0 RECONFIG_PEER_TIMEOUT_NS=200000000 \
+  ./run_container.sh timeout_stale \
+    --variant validate_only \
+    --warmup-steps 1 \
+    --measure-steps 1 \
+    --pg-timeout-s 30 \
+    --seed "${SEED}" \
+    2>&1 | tee "${RESULTS_ROOT}/timeout_stale_console.txt"
+timeout_rc=${PIPESTATUS[0]}
+set -e
+if [[ "${timeout_rc}" -eq 0 ]]; then
+  echo "timeout test expected a non-zero exit" >&2
+  exit 1
+fi
+if ! grep -q "reconfig validation failed" "${RESULTS_ROOT}/timeout_stale"/error.r*.json 2>/dev/null \
+   && ! grep -R -q "reconfig validation failed" "${RESULTS_ROOT}/timeout_stale" \
+   && ! grep -q "reconfig validation failed" "${RESULTS_ROOT}/timeout_stale_console.txt"; then
+  echo "timeout test did not produce a rank-tagged validation error" >&2
+  ls -la "${RESULTS_ROOT}/timeout_stale" >&2 || true
+  exit 1
+fi
+if [[ -f "${RESULTS_ROOT}/timeout_stale/steps.r0.jsonl" ]]; then
+  echo "timeout test should not complete measured steps" >&2
+  exit 1
+fi
+if ! grep -q '"err":2' "${RESULTS_ROOT}/timeout_stale"/reconfig.r*.jsonl 2>/dev/null \
+   && ! grep -q "err=2" "${RESULTS_ROOT}/timeout_stale_console.txt"; then
+  echo "timeout test did not record err=2 / magic clear" >&2
+  ls -la "${RESULTS_ROOT}/timeout_stale" >&2 || true
+  exit 1
+fi
+if ! grep -q '"magic_cleared":1' "${RESULTS_ROOT}/timeout_stale"/reconfig.r*.jsonl 2>/dev/null \
+   && ! grep -q "magic_cleared=1" "${RESULTS_ROOT}/timeout_stale_console.txt"; then
+  echo "timeout test did not clear published flags" >&2
+  exit 1
+fi
+echo "timeout failed cleanly and cleared flags (rc=${timeout_rc})"
+
 echo "===== correctness: numeric vanilla vs hook_disabled ====="
 ./run_container.sh numeric_vanilla \
   --variant vanilla \

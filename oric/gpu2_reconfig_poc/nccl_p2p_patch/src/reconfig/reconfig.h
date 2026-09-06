@@ -28,6 +28,18 @@ struct alignas(128) ReconfigFlag {
   uint32_t error;
 };
 
+struct ReconfigLastOp {
+  uint32_t delayed;
+  uint32_t transitioned;
+  uint32_t required;
+  uint32_t err;
+  uint32_t magic_cleared;
+  uint32_t pad;
+  uint64_t seq;
+  uint64_t delay_ticks;
+  uint64_t wait_ticks;
+};
+
 extern "C" ncclResult_t ncclReconfigWaitLaunch(
     cudaStream_t stream,
     struct ReconfigFlag* mine,
@@ -36,6 +48,7 @@ extern "C" ncclResult_t ncclReconfigWaitLaunch(
     uint32_t* mismatch_armed,
     uint32_t* devErr,
     volatile uint32_t* abortFlag,
+    struct ReconfigLastOp* lastOp,
     uint32_t required,
     uint64_t seq,
     int delay_mode,

@@ -22,6 +22,11 @@ __device__ __forceinline__ void reconfigSt64(uint64_t* p, uint64_t v) {
   *reinterpret_cast<volatile uint64_t*>(p) = v;
 }
 
+__device__ __forceinline__ void reconfigInvalidateMine(struct ReconfigFlag* mine) {
+  reconfigSt32(&mine->magic, 0);
+  __threadfence_system();
+}
+
 __global__ void reconfigCalibKernel() {
   long long start = clock64();
   while ((clock64() - start) < 50000000ll) {
@@ -35,6 +40,7 @@ __global__ void reconfigWaitKernel(
     uint32_t* mismatch_armed,
     uint32_t* devErr,
     volatile uint32_t* abortFlag,
+    struct ReconfigLastOp* lastOp,
     uint32_t required,
     uint64_t seq,
     int delay_mode,
@@ -44,11 +50,19 @@ __global__ void reconfigWaitKernel(
     int rank) {
   if (threadIdx.x == 0 && blockIdx.x == 0) {
     reconfigSt32(devErr, RECONFIG_ERR_OK);
+    uint32_t prev = current_state ? reconfigLd32(current_state) : 0;
+    uint32_t did_delay = 0;
+    uint32_t did_trans = (prev != required) ? 1u : 0u;
+    uint64_t got_delay_ticks = 0;
+    uint64_t got_wait_ticks = 0;
+    uint32_t cleared = 0;
 
-    if (delay_mode && current_state && reconfigLd32(current_state) != required && delay_ticks != 0) {
+    if (delay_mode && current_state && prev != required && delay_ticks != 0) {
       unsigned long long t0 = clock64();
       while ((clock64() - t0) < delay_ticks) {
       }
+      got_delay_ticks = (uint64_t)(clock64() - t0);
+      did_delay = 1;
     }
     if (current_state) reconfigSt32(current_state, required);
 
@@ -74,10 +88,14 @@ __global__ void reconfigWaitKernel(
       for (;;) {
         if (abortFlag && reconfigLd32((const uint32_t*)abortFlag) != 0) {
           reconfigSt32(devErr, RECONFIG_ERR_ABORT);
+          reconfigInvalidateMine(mine);
+          cleared = 1;
           break;
         }
         if ((clock64() - t0) > timeout_ticks) {
           reconfigSt32(devErr, RECONFIG_ERR_TIMEOUT);
+          reconfigInvalidateMine(mine);
+          cleared = 1;
           break;
         }
         uint32_t m1 = reconfigLd32(&peer->magic);
@@ -92,9 +110,23 @@ __global__ void reconfigWaitKernel(
             break;
           }
           reconfigSt32(devErr, RECONFIG_ERR_MISMATCH);
+          reconfigInvalidateMine(mine);
+          cleared = 1;
           break;
         }
       }
+      got_wait_ticks = (uint64_t)(clock64() - t0);
+    }
+
+    if (lastOp) {
+      reconfigSt32(&lastOp->delayed, did_delay);
+      reconfigSt32(&lastOp->transitioned, did_trans);
+      reconfigSt32(&lastOp->required, required);
+      reconfigSt32(&lastOp->err, reconfigLd32(devErr));
+      reconfigSt32(&lastOp->magic_cleared, cleared);
+      reconfigSt64(&lastOp->seq, seq);
+      reconfigSt64(&lastOp->delay_ticks, got_delay_ticks);
+      reconfigSt64(&lastOp->wait_ticks, got_wait_ticks);
     }
   }
   __syncthreads();
@@ -126,6 +158,7 @@ extern "C" ncclResult_t ncclReconfigWaitLaunch(
     uint32_t* mismatch_armed,
     uint32_t* devErr,
     volatile uint32_t* abortFlag,
+    struct ReconfigLastOp* lastOp,
     uint32_t required,
     uint64_t seq,
     int delay_mode,
@@ -134,7 +167,7 @@ extern "C" ncclResult_t ncclReconfigWaitLaunch(
     int do_inject,
     int rank) {
   void* args[] = {
-    &mine, &peer, &current_state, &mismatch_armed, &devErr, &abortFlag,
+    &mine, &peer, &current_state, &mismatch_armed, &devErr, &abortFlag, &lastOp,
     &required, &seq, &delay_mode, &delay_ticks, &timeout_ticks, &do_inject, &rank
   };
   CUDACHECK_CU(cudaLaunchKernel((void*)reconfigWaitKernel, dim3(1), dim3(32), args, 0, stream));
