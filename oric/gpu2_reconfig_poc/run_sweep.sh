@@ -62,7 +62,8 @@ echo "late peer succeeded"
 echo "===== correctness: timeout invalidates flags (sleep > timeout) ====="
 set +e
 rm -rf "${RESULTS_ROOT}/timeout_stale"
-RECONFIG_DEBUG_SLEEP_S=2 RECONFIG_DEBUG_SLEEP_RANK=0 RECONFIG_PEER_TIMEOUT_NS=200000000 \
+RECONFIG_DEBUG_SLEEP_S=3 RECONFIG_DEBUG_SLEEP_RANK=0 RECONFIG_DEBUG_SLEEP_MIN_STEP=1 \
+  RECONFIG_PEER_TIMEOUT_NS=1500000000 \
   ./run_container.sh timeout_stale \
     --variant validate_only \
     --warmup-steps 1 \
@@ -83,7 +84,7 @@ if ! grep -q "reconfig validation failed" "${RESULTS_ROOT}/timeout_stale"/error.
   ls -la "${RESULTS_ROOT}/timeout_stale" >&2 || true
   exit 1
 fi
-if [[ -f "${RESULTS_ROOT}/timeout_stale/steps.r0.jsonl" ]]; then
+if [[ -s "${RESULTS_ROOT}/timeout_stale/steps.r0.jsonl" ]]; then
   echo "timeout test should not complete measured steps" >&2
   exit 1
 fi

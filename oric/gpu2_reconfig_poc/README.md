@@ -6,12 +6,15 @@ build cache stay local (`results/`, `.cache-container/`) and are gitignored.
 | File | Role |
 | --- | --- |
 | `gpu2_real_gpu_reconfiguration_poc.md` | Original spec |
-| `benchmark.py` | 4-GPU `DP=2/PP=2` training |
+| `benchmark.py` | `TP × PP × DP` training (`PP=2`), optional `--microbatches` |
 | `nccl_p2p_patch/` | GPU wait kernel + NCCL 2.19.3 patches |
-| `run_container.sh` | Ephemeral NVIDIA Docker launch |
+| `run_container.sh` | Ephemeral NVIDIA Docker launch (gpu2) |
+| `run_enroot.sh` | In-container torchrun (DGX enroot) |
 | `run_gate_proofs.sh` | Mismatch, late peer, timeout, TRACE diary |
 | `run_sweep.sh` | Correctness + measurement matrix |
 | `run_scale.sh` / `run_s3_variants.sh` | Larger-model timing |
+| `run_dgx_*.sbatch` | Slurm + enroot on `dpl-dgx01` |
+| `ssh_dgx_sbatch.sh` | Rsync PoC and `sbatch` with stdin closed |
 
 ## gpu2 (Quadro GV100, sm_70)
 
@@ -22,31 +25,18 @@ cd oric/gpu2_reconfig_poc
 
 Default image is NGC PyTorch 23.10. Default `NVCC_GENCODE` is `sm_70`.
 
-## DGX
+## DGX (`dpl-dgx01`, A100-SXM4-40GB, sm_80)
 
-This agent cannot SSH to `132.68.48.156` (blocked). On that host:
+From gpu2:
 
 ```bash
-# 1. Copy this directory (from gpu2 or a laptop that can SSH):
-rsync -a --exclude results --exclude .cache-container \
-  oric/gpu2_reconfig_poc/ ori.cohen@132.68.48.156:~/nccl_reconfig_gate/
-
-# 2. On the DGX, inspect GPUs then set arch:
-ssh ori.cohen@132.68.48.156
-nvidia-smi --query-gpu=index,name --format=csv
-# A100 -> sm_80, H100 -> sm_90
-
-cd ~/nccl_reconfig_gate
-# If this tree is not inside astra-sim-pytorch, run_container.sh expects
-# repo root two levels up. Prefer cloning the branch and running from
-# oric/gpu2_reconfig_poc/ inside the repo.
-
-export NVCC_GENCODE='-gencode=arch=compute_80,code=sm_80'   # A100
-export POC_GPUS=0,1,2,3
-export POC_NPROC=4
-export NCCL_DEBUG=WARN
-./run_gate_proofs.sh
+cd oric/gpu2_reconfig_poc
+./ssh_dgx_sbatch.sh run_dgx_enroot.sbatch          # 4-GPU gate proofs
+./ssh_dgx_sbatch.sh run_dgx_s3_timings.sbatch      # vanilla / 0ms / 8ms
+./ssh_dgx_sbatch.sh run_dgx_tp2pp2.sbatch          # TP=2 PP=2, 8 microbatches
 ```
+
+`sbatch` must not inherit SSH stdin (`</dev/null` in `ssh_dgx_sbatch.sh`). Image: `~/images/megatron-trace-v3.sqsh`. The sbatch script detects compute capability and rebuilds NCCL if `NVCC_GENCODE` changes.
 
 Patched NCCL is still 2.19.3 (same as the 23.10 image). The gate only applies
 to 2-rank communicators. Keep `NCCL_ALGO=Ring`. Do not set `NCCL_P2P_DISABLE`.

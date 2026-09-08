@@ -34,6 +34,11 @@ fi
 
 nproc_make="$(nproc 2>/dev/null || echo 4)"
 NVCC_GENCODE="${NVCC_GENCODE:--gencode=arch=compute_70,code=sm_70}"
+GENCODE_STAMP="${BUILDDIR}/.nvcc_gencode"
+if [[ -e "${SO}" && -f "${GENCODE_STAMP}" && "$(cat "${GENCODE_STAMP}")" != "${NVCC_GENCODE}" ]]; then
+  echo "NVCC_GENCODE changed; rebuilding NCCL into ${BUILDDIR}"
+  rm -rf "${BUILDDIR}"
+fi
 make -C "${SRC}" src.build \
   BUILDDIR="${BUILDDIR}" \
   CUDA_HOME="${CUDA_HOME}" \
@@ -45,4 +50,5 @@ if [[ ! -e "${SO}" ]]; then
   ls -la "${BUILDDIR}/lib" >&2 || true
   exit 1
 fi
+echo "${NVCC_GENCODE}" > "${GENCODE_STAMP}"
 echo "patched NCCL: ${SO} -> $(readlink -f "${SO}")"

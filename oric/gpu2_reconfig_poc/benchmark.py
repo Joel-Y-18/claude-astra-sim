@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standalone DP=2/PP=2 transformer benchmark. Neighbor gate is in patched NCCL."""
+"""Transformer benchmark with PP=2 and optional TP/DP. Neighbor gate is in patched NCCL."""
 
 from __future__ import annotations
 
@@ -48,6 +48,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--n-heads", type=int, default=4)
     p.add_argument("--d-ff", type=int, default=512)
     p.add_argument("--n-layers", type=int, default=4)
+    p.add_argument("--tp", type=int, default=1)
+    p.add_argument("--pp", type=int, default=2)
+    p.add_argument("--dp", type=int, default=2)
+    p.add_argument("--microbatches", type=int, default=1)
     p.add_argument("--lr", type=float, default=0.05)
     p.add_argument("--bucket-cap-mb", type=float, default=1024.0)
     p.add_argument("--pg-timeout-s", type=float, default=120.0)
@@ -112,7 +116,7 @@ def check_preloaded_nccl() -> dict:
     return info
 
 
-def maybe_late_peer_sleep(rank: int) -> None:
+def maybe_late_peer_sleep(rank: int, step: int = 0) -> None:
     if getattr(maybe_late_peer_sleep, "done", False):
         return
     raw = os.environ.get("RECONFIG_DEBUG_SLEEP_S", "") or "0"
@@ -121,10 +125,17 @@ def maybe_late_peer_sleep(rank: int) -> None:
     except ValueError:
         sleep_s = 0.0
     rr = os.environ.get("RECONFIG_DEBUG_SLEEP_RANK", "")
+    min_step_raw = os.environ.get("RECONFIG_DEBUG_SLEEP_MIN_STEP", "") or "0"
+    try:
+        min_step = int(min_step_raw)
+    except ValueError:
+        min_step = 0
     if sleep_s <= 0:
         maybe_late_peer_sleep.done = True  # type: ignore[attr-defined]
         return
     if rr != "" and int(rr) != int(rank):
+        return
+    if step < min_step:
         return
     maybe_late_peer_sleep.done = True  # type: ignore[attr-defined]
     # Sleep on the DP allreduce path so both ranks have already entered NCCL.
@@ -133,29 +144,55 @@ def maybe_late_peer_sleep(rank: int) -> None:
     time.sleep(sleep_s)
 
 
-def make_groups(rank: int, timeout: dt.timedelta):
-    pp_rank = rank % 2
-    dp_rank = rank // 2
-    pp_peer = rank ^ 1
-    dp_peer = rank ^ 2
-    pp_peers = tuple(sorted((rank, pp_peer)))
-    dp_peers = tuple(sorted((rank, dp_peer)))
+def make_groups(rank: int, timeout: dt.timedelta, tp_size: int, dp_size: int, pp_size: int):
+    if pp_size != 2:
+        raise SystemExit(f"this pilot only supports pp=2, got pp={pp_size}")
+    world = tp_size * dp_size * pp_size
+    if dist.get_world_size() != world:
+        raise SystemExit(
+            f"world_size={dist.get_world_size()} != tp*dp*pp={tp_size}*{dp_size}*{pp_size}"
+        )
 
-    dp_nccl = {}
-    for pp in (0, 1):
-        ranks = [pp, pp + 2]
-        dp_nccl[pp] = dist.new_group(ranks=ranks, backend="nccl", timeout=timeout)
-    pp_nccl = {}
-    for dp in (0, 1):
-        ranks = [2 * dp, 2 * dp + 1]
-        pp_nccl[dp] = dist.new_group(ranks=ranks, backend="nccl", timeout=timeout)
+    def rid(t: int, d: int, p: int) -> int:
+        return t + tp_size * d + tp_size * dp_size * p
+
+    tp_rank = rank % tp_size
+    dp_rank = (rank // tp_size) % dp_size
+    pp_rank = rank // (tp_size * dp_size)
+
+    tp_map = {}
+    for p in range(pp_size):
+        for d in range(dp_size):
+            ranks = [rid(t, d, p) for t in range(tp_size)]
+            tp_map[(p, d)] = (
+                dist.new_group(ranks=ranks, backend="nccl", timeout=timeout) if tp_size > 1 else None
+            )
+    dp_map = {}
+    for p in range(pp_size):
+        for t in range(tp_size):
+            ranks = [rid(t, d, p) for d in range(dp_size)]
+            dp_map[(p, t)] = (
+                dist.new_group(ranks=ranks, backend="nccl", timeout=timeout) if dp_size > 1 else None
+            )
+    pp_map = {}
+    for d in range(dp_size):
+        for t in range(tp_size):
+            ranks = [rid(t, d, p) for p in range(pp_size)]
+            pp_map[(d, t)] = dist.new_group(ranks=ranks, backend="nccl", timeout=timeout)
+
     return {
-        "pp_rank": pp_rank,
+        "tp_size": tp_size,
+        "dp_size": dp_size,
+        "pp_size": pp_size,
+        "tp_rank": tp_rank,
         "dp_rank": dp_rank,
-        "pp_peers": pp_peers,
-        "dp_peers": dp_peers,
-        "dp_nccl": dp_nccl[pp_rank],
-        "pp_nccl": pp_nccl[dp_rank],
+        "pp_rank": pp_rank,
+        "tp_peers": tuple(sorted(rid(t, dp_rank, pp_rank) for t in range(tp_size))),
+        "dp_peers": tuple(sorted(rid(tp_rank, d, pp_rank) for d in range(dp_size))),
+        "pp_peers": tuple(sorted(rid(tp_rank, dp_rank, p) for p in range(pp_size))),
+        "tp_nccl": tp_map[(pp_rank, dp_rank)],
+        "dp_nccl": dp_map[(pp_rank, tp_rank)],
+        "pp_nccl": pp_map[(dp_rank, tp_rank)],
     }
 
 
@@ -176,9 +213,9 @@ def p2p_nccl(
     dist.recv(tensor, src=peer, group=nccl_group)
 
 
-def make_batch(args: argparse.Namespace, step: int, dp_rank: int, device: torch.device):
+def make_batch(args: argparse.Namespace, step: int, dp_rank: int, device: torch.device, microbatch: int = 0):
     g = torch.Generator(device="cpu")
-    g.manual_seed(args.seed + 1_000_003 * step + 17 * dp_rank)
+    g.manual_seed(args.seed + 1_000_003 * step + 17 * dp_rank + 101 * microbatch)
     tokens = torch.randint(0, args.vocab, (args.batch_size, args.seq_len), generator=g)
     targets = torch.randint(0, args.vocab, (args.batch_size, args.seq_len), generator=g)
     return tokens.to(device), targets.to(device)
@@ -210,8 +247,13 @@ def collect_provenance(args: argparse.Namespace, rank: int, groups: dict, loaded
         "cuda_device": torch.cuda.get_device_name(torch.cuda.current_device()),
         "pp_rank": groups["pp_rank"],
         "dp_rank": groups["dp_rank"],
+        "tp_rank": groups["tp_rank"],
+        "pp_size": groups["pp_size"],
+        "dp_size": groups["dp_size"],
+        "tp_size": groups["tp_size"],
         "pp_peers": list(groups["pp_peers"]),
         "dp_peers": list(groups["dp_peers"]),
+        "tp_peers": list(groups["tp_peers"]),
         "env": {k: os.environ[k] for k in env_keys},
         "git_commit": os.environ.get("POC_GIT_COMMIT", ""),
         "git_dirty": os.environ.get("POC_GIT_DIRTY", ""),
@@ -228,6 +270,10 @@ def collect_provenance(args: argparse.Namespace, rank: int, groups: dict, loaded
             "n_layers": args.n_layers,
             "seq_len": args.seq_len,
             "batch_size": args.batch_size,
+            "tp": args.tp,
+            "pp": args.pp,
+            "dp": args.dp,
+            "microbatches": args.microbatches,
         },
         "warmup_steps": args.warmup_steps,
         "measure_steps": args.measure_steps,
@@ -239,7 +285,9 @@ def collect_provenance(args: argparse.Namespace, rank: int, groups: dict, loaded
     }
 
 
-def reduce_dp_grads(module: DDP, gate: Optional[ReconfigGate], groups: dict) -> None:
+def reduce_dp_grads(module: torch.nn.Module, gate: Optional[ReconfigGate], groups: dict) -> None:
+    if groups.get("dp_nccl") is None or groups.get("dp_size", 1) <= 1:
+        return
     grads = [p.grad for p in module.parameters() if p.grad is not None]
     if not grads:
         return
@@ -258,14 +306,13 @@ def train_step(
     args: argparse.Namespace,
     *,
     step: int,
-    module: DDP,
+    module: torch.nn.Module,
     opt: torch.optim.Optimizer,
     groups: dict,
     gate: Optional[ReconfigGate],
     device: torch.device,
     manual_dp: bool,
 ) -> Optional[float]:
-    tokens, targets = make_batch(args, step, groups["dp_rank"], device)
     opt.zero_grad(set_to_none=True)
     if gate is not None:
         gate.reset_step(step)
@@ -274,23 +321,27 @@ def train_step(
     pp_rank = groups["pp_rank"]
     hidden_shape = (args.batch_size, args.seq_len, args.d_model)
     rank = dist.get_rank()
+    n_mb = max(1, int(args.microbatches))
+    inv_mb = 1.0 / float(n_mb)
 
-    if pp_rank == 0:
-        hidden = module(tokens)
-        p2p_nccl(hidden, is_send=True, nccl_group=groups["pp_nccl"], peers=groups["pp_peers"])
-        grad_hidden = torch.empty_like(hidden, requires_grad=False)
-        p2p_nccl(grad_hidden, is_send=False, nccl_group=groups["pp_nccl"], peers=groups["pp_peers"])
-        hidden.backward(grad_hidden)
-    else:
-        hidden = torch.empty(hidden_shape, device=device)
-        p2p_nccl(hidden, is_send=False, nccl_group=groups["pp_nccl"], peers=groups["pp_peers"])
-        hidden.requires_grad_(True)
-        loss = module(hidden, targets)
-        loss.backward()
-        loss_val = float(loss.detach().item())
-        assert hidden.grad is not None
-        p2p_nccl(hidden.grad, is_send=True, nccl_group=groups["pp_nccl"], peers=groups["pp_peers"])
-    maybe_late_peer_sleep(rank)
+    for mb in range(n_mb):
+        tokens, targets = make_batch(args, step, groups["dp_rank"], device, microbatch=mb)
+        if pp_rank == 0:
+            hidden = module(tokens)
+            p2p_nccl(hidden, is_send=True, nccl_group=groups["pp_nccl"], peers=groups["pp_peers"])
+            grad_hidden = torch.empty_like(hidden, requires_grad=False)
+            p2p_nccl(grad_hidden, is_send=False, nccl_group=groups["pp_nccl"], peers=groups["pp_peers"])
+            hidden.backward(grad_hidden)
+        else:
+            hidden = torch.empty(hidden_shape, device=device)
+            p2p_nccl(hidden, is_send=False, nccl_group=groups["pp_nccl"], peers=groups["pp_peers"])
+            hidden.requires_grad_(True)
+            loss = module(hidden, targets)
+            loss_val = float(loss.detach().item())
+            (loss * inv_mb).backward()
+            assert hidden.grad is not None
+            p2p_nccl(hidden.grad, is_send=True, nccl_group=groups["pp_nccl"], peers=groups["pp_peers"])
+    maybe_late_peer_sleep(rank, step)
     if manual_dp:
         reduce_dp_grads(module, gate, groups)
     opt.step()
@@ -307,8 +358,11 @@ def main() -> None:
     local_rank = int(os.environ["LOCAL_RANK"])
     rank = int(os.environ["RANK"])
     world = int(os.environ["WORLD_SIZE"])
-    if world != 4:
-        raise SystemExit(f"this pilot expects world_size=4, got {world}")
+    expected = args.tp * args.pp * args.dp
+    if world != expected:
+        raise SystemExit(
+            f"world_size={world} != tp*pp*dp={args.tp}*{args.pp}*{args.dp}={expected}"
+        )
 
     _mode, _delay_ns, install_hook = apply_reconfig_env(args)
     out_dir = Path(args.out_dir)
@@ -322,7 +376,7 @@ def main() -> None:
     timeout = timeout_td(args.pg_timeout_s)
     dist.init_process_group(backend="nccl", timeout=timeout)
     loaded = check_preloaded_nccl()
-    groups = make_groups(rank, timeout)
+    groups = make_groups(rank, timeout, args.tp, args.dp, args.pp)
 
     if args.deterministic:
         torch.manual_seed(args.seed)
@@ -350,6 +404,8 @@ def main() -> None:
         d_ff=args.d_ff,
         n_layers=args.n_layers,
         seq_len=args.seq_len,
+        tp_size=groups["tp_size"],
+        tp_group=groups["tp_nccl"],
     ).to(device)
     try:
         import torch.nn.parallel.distributed as _ddp_impl
@@ -358,32 +414,33 @@ def main() -> None:
             _ddp_impl._DEFAULT_FIRST_BUCKET_BYTES = int(args.bucket_cap_mb * 1024 * 1024)
     except Exception:
         pass
-    ddp = DDP(
-        model,
-        device_ids=[local_rank],
-        output_device=local_rank,
-        process_group=groups["dp_nccl"],
-        find_unused_parameters=False,
-        gradient_as_bucket_view=True,
-        bucket_cap_mb=args.bucket_cap_mb,
-        broadcast_buffers=True,
-    )
-    opt = torch.optim.SGD(ddp.parameters(), lr=args.lr)
-    n_params = sum(int(p.numel()) for p in ddp.parameters())
+    if groups["dp_nccl"] is not None:
+        ddp: torch.nn.Module = DDP(
+            model,
+            device_ids=[local_rank],
+            output_device=local_rank,
+            process_group=groups["dp_nccl"],
+            find_unused_parameters=False,
+            gradient_as_bucket_view=True,
+            bucket_cap_mb=args.bucket_cap_mb,
+            broadcast_buffers=True,
+        )
+        if install_hook:
+            ddp.require_backward_grad_sync = False  # type: ignore[attr-defined]
+        trained = ddp
+        manual_dp = install_hook
+    else:
+        trained = model
+        manual_dp = False
+    opt = torch.optim.SGD(trained.parameters(), lr=args.lr)
+    n_params = sum(int(p.numel()) for p in trained.parameters())
 
     provenance = collect_provenance(args, rank, groups, loaded)
     provenance["n_params"] = n_params
     provenance["param_bytes"] = n_params * 4
     write_json(out_dir / f"provenance.r{rank}.json", provenance)
 
-    try:
-        if install_hook:
-            ddp.require_backward_grad_sync = False
-    except Exception as exc:
-        write_json(out_dir / f"error.r{rank}.json", {"rank": rank, "error": f"{type(exc).__name__}: {exc}"})
-        raise
-
-    ddp.train()
+    trained.train()
     event_tail.poll()
 
     log_path = out_dir / f"steps.r{rank}.jsonl"
@@ -395,12 +452,12 @@ def main() -> None:
         loss_val = train_step(
             args,
             step=step,
-            module=ddp,
+            module=trained,
             opt=opt,
             groups=groups,
             gate=gate,
             device=device,
-            manual_dp=install_hook,
+            manual_dp=manual_dp,
         )
         torch.cuda.synchronize()
         elapsed = time.perf_counter() - t0
@@ -447,7 +504,8 @@ def main() -> None:
             gib = mem["max_allocated_bytes"] / (1024 ** 3)
             print(
                 f"n_params={n_params} max_allocated_GiB={gib:.2f} "
-                f"frac_32GiB={gib / 32.0:.2f}",
+                f"frac_32GiB={gib / 32.0:.2f} tp={args.tp} pp={args.pp} dp={args.dp} "
+                f"microbatches={args.microbatches}",
                 flush=True,
             )
         write_json(
@@ -481,15 +539,17 @@ def main() -> None:
         raise
 
     if args.save_state:
-        payload: Dict[str, torch.Tensor] = {k: v.detach().cpu() for k, v in ddp.module.state_dict().items()}
+        core = trained.module if isinstance(trained, DDP) else trained
+        payload: Dict[str, torch.Tensor] = {k: v.detach().cpu() for k, v in core.state_dict().items()}
         torch.save(
             {
                 "state": payload,
-                "checksum": param_checksum(ddp.module),
+                "checksum": param_checksum(core),
                 "pp_rank": groups["pp_rank"],
                 "dp_rank": groups["dp_rank"],
+                "tp_rank": groups["tp_rank"],
             },
-            out_dir / f"state_pp{groups['pp_rank']}_dp{groups['dp_rank']}.pt",
+            out_dir / f"state_pp{groups['pp_rank']}_dp{groups['dp_rank']}_tp{groups['tp_rank']}.pt",
         )
     dist.barrier()
     dist.destroy_process_group()

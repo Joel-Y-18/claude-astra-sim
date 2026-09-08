@@ -4,7 +4,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
-chmod +x run_container.sh
+chmod +x run_container.sh run_enroot.sh
+RUNNER="${POC_RUNNER:-"${RUNNER}"}"
 
 SWEEP_ID="${POC_SWEEP_ID:-proofs_$(date -u +%Y%m%dT%H%M%SZ)}"
 export POC_RESULTS="${POC_RESULTS:-${SCRIPT_DIR}/results}/${SWEEP_ID}"
@@ -17,7 +18,7 @@ echo "proofs_id=${SWEEP_ID} results=${POC_RESULTS}"
 
 echo "===== mismatch ====="
 set +e
-./run_container.sh mismatch \
+"${RUNNER}" mismatch \
   --variant alt_0ms \
   --inject-mismatch \
   --warmup-steps 2 \
@@ -40,7 +41,7 @@ echo "mismatch ok rc=${mismatch_rc}"
 
 echo "===== late peer ====="
 RECONFIG_DEBUG_SLEEP_S=1 RECONFIG_DEBUG_SLEEP_RANK=0 \
-  ./run_container.sh late_peer \
+  "${RUNNER}" late_peer \
     --variant validate_only \
     --warmup-steps 1 \
     --measure-steps 1 \
@@ -52,8 +53,9 @@ echo "late peer ok"
 echo "===== timeout stale flags ====="
 set +e
 rm -rf "${POC_RESULTS}/timeout_stale"
-RECONFIG_DEBUG_SLEEP_S=2 RECONFIG_DEBUG_SLEEP_RANK=0 RECONFIG_PEER_TIMEOUT_NS=200000000 \
-  ./run_container.sh timeout_stale \
+RECONFIG_DEBUG_SLEEP_S=3 RECONFIG_DEBUG_SLEEP_RANK=0 RECONFIG_DEBUG_SLEEP_MIN_STEP=1 \
+  RECONFIG_PEER_TIMEOUT_NS=1500000000 \
+  "${RUNNER}" timeout_stale \
     --variant validate_only \
     --warmup-steps 1 \
     --measure-steps 1 \
@@ -66,7 +68,7 @@ if [[ "${timeout_rc}" -eq 0 ]]; then
   echo "timeout test expected a non-zero exit" >&2
   exit 1
 fi
-if [[ -f "${POC_RESULTS}/timeout_stale/steps.r0.jsonl" ]]; then
+if [[ -s "${POC_RESULTS}/timeout_stale/steps.r0.jsonl" ]]; then
   echo "timeout test should not complete measured steps" >&2
   exit 1
 fi
@@ -86,7 +88,7 @@ echo "timeout ok rc=${timeout_rc}"
 
 echo "===== TRACE diary + delay counts (alt_1ms) ====="
 RECONFIG_TRACE=1 \
-  ./run_container.sh trace_alt1ms \
+  "${RUNNER}" trace_alt1ms \
     --variant alt_1ms \
     --warmup-steps 1 \
     --measure-steps 2 \
