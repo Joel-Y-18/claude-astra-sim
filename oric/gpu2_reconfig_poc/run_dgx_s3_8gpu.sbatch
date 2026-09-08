@@ -5,7 +5,7 @@
 #SBATCH --ntasks=1
 #SBATCH --gres=gpu:8
 #SBATCH --cpus-per-task=64
-#SBATCH --time=02:00:00
+#SBATCH --time=03:00:00
 #SBATCH --mem=256G
 #SBATCH --no-requeue
 #SBATCH --output=reconfig_s38gpu_%j.log
@@ -23,7 +23,7 @@ SQSH_IMAGE="${POC_SQSH:-${HOME}/images/megatron-trace-v3.sqsh}"
 CONTAINER_NAME="reconfig-s38-${SLURM_JOB_ID:-manual}"
 
 echo "================================================================================"
-echo "s3 8-GPU timings: TP=PP=DP=2 and TP=4/PP=2 (vanilla / 0ms / 8ms)"
+echo "s3 8-GPU timings: both meshes, vanilla/0ms/8ms, 8 and 16 microbatches"
 echo "================================================================================"
 echo "Job ID: ${SLURM_JOB_ID:-none}"
 echo "Node: ${SLURMD_NODENAME:-$(hostname)}"
@@ -48,6 +48,7 @@ enroot start \
   bash -lc "export NVCC_GENCODE='${NVCC_GENCODE}'
 export POC_RUNNER=./run_enroot.sh
 export POC_NPROC=8
+export POC_MICROBATCHES_LIST='8 16'
 export NCCL_DEBUG=WARN
 export NCCL_DEBUG_SUBSYS=INIT
 export NCCL_ALGO=Ring

@@ -15,6 +15,7 @@ build cache stay local (`results/`, `.cache-container/`) and are gitignored.
 | `run_scale.sh` / `run_s3_variants.sh` | Larger-model timing |
 | `run_dgx_*.sbatch` | Slurm + enroot on `dpl-dgx01` |
 | `ssh_dgx_sbatch.sh` | Rsync PoC and `sbatch` with stdin closed |
+| `dgx_results.md` | Measured A100 step times (vanilla / 0ms / 8ms) |
 
 ## gpu2 (Quadro GV100, sm_70)
 
@@ -32,9 +33,12 @@ From gpu2:
 ```bash
 cd oric/gpu2_reconfig_poc
 ./ssh_dgx_sbatch.sh run_dgx_enroot.sbatch          # 4-GPU gate proofs
-./ssh_dgx_sbatch.sh run_dgx_s3_timings.sbatch      # vanilla / 0ms / 8ms
-./ssh_dgx_sbatch.sh run_dgx_tp2pp2.sbatch          # TP=2 PP=2, 8 microbatches
+./ssh_dgx_sbatch.sh run_dgx_s3_timings.sbatch      # 4-GPU TP=1, vanilla / 0ms / 8ms
+./ssh_dgx_sbatch.sh run_dgx_tp2pp2.sbatch          # 4-GPU TP=2 PP=2, 8 microbatches
+./ssh_dgx_sbatch.sh run_dgx_s3_8gpu.sbatch         # 8-GPU both meshes, 8 and 16 mb
 ```
+
+Measured numbers: [`dgx_results.md`](dgx_results.md).
 
 `sbatch` must not inherit SSH stdin (`</dev/null` in `ssh_dgx_sbatch.sh`). Image: `~/images/megatron-trace-v3.sqsh`. The sbatch script detects compute capability and rebuilds NCCL if `NVCC_GENCODE` changes.
 
