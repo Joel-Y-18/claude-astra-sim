@@ -27,6 +27,7 @@ VARIANT_TO_GATE = {
     "hook_disabled": ("off", 0, True),
     "validate_only": ("check", 0, True),
     "alt_0ms": ("delay", 0, True),
+    "alt_0p1ms": ("delay", 100_000, True),
     "alt_1ms": ("delay", 1_000_000, True),
     "alt_5ms": ("delay", 5_000_000, True),
     "alt_8ms": ("delay", 8_000_000, True),
@@ -65,10 +66,41 @@ def timeout_td(seconds: float) -> dt.timedelta:
     return dt.timedelta(seconds=float(seconds))
 
 
+def mesh_rank(t: int, d: int, p: int, tp: int, dp: int) -> int:
+    return t + tp * d + tp * dp * p
+
+
+def set_reconfig_mesh_env(tp: int, dp: int, pp: int) -> None:
+    """Tell patched NCCL which CUDA-device sets are TP vs DP vs PP (rank==device)."""
+    os.environ["RECONFIG_TP_SIZE"] = str(int(tp))
+    os.environ["RECONFIG_DP_SIZE"] = str(int(dp))
+    os.environ["RECONFIG_PP_SIZE"] = str(int(pp))
+
+    tp_parts: List[str] = []
+    dp_parts: List[str] = []
+    pp_parts: List[str] = []
+    if tp > 1:
+        for p in range(pp):
+            for d in range(dp):
+                tp_parts.append(",".join(str(mesh_rank(t, d, p, tp, dp)) for t in range(tp)))
+    if dp > 1:
+        for p in range(pp):
+            for t in range(tp):
+                dp_parts.append(",".join(str(mesh_rank(t, d, p, tp, dp)) for d in range(dp)))
+    if pp > 1:
+        for d in range(dp):
+            for t in range(tp):
+                pp_parts.append(",".join(str(mesh_rank(t, d, p, tp, dp)) for p in range(pp)))
+    os.environ["RECONFIG_TP_GROUPS"] = ";".join(tp_parts)
+    os.environ["RECONFIG_DP_GROUPS"] = ";".join(dp_parts)
+    os.environ["RECONFIG_PP_GROUPS"] = ";".join(pp_parts)
+
+
 def apply_reconfig_env(args: argparse.Namespace) -> Tuple[str, int, bool]:
     mode, delay_ns, install_hook = VARIANT_TO_GATE[args.variant]
     os.environ["RECONFIG_MODE"] = mode
     os.environ["RECONFIG_DELAY_NS"] = str(int(delay_ns))
+    set_reconfig_mesh_env(args.tp, args.dp, args.pp)
     if args.inject_mismatch:
         os.environ["RECONFIG_INJECT_MISMATCH"] = "1"
     elif "RECONFIG_INJECT_MISMATCH" not in os.environ:

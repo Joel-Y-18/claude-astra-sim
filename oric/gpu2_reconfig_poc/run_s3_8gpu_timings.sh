@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# s3-shape 8-GPU timings: both meshes, vanilla/0ms/8ms, 8 and 16 microbatches.
+# s3-shape 8-GPU timings. Default: 2 meshes x mb 8/16 x vanilla/0ms/0.1ms/8ms (16 runs).
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,6 +14,7 @@ export NCCL_DEBUG="${NCCL_DEBUG:-WARN}"
 export NCCL_DEBUG_SUBSYS="${NCCL_DEBUG_SUBSYS:-INIT}"
 export POC_NPROC="${POC_NPROC:-8}"
 MB_LIST="${POC_MICROBATCHES_LIST:-8 16}"
+VARIANT_LIST="${POC_VARIANTS:-vanilla alt_0ms alt_0p1ms alt_8ms}"
 
 COMMON=(
   --warmup-steps 2
@@ -25,7 +26,7 @@ COMMON=(
   --seq-len 1024 --batch-size 8 --vocab 32000
 )
 
-echo "sweep_id=${SWEEP_ID} results=${POC_RESULTS} runner=${RUNNER} nproc=${POC_NPROC} mb_list=${MB_LIST}"
+echo "sweep_id=${SWEEP_ID} results=${POC_RESULTS} runner=${RUNNER} nproc=${POC_NPROC} mb_list=${MB_LIST} variants=${VARIANT_LIST}"
 
 MESHES=(
   "tp2_pp2_dp2 2 2 2"
@@ -39,7 +40,7 @@ for mb in ${MB_LIST}; do
     tp="$2"
     pp="$3"
     dp="$4"
-    for v in vanilla alt_0ms alt_8ms; do
+    for v in ${VARIANT_LIST}; do
       tag="${name}_mb${mb}_${v}"
       echo "===== ${tag} tp=${tp} pp=${pp} dp=${dp} microbatches=${mb} ====="
       set +e
@@ -56,11 +57,25 @@ done
 
 python3 - << PY | tee "${POC_RESULTS}/s3_8gpu_mb_table.txt"
 import json, pathlib
+from collections import Counter
 root = pathlib.Path("${POC_RESULTS}")
+mb_list = "${MB_LIST}".split()
+var_list = "${VARIANT_LIST}".split()
+meshes = ["tp2_pp2_dp2", "tp4_pp2_dp1"]
+
+def compress(names):
+    out = []
+    for n in names:
+        if not out or out[-1][0] != n:
+            out.append([n, 1])
+        else:
+            out[-1][1] += 1
+    return " ".join(f"{n}x{c}" if c > 1 else n for n, c in out)
+
 print(f"{'run':32} {'median_s':>10} {'mean_s':>10} {'min_s':>10} {'max_s':>10} {'delay_med_ms':>12} {'trans':>6} {'GiB':>8}")
-for mb in [8, 16]:
-    for mesh in ["tp2_pp2_dp2", "tp4_pp2_dp1"]:
-        for var in ["vanilla", "alt_0ms", "alt_8ms"]:
+for mb in mb_list:
+    for mesh in meshes:
+        for var in var_list:
             tag = f"{mesh}_mb{mb}_{var}"
             p = root / tag / "summary.json"
             if not p.exists():
@@ -75,6 +90,12 @@ for mb in [8, 16]:
                   f"{st.get('min', float('nan')):10.4f} {st.get('max', float('nan')):10.4f} "
                   f"{dmed_ms:12.3f} {s.get('transitions_per_rank_mean', float('nan')):6.1f} "
                   f"{s.get('max_allocated_GiB', float('nan')):8.2f}")
+            sp = root / tag / "steps.r0.jsonl"
+            if sp.exists():
+                step = json.loads(sp.read_text().splitlines()[0])
+                ops = step.get("reconfig_ops") or []
+                names = [o.get("required_name") for o in ops]
+                print(f"  names {dict(Counter(names))} compressed {compress(names)[:240]}")
 PY
 
 echo "done. results in ${POC_RESULTS}"

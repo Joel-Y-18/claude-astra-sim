@@ -23,7 +23,7 @@ SQSH_IMAGE="${POC_SQSH:-${HOME}/images/megatron-trace-v3.sqsh}"
 CONTAINER_NAME="reconfig-s38-${SLURM_JOB_ID:-manual}"
 
 echo "================================================================================"
-echo "s3 8-GPU timings: both meshes, vanilla/0ms/8ms, 8 and 16 microbatches"
+echo "s3 8-GPU timings: 2 meshes x mb 8/16 x vanilla/0ms/0.1ms/8ms (16 runs)"
 echo "================================================================================"
 echo "Job ID: ${SLURM_JOB_ID:-none}"
 echo "Node: ${SLURMD_NODENAME:-$(hostname)}"
@@ -49,6 +49,7 @@ enroot start \
 export POC_RUNNER=./run_enroot.sh
 export POC_NPROC=8
 export POC_MICROBATCHES_LIST='8 16'
+export POC_VARIANTS='vanilla alt_0ms alt_0p1ms alt_8ms'
 export NCCL_DEBUG=WARN
 export NCCL_DEBUG_SUBSYS=INIT
 export NCCL_ALGO=Ring

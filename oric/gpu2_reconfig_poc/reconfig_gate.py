@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import List, Optional
 
 
-STATE_NAME = {0: "UNSET", 1: "DP", 2: "PP"}
+STATE_NAME = {0: "UNSET", 1: "DP", 2: "PP", 3: "TP"}
 
 
 @dataclass

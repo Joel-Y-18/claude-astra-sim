@@ -35,9 +35,16 @@ fi
 nproc_make="$(nproc 2>/dev/null || echo 4)"
 NVCC_GENCODE="${NVCC_GENCODE:--gencode=arch=compute_70,code=sm_70}"
 GENCODE_STAMP="${BUILDDIR}/.nvcc_gencode"
+SRC_HASH="$(cat "${PATCH_DIR}/src/reconfig/"* 2>/dev/null | sha256sum | awk '{print $1}')"
+SRC_HASH_STAMP="${BUILDDIR}/.reconfig_src_hash"
 if [[ -e "${SO}" && -f "${GENCODE_STAMP}" && "$(cat "${GENCODE_STAMP}")" != "${NVCC_GENCODE}" ]]; then
   echo "NVCC_GENCODE changed; rebuilding NCCL into ${BUILDDIR}"
   rm -rf "${BUILDDIR}"
+fi
+if [[ -e "${SO}" ]] && { [[ ! -f "${SRC_HASH_STAMP}" ]] || [[ "$(cat "${SRC_HASH_STAMP}")" != "${SRC_HASH}" ]]; }; then
+  echo "reconfig sources changed; rebuilding reconfig objects"
+  rm -f "${BUILDDIR}/obj/reconfig/"*.o "${BUILDDIR}/obj/reconfig/"*.d
+  rm -f "${SO}"
 fi
 make -C "${SRC}" src.build \
   BUILDDIR="${BUILDDIR}" \
@@ -51,4 +58,5 @@ if [[ ! -e "${SO}" ]]; then
   exit 1
 fi
 echo "${NVCC_GENCODE}" > "${GENCODE_STAMP}"
+echo "${SRC_HASH}" > "${SRC_HASH_STAMP}"
 echo "patched NCCL: ${SO} -> $(readlink -f "${SO}")"

@@ -1,0 +1,16 @@
+job: 79122
+node: dpl-dgx01
+partition: high
+sweep: s38mb_20260909T192946Z
+completed: 2026-09-09 23:01:36 IDT
+runtime: 32 min 6 s
+exit: 0
+n_runs: 16
+variants: vanilla alt_0ms alt_0p1ms alt_8ms
+meshes: tp2_pp2_dp2 tp4_pp2_dp1
+microbatches: 8 16
+shape: d_model=2048 n_heads=16 d_ff=8192 n_layers=16 seq=1024 batch=8 vocab=32000
+warmup: 2
+measure: 4
+nccl: 2.19.3 sm_80 Ring
+gate: TP / DP / PP n-rank handshake

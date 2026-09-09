@@ -1,0 +1,39 @@
+{
+  "buckets": {
+    "bucket_nbytes": [
+      1076461568
+    ],
+    "n_buckets": 1,
+    "rank": 0,
+    "unique_layout": true
+  },
+  "delay_achieved_ns": {
+    "mean": null,
+    "median": null,
+    "n": 0,
+    "p05": null,
+    "p95": null
+  },
+  "delay_requested_ns": 0,
+  "git_commit": "",
+  "hbm_frac_32GiB": 0.3470159024000168,
+  "image_digest": "",
+  "max_allocated_GiB": 11.104508876800537,
+  "max_allocated_bytes": 11923375616,
+  "n_params": 269115392,
+  "n_steps": 4,
+  "run_dir": "/raid/home/ori.cohen/oric/gpu2_reconfig_poc/results/s38mb_20260909T192946Z/tp2_pp2_dp2_mb8_alt_0ms",
+  "seed": 123,
+  "step_seconds_maxrank": {
+    "max": 11.216674461960793,
+    "mean": 11.19704451598227,
+    "median": 11.192603304982185,
+    "min": 11.186296992003918,
+    "p05": 11.187106788903476,
+    "p95": 11.213199938461186,
+    "stdev": 0.011639807556153061
+  },
+  "transitions_per_rank_mean": 17.5,
+  "validations_per_rank_mean": 145.0,
+  "variant": "alt_0ms"
+}

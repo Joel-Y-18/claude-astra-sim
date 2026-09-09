@@ -16,10 +16,12 @@ struct ncclKernelPlan;
 #define RECONFIG_STATE_UNSET 0u
 #define RECONFIG_STATE_DP 1u
 #define RECONFIG_STATE_PP 2u
+#define RECONFIG_STATE_TP 3u
 #define RECONFIG_ERR_OK 0u
 #define RECONFIG_ERR_MISMATCH 1u
 #define RECONFIG_ERR_TIMEOUT 2u
 #define RECONFIG_ERR_ABORT 3u
+#define RECONFIG_MAX_RANKS 16
 
 struct alignas(128) ReconfigFlag {
   uint32_t magic;
@@ -42,8 +44,9 @@ struct ReconfigLastOp {
 
 extern "C" ncclResult_t ncclReconfigWaitLaunch(
     cudaStream_t stream,
-    struct ReconfigFlag* mine,
-    struct ReconfigFlag* peer,
+    struct ReconfigFlag** flagPtrs,
+    int nRanks,
+    int rank,
     uint32_t* current_state,
     uint32_t* mismatch_armed,
     uint32_t* devErr,
@@ -54,8 +57,7 @@ extern "C" ncclResult_t ncclReconfigWaitLaunch(
     int delay_mode,
     uint64_t delay_ticks,
     uint64_t timeout_ticks,
-    int do_inject,
-    int rank);
+    int do_inject);
 
 extern "C" ncclResult_t ncclReconfigCalibrate(double* ticks_per_ns);
 

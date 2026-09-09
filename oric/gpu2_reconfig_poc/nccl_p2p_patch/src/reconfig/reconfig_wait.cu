@@ -27,6 +27,12 @@ __device__ __forceinline__ void reconfigInvalidateMine(struct ReconfigFlag* mine
   __threadfence_system();
 }
 
+__device__ __forceinline__ uint32_t reconfigAltState(uint32_t required) {
+  if (required == RECONFIG_STATE_TP) return RECONFIG_STATE_DP;
+  if (required == RECONFIG_STATE_DP) return RECONFIG_STATE_PP;
+  return RECONFIG_STATE_TP;
+}
+
 __global__ void reconfigCalibKernel() {
   long long start = clock64();
   while ((clock64() - start) < 50000000ll) {
@@ -34,8 +40,9 @@ __global__ void reconfigCalibKernel() {
 }
 
 __global__ void reconfigWaitKernel(
-    struct ReconfigFlag* mine,
-    struct ReconfigFlag* peer,
+    struct ReconfigFlag** flagPtrs,
+    int nRanks,
+    int rank,
     uint32_t* current_state,
     uint32_t* mismatch_armed,
     uint32_t* devErr,
@@ -46,8 +53,7 @@ __global__ void reconfigWaitKernel(
     int delay_mode,
     uint64_t delay_ticks,
     uint64_t timeout_ticks,
-    int do_inject,
-    int rank) {
+    int do_inject) {
   if (threadIdx.x == 0 && blockIdx.x == 0) {
     reconfigSt32(devErr, RECONFIG_ERR_OK);
     uint32_t prev = current_state ? reconfigLd32(current_state) : 0;
@@ -56,6 +62,7 @@ __global__ void reconfigWaitKernel(
     uint64_t got_delay_ticks = 0;
     uint64_t got_wait_ticks = 0;
     uint32_t cleared = 0;
+    struct ReconfigFlag* mine = (flagPtrs && rank >= 0 && rank < nRanks) ? flagPtrs[rank] : nullptr;
 
     if (delay_mode && current_state && prev != required && delay_ticks != 0) {
       unsigned long long t0 = clock64();
@@ -69,20 +76,24 @@ __global__ void reconfigWaitKernel(
     int inject = do_inject && mismatch_armed && rank == 0 && reconfigLd32(mismatch_armed) != 0;
     uint32_t pub_state = required;
     if (inject) {
-      pub_state = (required == RECONFIG_STATE_DP) ? RECONFIG_STATE_PP : RECONFIG_STATE_DP;
+      pub_state = reconfigAltState(required);
       reconfigSt32(mismatch_armed, 0);
     }
 
-    reconfigSt32(&mine->magic, 0);
-    __threadfence_system();
-    reconfigSt32(&mine->state, pub_state);
-    reconfigSt64(&mine->seq, seq);
-    reconfigSt32(&mine->error, inject ? RECONFIG_ERR_MISMATCH : RECONFIG_ERR_OK);
-    __threadfence_system();
-    reconfigSt32(&mine->magic, RECONFIG_MAGIC);
+    if (mine != nullptr) {
+      reconfigSt32(&mine->magic, 0);
+      __threadfence_system();
+      reconfigSt32(&mine->state, pub_state);
+      reconfigSt64(&mine->seq, seq);
+      reconfigSt32(&mine->error, inject ? RECONFIG_ERR_MISMATCH : RECONFIG_ERR_OK);
+      __threadfence_system();
+      reconfigSt32(&mine->magic, RECONFIG_MAGIC);
+    }
 
     if (inject) {
       reconfigSt32(devErr, RECONFIG_ERR_MISMATCH);
+    } else if (mine == nullptr || flagPtrs == nullptr || nRanks < 2 || nRanks > RECONFIG_MAX_RANKS) {
+      reconfigSt32(devErr, RECONFIG_ERR_ABORT);
     } else {
       unsigned long long t0 = clock64();
       for (;;) {
@@ -98,20 +109,38 @@ __global__ void reconfigWaitKernel(
           cleared = 1;
           break;
         }
-        uint32_t m1 = reconfigLd32(&peer->magic);
-        __threadfence_system();
-        uint32_t st = reconfigLd32(&peer->state);
-        uint64_t sq = reconfigLd64(&peer->seq);
-        __threadfence_system();
-        uint32_t m2 = reconfigLd32(&peer->magic);
-        if (m1 == RECONFIG_MAGIC && m2 == RECONFIG_MAGIC && sq == seq) {
-          if (st == required) {
-            reconfigSt32(devErr, RECONFIG_ERR_OK);
+        int ready = 1;
+        int mismatch = 0;
+        for (int i = 0; i < nRanks; i++) {
+          if (i == rank) continue;
+          struct ReconfigFlag* peer = flagPtrs[i];
+          if (peer == nullptr) {
+            ready = 0;
             break;
           }
+          uint32_t m1 = reconfigLd32(&peer->magic);
+          __threadfence_system();
+          uint32_t st = reconfigLd32(&peer->state);
+          uint64_t sq = reconfigLd64(&peer->seq);
+          __threadfence_system();
+          uint32_t m2 = reconfigLd32(&peer->magic);
+          if (m1 != RECONFIG_MAGIC || m2 != RECONFIG_MAGIC || sq != seq) {
+            ready = 0;
+            break;
+          }
+          if (st != required) {
+            mismatch = 1;
+            break;
+          }
+        }
+        if (mismatch) {
           reconfigSt32(devErr, RECONFIG_ERR_MISMATCH);
           reconfigInvalidateMine(mine);
           cleared = 1;
+          break;
+        }
+        if (ready) {
+          reconfigSt32(devErr, RECONFIG_ERR_OK);
           break;
         }
       }
@@ -152,8 +181,9 @@ extern "C" ncclResult_t ncclReconfigCalibrate(double* ticks_per_ns) {
 
 extern "C" ncclResult_t ncclReconfigWaitLaunch(
     cudaStream_t stream,
-    struct ReconfigFlag* mine,
-    struct ReconfigFlag* peer,
+    struct ReconfigFlag** flagPtrs,
+    int nRanks,
+    int rank,
     uint32_t* current_state,
     uint32_t* mismatch_armed,
     uint32_t* devErr,
@@ -164,11 +194,10 @@ extern "C" ncclResult_t ncclReconfigWaitLaunch(
     int delay_mode,
     uint64_t delay_ticks,
     uint64_t timeout_ticks,
-    int do_inject,
-    int rank) {
+    int do_inject) {
   void* args[] = {
-    &mine, &peer, &current_state, &mismatch_armed, &devErr, &abortFlag, &lastOp,
-    &required, &seq, &delay_mode, &delay_ticks, &timeout_ticks, &do_inject, &rank
+    &flagPtrs, &nRanks, &rank, &current_state, &mismatch_armed, &devErr, &abortFlag, &lastOp,
+    &required, &seq, &delay_mode, &delay_ticks, &timeout_ticks, &do_inject
   };
   CUDACHECK_CU(cudaLaunchKernel((void*)reconfigWaitKernel, dim3(1), dim3(32), args, 0, stream));
   return ncclSuccess;

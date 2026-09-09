@@ -5,7 +5,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 chmod +x run_container.sh run_enroot.sh
-RUNNER="${POC_RUNNER:-"${RUNNER}"}"
+RUNNER="${POC_RUNNER:-./run_container.sh}"
 
 SWEEP_ID="${POC_SWEEP_ID:-proofs_$(date -u +%Y%m%dT%H%M%SZ)}"
 export POC_RESULTS="${POC_RESULTS:-${SCRIPT_DIR}/results}/${SWEEP_ID}"

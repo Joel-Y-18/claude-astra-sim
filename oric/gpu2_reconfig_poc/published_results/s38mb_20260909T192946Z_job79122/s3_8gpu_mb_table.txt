@@ -1,0 +1,33 @@
+run                                median_s     mean_s      min_s      max_s delay_med_ms  trans      GiB
+tp2_pp2_dp2_mb8_vanilla             11.2803    11.2795    11.2736    11.2837          nan    0.0    10.11
+  names {} compressed 
+tp2_pp2_dp2_mb8_alt_0ms             11.1926    11.1970    11.1863    11.2167          nan   17.5    11.10
+  names {'TP': 128, 'PP': 16, 'DP': 1} compressed TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 DP
+tp2_pp2_dp2_mb8_alt_0p1ms           11.2000    11.2026    11.1993    11.2112        0.100   17.5    11.10
+  names {'TP': 128, 'PP': 16, 'DP': 1} compressed TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 DP
+tp2_pp2_dp2_mb8_alt_8ms             11.3994    11.3992    11.3968    11.4013        8.000   17.5    11.10
+  names {'TP': 128, 'PP': 16, 'DP': 1} compressed TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 DP
+tp4_pp2_dp1_mb8_vanilla              6.4950     6.4951     6.4918     6.4986          nan    0.0     7.86
+  names {} compressed 
+tp4_pp2_dp1_mb8_alt_0ms              6.5200     6.5200     6.5150     6.5249          nan   16.0     7.86
+  names {'TP': 128, 'PP': 16} compressed TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2
+tp4_pp2_dp1_mb8_alt_0p1ms            6.5223     6.5217     6.5187     6.5233        0.100   16.0     7.86
+  names {'TP': 128, 'PP': 16} compressed TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2
+tp4_pp2_dp1_mb8_alt_8ms              6.7185     6.7185     6.7182     6.7188        8.000   16.0     7.86
+  names {'TP': 128, 'PP': 16} compressed TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2
+tp2_pp2_dp2_mb16_vanilla            22.5784    22.5785    22.5752    22.5822          nan    0.0    10.11
+  names {} compressed 
+tp2_pp2_dp2_mb16_alt_0ms            22.3864    22.3871    22.3801    22.3956          nan   33.5    11.10
+  names {'TP': 256, 'PP': 32, 'DP': 1} compressed TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 DP
+tp2_pp2_dp2_mb16_alt_0p1ms          22.3921    22.3963    22.3854    22.4157        0.100   33.5    11.10
+  names {'TP': 256, 'PP': 32, 'DP': 1} compressed TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 DP
+tp2_pp2_dp2_mb16_alt_8ms            22.7918    22.7934    22.7809    22.8093        8.000   33.5    11.10
+  names {'TP': 256, 'PP': 32, 'DP': 1} compressed TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 DP
+tp4_pp2_dp1_mb16_vanilla            12.9976    12.9991    12.9965    13.0046          nan    0.0     7.86
+  names {} compressed 
+tp4_pp2_dp1_mb16_alt_0ms            13.0431    13.0446    13.0391    13.0531          nan   32.0     7.86
+  names {'TP': 256, 'PP': 32} compressed TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2
+tp4_pp2_dp1_mb16_alt_0p1ms          13.0432    13.0441    13.0396    13.0505        0.100   32.0     7.86
+  names {'TP': 256, 'PP': 32} compressed TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2
+tp4_pp2_dp1_mb16_alt_8ms            13.4376    13.4419    13.4361    13.4563        8.000   32.0     7.86
+  names {'TP': 256, 'PP': 32} compressed TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2 TPx16 PPx2
