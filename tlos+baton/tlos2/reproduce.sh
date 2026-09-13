@@ -50,7 +50,6 @@ check() {
     oric/microbench/generalized_expander/gen_microbench_generalized.py \
     oric/microbench/generalized_expander/test_forwarding_only_routing.py \
     oric/microbench/reproducibility2/weights/train.py \
-    oric/expander_switch_graph/generate_regular_diameter_expander.py \
     oric/expander_switch_graph/expander_32n_8d_seed315/routes_32n_8d_min_hops_seed315.json \
     oric/expander_switch_graph/expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json \
     tlos+baton/mlsynth/distribution_files/traffic_matrix_64experts_per_iteration.json \
@@ -86,13 +85,11 @@ check() {
     tlos+baton/tlos2/experiment3/topology/connected_18n_8d_augmented_base.json \
     tlos+baton/tlos2/experiment3/topology/routes_18n_8d_augmented_base_direct.json \
     tlos+baton/tlos2/experiment3/topology/augmented_base_selection.json \
-    tlos+baton/tlos2/experiment3/topology/reconfigured_17n/connected_17n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621.json \
-    tlos+baton/tlos2/experiment3/topology/reconfigured_17n/routes_17n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621.json \
     tlos+baton/tlos2/experiment3/topology/fault_routes/routes_18n_f0.json \
     tlos+baton/tlos2/experiment3/topology/fault_routes/routes_18n_f0-1.json \
     tlos+baton/tlos2/experiment3/weights/baton_16n_d8_active16_uniform_mc1_t1000.json \
-    tlos+baton/tlos2/experiment3/weights/fault_sanity/baton_18n_f0_active16_uniform_mc16_t1000.json \
-    tlos+baton/tlos2/experiment3/weights/fault_sanity/baton_18n_f0-1_active16_uniform_mc16_t1000.json \
+    tlos+baton/tlos2/experiment3/weights/fault_sanity/baton_18n_f0_active16_uniform_mc4_t1000.json \
+    tlos+baton/tlos2/experiment3/weights/fault_sanity/baton_18n_f0-1_active16_uniform_mc4_t1000.json \
     tlos+baton/tlos2/validate_results.py; do
     need "$path"
   done

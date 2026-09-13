@@ -29,8 +29,7 @@ The only authoritative human-readable TLOS2 result table is
   within 0.74% of the 16-node baseline. The bounded one-seed active-fault
   probes are recorded separately in
   [`tlos2/experiment3/fault_sanity_results.csv`](tlos2/experiment3/fault_sanity_results.csv):
-  `{0}` completes in 14.912143 ms and `{0,1}` in 15.534889 ms after
-  degree-eight post-fault rewiring. These are
+  `{0}` completes in 16.587971 ms and `{0,1}` in 18.709307 ms. These are
   implementation sanity checks, not worst-case or aggregate fault results;
   the exhaustive fault grid remains pending.
   The former 519-row splittable-topology sweep is retained only as

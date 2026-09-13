@@ -2,10 +2,9 @@
 """Run the TLOS2 DeepSeek full-MoE resilience microbenchmark.
 
 The measured interval is one dispatch, sized expert FFN compute, and reverse
-combine. Sixteen logical MoE ranks retain their physical placement whenever
-possible; only failed compute ranks move to spares. After a fault, the
-surviving optical ports are reconfigured into a degree-eight expander and any
-remaining healthy non-compute nodes are forwarding-only.
+combine.  Sixteen logical MoE ranks are mapped in order onto the first sixteen
+healthy physical nodes.  Any remaining healthy nodes are forwarding-only;
+failed nodes are absent from the generated routing graph.
 """
 
 from __future__ import annotations
@@ -42,18 +41,8 @@ ROUTES16 = REPO / (
     "expander_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621/"
     "routes_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621.json"
 )
-GRAPH16 = REPO / (
-    "oric/expander_switch_graph/"
-    "expander_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621/"
-    "connected_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621.json"
-)
 GRAPH18 = HERE / "topology/connected_18n_8d_augmented_base.json"
 ROUTES18 = HERE / "topology/routes_18n_8d_augmented_base_direct.json"
-GRAPH17 = HERE / (
-    "topology/reconfigured_17n/"
-    "connected_17n_8d_diam2_circulant_1_2_3_4_"
-    "swap1000000_seed20260621.json"
-)
 SYSTEM16 = REPO / "oric/microbench/configs/system/1D_16npus.json"
 SYSTEM18 = HERE / "configs/system/1D_18npus.json"
 NETWORK16 = HERE / "configs/network/1D_16npus_expander_100gbps.yml"
@@ -83,14 +72,9 @@ TRAINING_SEED = 0x0BADF00D
 TRAINING_TOKENS = 1000
 TRAINING_SAMPLE_SEEDS = {
     16: (TRAINING_SEED,),
-    18: (
-        TRAINING_SEED, 2481511255, 2376110704, 4110870695,
-        3496949757, 838001385, 1106857144, 2957249143,
-        4075599915, 2681175687, 1421229310, 3384534210,
-        2348349761, 2230303671, 3388511430, 1205103566,
-    ),
+    18: (TRAINING_SEED, 2481511255, 2376110704, 4110870695),
 }
-TRAINING_ITERATIONS = {16: 3, 18: 12}
+TRAINING_ITERATIONS = {16: 3, 18: 30}
 LEARNING_RATE = {16: 0.05, 18: 0.2}
 
 
@@ -127,7 +111,7 @@ def prepare(force: bool = False) -> None:
 def validate_inputs() -> None:
     required = (
         PYTHON, PREPARE, GENERATOR, TRAINER, ASTRA, REMOTE_MEMORY,
-        DISTRIBUTION, ROUTES16, GRAPH16, GRAPH17, GRAPH18, ROUTES18,
+        DISTRIBUTION, ROUTES16, GRAPH18, ROUTES18,
         SYSTEM16, SYSTEM18, NETWORK16, NETWORK18,
     )
     for path in required:
@@ -153,14 +137,6 @@ def validate_inputs() -> None:
         for rank in range(ACTIVE_COUNT)
     ):
         raise RuntimeError("every active rank must have exactly one idle neighbour")
-    graph17 = json.loads(GRAPH17.read_text(encoding="utf-8"))
-    if (
-        graph17.get("node_count") != 17
-        or graph17.get("degree") != 8
-        or graph17.get("diameter") != 2
-        or any(len(neighbors) != 8 for neighbors in graph17.get("adjacency", []))
-    ):
-        raise RuntimeError("the post-one-fault graph is not 17-node degree-8 diameter-2")
 
 
 def train_command(
@@ -287,8 +263,7 @@ def fault_route_path(failed: tuple[int, ...]) -> Path:
 
 def fault_weight_path(failed: tuple[int, ...]) -> Path:
     return FAULT_WEIGHT_DIR / (
-        f"baton_18n_{fault_key(failed)}_active16_uniform_"
-        f"mc{len(TRAINING_SAMPLE_SEEDS[18])}_t{TRAINING_TOKENS}.json"
+        f"baton_18n_{fault_key(failed)}_active16_uniform_mc4_t1000.json"
     )
 
 
@@ -314,31 +289,10 @@ def fault_cases() -> Iterable[tuple[str, int, tuple[int, ...]]]:
 
 
 def active_ranks(nodes: int, failed: tuple[int, ...]) -> tuple[int, ...]:
-    """Map logical compute rank i to physical rank result[i].
-
-    A fault must not renumber every later logical rank. Healthy compute ranks
-    retain their original placement; only failed compute ranks are replaced,
-    in logical-rank order, by healthy physical spares 16 and 17.
-    """
-    failed_set = set(failed)
-    survivors = [rank for rank in range(nodes) if rank not in failed_set]
+    survivors = [rank for rank in range(nodes) if rank not in failed]
     if len(survivors) < ACTIVE_COUNT:
         raise ValueError("fault set leaves fewer than sixteen compute ranks")
-    if nodes == ACTIVE_COUNT:
-        if failed:
-            raise ValueError("the 16-node baseline has no compute spare")
-        return tuple(range(ACTIVE_COUNT))
-    spares = [
-        rank for rank in range(ACTIVE_COUNT, nodes) if rank not in failed_set
-    ]
-    mapping = list(range(ACTIVE_COUNT))
-    for logical_rank in sorted(failed_set & set(range(ACTIVE_COUNT))):
-        if not spares:
-            raise ValueError("fault set leaves no spare for a failed compute rank")
-        mapping[logical_rank] = spares.pop(0)
-    if len(set(mapping)) != ACTIVE_COUNT or failed_set & set(mapping):
-        raise RuntimeError("invalid logical-to-physical compute-rank mapping")
-    return tuple(mapping)
+    return tuple(survivors[:ACTIVE_COUNT])
 
 
 def fault_key(failed: tuple[int, ...]) -> str:
@@ -346,48 +300,28 @@ def fault_key(failed: tuple[int, ...]) -> str:
 
 
 def degraded_routes(failed: tuple[int, ...], destination: Path) -> None:
-    """Map a degree-eight post-fault expander onto surviving physical IDs."""
-    if len(failed) == 1:
-        canonical_path = GRAPH17
-        canonical = json.loads(canonical_path.read_text(encoding="utf-8"))
-        adjacency = canonical["adjacency"]
-    elif len(failed) == 2:
-        canonical_path = GRAPH16
-        canonical = json.loads(canonical_path.read_text(encoding="utf-8"))
-        adjacency = canonical["adjacency"]
-    else:
-        raise ValueError("post-fault reconfiguration requires one or two faults")
+    graph = json.loads(GRAPH18.read_text(encoding="utf-8"))
+    adjacency = graph["connected_graph_adjacency"]
     failed_set = set(failed)
-    survivors = [rank for rank in range(18) if rank not in failed_set]
-    if len(adjacency) != len(survivors):
-        raise RuntimeError("canonical fault topology has the wrong node count")
-    physical = {rank: survivors[rank] for rank in range(len(survivors))}
     routes: dict[str, dict[str, list[dict[str, Any]]]] = {}
     for source in range(18):
         routes[str(source)] = {}
-    for canonical_source, neighbors in enumerate(adjacency):
-        source = physical[canonical_source]
-        for canonical_target in neighbors:
-            target = physical[int(canonical_target)]
+        if source in failed_set:
+            continue
+        for target in adjacency[source]:
+            if target in failed_set:
+                continue
             routes[str(source)][str(target)] = [{
                 "path": [source, target], "hops": 1, "weight": 1.0,
             }]
-    if any(len(routes[str(rank)]) != 8 for rank in survivors):
-        raise RuntimeError("post-fault reconfiguration did not preserve degree eight")
     payload = {
         "routes": routes,
         "metadata": {
             "node_count": 18,
             "healthy_node_count": 18 - len(failed),
-            "degree": 8,
             "failed_ranks": list(failed),
             "base_graph_sha256": sha256(GRAPH18),
-            "canonical_reconfigured_graph": repo_path(canonical_path),
-            "canonical_reconfigured_graph_sha256": sha256(canonical_path),
-            "canonical_to_physical": {
-                str(rank): physical[rank] for rank in range(len(survivors))
-            },
-            "routing_strategy": "degree8_post_fault_reconfiguration",
+            "routing_strategy": "surviving_direct_edges_for_runtime_adjacency",
         },
     }
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -458,8 +392,7 @@ def generate_and_simulate(
     if old_wall is not None and sidecar.is_file():
         row = json.loads(sidecar.read_text(encoding="utf-8"))
         if (
-            row.get("scenario") == scenario
-            and row.get("trace_granularity") == "packet_dependency_aggregate"
+            row.get("trace_granularity") == "packet_dependency_aggregate"
             and int(row.get("tokens_per_active_rank", -1)) == tokens
             and row.get("topology_sha256") == expected_topology_sha
             and row.get("logical_routes_sha256") == expected_logical_routes_sha

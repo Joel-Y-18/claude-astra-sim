@@ -173,27 +173,24 @@ are in `experiment3/healthy_results.csv`.
 For a bounded implementation sanity check, active rank 0 was failed and its
 logical compute/expert slot was remapped to spare rank 16. The two-fault probe
 failed active ranks 0 and 1 and remapped both logical slots to ranks 16 and 17.
-All other logical ranks remain on their original physical GPUs. The surviving
-optical ports are rewired into a degree-8 expander: an optimized 17-node,
-diameter-2 graph for one fault and the proven 16-node graph for two faults.
-Each fault state uses its own static BATON cost table retrained on uniform
-MC16 x 1,000-token traffic, never on the held-out DeepSeek evaluation seed.
-Both probes use only `0xdeadbeef` and are deliberately not presented as
-worst-case fault selection or final means.
+Routing was recomputed on the surviving physical graph. Each fault state used
+its own static BATON cost table trained on uniform MC4 x 1,000 traffic, never
+on the held-out DeepSeek evaluation seed. Both probes use only `0xdeadbeef` and
+are deliberately not presented as worst-case fault selection or final means.
 
 | Scenario | Computing GPUs | Usable network GPUs | Failed GPUs | Full-MoE time | Status |
 |---|---:|---:|---:|---:|---|
 | 16-node expander, 0 faults | 16 | 16 | 0 | 14.686226 ms | Complete, three-seed mean |
 | 18-node expander, 0 faults | 16 | 18 | 0 | 14.794790 ms | Complete, +0.739% |
-| 18-node expander, fault `{0}` | 16 | 17 | 1 | 14.912143 ms | One-seed sanity; -0.374% vs matched healthy seed |
-| 18-node expander, faults `{0,1}` | 16 | 16 | 2 | 15.534889 ms | One-seed sanity; +3.787% vs matched healthy seed |
+| 18-node expander, fault `{0}` | 16 | 17 | 1 | 16.587971 ms | One-seed sanity; +10.82% vs matched healthy seed |
+| 18-node expander, faults `{0,1}` | 16 | 16 | 2 | 18.709307 ms | One-seed sanity; +24.99% vs matched healthy seed |
 
 The maximum directed-link load for the matched healthy seed is 61.516 MB.
-It is 61.860 MB (+0.56%, max/mean 1.128) with fault `{0}` and 65.802 MB
-(+6.97%, max/mean 1.170) with faults `{0,1}`. The maximum expert application
-count remains exactly 45,460 in every case, so the remaining two-fault gap is
+It rises to 71.909 MB (+16.9%, max/mean 1.223) with fault `{0}` and
+85.643 MB (+39.2%, max/mean 1.349) with faults `{0,1}`. The maximum expert
+application count remains exactly 45,460 in every case, so the sanity-gap is
 network concentration rather than changed expert compute. With one fault,
-the remaining forwarding-only rank carries 0.714 GB of incident dispatch
+the remaining forwarding-only rank carries 0.831 GB of incident dispatch
 traffic. Machine-readable probe rows are in
 `experiment3/fault_sanity_results.csv`.
 
