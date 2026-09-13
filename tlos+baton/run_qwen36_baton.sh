@@ -60,7 +60,7 @@ run_microbenchmark() {
       if [[ "$variant" == baton ]]; then trace_dir="$traces/$name/expander"; network="$EXP_NETWORK"; flags=''; container="tlos-q36-baton-${phase}-${seed}-${BW}";
       else trace_dir="$traces/$name/switch"; network="$SWITCH_NETWORK"; flags='--ep-main-topo-split=true --link-random-queue=true'; container="tlos-q36-switch-${phase}-${seed}-${BW}"; fi
       log="$traces/$name/log/run_${variant}_${BW}gbps_pkt${PACKET_KIB}kib.log"
-      [[ -f "$log" ]] && continue
+      [[ -f "$log" ]] && rg -q 'Wall time:' "$log" && continue
       mkdir -p "$(dirname "$log")"
       docker run --rm --name "$container" --shm-size=2g -v "$ROOT:/workspace" -w /workspace astra-sim:latest \
         bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \

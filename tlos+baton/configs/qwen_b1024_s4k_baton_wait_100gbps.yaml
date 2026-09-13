@@ -17,7 +17,7 @@ model:
     ep_comm_type: baton_wait
     token_distribution: file
     token_distribution_file: distribution_files/traffic_matrix_64experts_per_iteration.json
-    baton_wait_profile: /Users/oric/assignments/astra-sim-pytorch/tlos+baton/results/qwen_b1024_s4k_baton_wait_100gbps.json
+    baton_wait_profile: ../results/qwen_b1024_s4k_baton_wait_100gbps.json
     baton_wait_stat: sample
     baton_wait_seed: 47728
     baton_wait_peak_tflops: 800.0

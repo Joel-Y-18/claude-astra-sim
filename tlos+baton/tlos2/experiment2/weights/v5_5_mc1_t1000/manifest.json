@@ -1,0 +1,39 @@
+{
+  "policy": "source_local_weighted_edge_balance_lookahead",
+  "tables": [
+    {
+      "case": "32splitd8",
+      "degree": 8,
+      "experts": 128,
+      "nodes": 32,
+      "routes_file": "oric/expander_switch_graph/expander_32n_8d_seed315/routes_32n_8d_min_hops_seed315.json",
+      "selected": "tlos+baton/tlos2/experiment2/weights/v5_5_mc1_t1000/selected/baton_v5_5_32splitd8_K8_uniform_mc1_T1000_seed0badf00d.json",
+      "selected_best_iteration": 2,
+      "selected_maximum_edge_load": 1084.0,
+      "selected_maximum_over_average_edge_load": 1.110918065469161,
+      "selected_stage": 0,
+      "stages": [
+        {
+          "best_iteration": 2,
+          "kind": "base",
+          "maximum_edge_load": 1084.0,
+          "maximum_over_average_edge_load": 1.110918065469161,
+          "optimizer_seconds": 7.307446040678769,
+          "process_wall_seconds": 7.423795375041664,
+          "selected": true,
+          "stage": 0
+        }
+      ],
+      "top_k": 8
+    }
+  ],
+  "training": {
+    "distribution": "uniform",
+    "iterations": 3,
+    "learning_rate": 0.05,
+    "monte_carlo_samples": 1,
+    "seed": 195948557,
+    "selection": "minimum maximum edge load, then minimum maximum/average load",
+    "tokens_per_rank": 1000
+  }
+}

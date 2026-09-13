@@ -1,0 +1,4 @@
+system,topology,bandwidth_GBps,bandwidth_Gbps,per_dimension_GBps,seed,wall_time_ms,packet_size_KiB,phase,trace_generation_seconds,simulation_process_seconds,log
+3D Torus,physical 2x4x4 torus,100,800,34,0xdeadbeef,30.563264,1000,both,,,tlos+baton/tlos2/experiment2/output/torus/logs/run_torus_seeddeadbeef_100_GBps.log
+3D Torus,physical 2x4x4 torus,100,800,34,0xcafebabe,31.054524,1000,both,,,tlos+baton/tlos2/experiment2/output/torus/logs/run_torus_seedcafebabe_100_GBps.log
+3D Torus,physical 2x4x4 torus,100,800,34,0x12345678,31.257931,1000,both,,,tlos+baton/tlos2/experiment2/output/torus/logs/run_torus_seed12345678_100_GBps.log

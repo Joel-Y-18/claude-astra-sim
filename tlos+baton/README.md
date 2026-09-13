@@ -1,5 +1,10 @@
 # TLOS + BATON: Qwen empirical EP model
 
+> **Results provenance:** this file is an implementation/development notebook,
+> not a current numerical source. For TLOS2 use
+> [`RESULTS_INDEX.md`](RESULTS_INDEX.md) and [`tlos2/RESULTS.md`](tlos2/RESULTS.md).
+> TLOS1 and standalone BATON-paper data are classified separately in the index.
+
 This self-contained overlay measures one Qwen MoE layer with BATON, then
 replaces each MLSynth EP all-to-all with an empirical wait.  Generated data,
 the MLSynth/ASTRA overlays, configs, and logs are kept in this directory.
@@ -85,21 +90,32 @@ maxima.  The earlier legacy outputs, which omitted the EP overlay, are kept
 under `qwen36/superseded_missing_ep_overlay/` and must not be used.
 
 `deepseek/` contains the same paired 16-rank microbenchmark and wait-based
-E2E workflow for the previous DeepSeek-V3 b=256, S=4k grid.  It uses 58 MoE
-layers (the existing all-MoE approximation), 256 experts, top-k 8, the copied
-256-expert traffic matrix, and a separately trained uniform V5.5 table for
-the same seed-315 degree-8 topology.
-
-For DeepSeek b=256/S=4k, the valid matched wait E2E pairs (Switch / BATON)
-are 18.448/18.625 s, 12.417/12.509 s, and 9.411/9.451 s at 100, 200, and
-400 GB/s, respectively: BATON is +0.96%, +0.75%, and +0.43% slower.  The
-paired 1,000-KiB microbenchmark shows dispatch/combine slowdown of
-+2.33%/+4.21% (100), +3.06%/+4.04% (200), and +2.25%/+3.81% (400), using five
-routing seeds.  The prior full-Switch versus BATON-wait figures are retained
-as provenance only; they mix a packet-level collective with a collapsed wait
-and are not a valid head-to-head comparison.
+E2E workflow for DeepSeek-V3.  The current TLOS2 comparison uses global batch
+1024, S=4k, 58 MoE layers (the existing all-MoE approximation), 256 experts,
+top-k 8, and the copied 256-expert traffic matrix.  The canonical results are
+recorded with Qwen2 and Qwen3.6 in `tlos2/RESULTS.md`; older B256 outputs are
+retained only as excluded development provenance and are not valid TLOS2
+full-packet validation values.
 
 The previous Mixtral configuration is EP=8 on a direct-connect full mesh.
 Every EP peer is already one hop away, so there is no relay selection or
 load-balancing decision for BATON to perform.  A BATON wait run there would
 only reproduce direct A2A timing and cannot measure the intended feature.
+
+## TLOS2 results and recreation
+
+The canonical 36-row Qwen2/Qwen3.6/DeepSeek result manifest is
+`tlos2/results.csv`, with a readable table in `tlos2/RESULTS.md`. The corrected
+800-Gb/s DeepSeek full-packet point remains explicitly pending. Validate every value
+against its 64-rank raw log with:
+
+```bash
+bash tlos+baton/tlos2/reproduce.sh check
+bash tlos+baton/tlos2/reproduce.sh validate
+```
+
+Recreate the entire main grid from a clean output tree with:
+
+```bash
+bash tlos+baton/tlos2/reproduce.sh main all all
+```

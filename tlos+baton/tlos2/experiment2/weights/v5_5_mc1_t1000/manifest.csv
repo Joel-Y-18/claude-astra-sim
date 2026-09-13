@@ -1,0 +1,2 @@
+case,nodes,degree,top_k,selected,selected_stage,selected_maximum_edge_load,selected_maximum_over_average_edge_load,stage_count,optimizer_seconds,process_wall_seconds
+32splitd8,32,8,8,tlos+baton/tlos2/experiment2/weights/v5_5_mc1_t1000/selected/baton_v5_5_32splitd8_K8_uniform_mc1_T1000_seed0badf00d.json,0,1084.0,1.110918065469161,1,7.307446040678769,7.423795375041664

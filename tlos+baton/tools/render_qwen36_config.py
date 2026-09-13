@@ -4,9 +4,17 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 import yaml
+
+
+MLSYNTH = Path(__file__).resolve().parents[1] / "mlsynth"
+
+
+def mlsynth_path(path: Path) -> str:
+    return os.path.relpath(path.resolve(), MLSYNTH)
 
 
 def main() -> int:
@@ -29,13 +37,13 @@ def main() -> int:
         "token_distribution_file": "distribution_files/traffic_matrix_256experts_per_iteration.json",
     }
     if args.mode in ("baton_wait", "switch_wait", "legacy_minhop_wait"):
-        moe.update({"ep_comm_type": "baton_wait", "baton_wait_profile": str(args.profile.resolve()),
+        moe.update({"ep_comm_type": "baton_wait", "baton_wait_profile": mlsynth_path(args.profile),
                     "baton_wait_stat": "sample", "baton_wait_seed": 0xBA70,
                     "baton_wait_peak_tflops": 800.0})
     else:
         moe.update({"ep_comm_type": "p2p", "ep_routing": "direct"})
         if args.mode == "legacy":
-            moe.update({"ep_routing": "direct_piggyback", "ep_routes_file": str(args.routes.resolve()),
+            moe.update({"ep_routing": "direct_piggyback", "ep_routes_file": mlsynth_path(args.routes),
                         "ep_fwd_combine_reduce": True})
 
     config = {

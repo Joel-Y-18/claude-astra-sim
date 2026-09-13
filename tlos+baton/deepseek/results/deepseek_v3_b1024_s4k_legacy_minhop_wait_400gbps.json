@@ -1,0 +1,51 @@
+{
+  "format": "tlos_baton_wait_profile_v1",
+  "model": "DeepSeek-V3",
+  "wait_source": "legacy-minhop",
+  "microbenchmark_packet_size_kib": 1000,
+  "sample_count": 5,
+  "collectives": {
+    "dispatch": {
+      "samples_ns": [
+        9127265,
+        9278603,
+        8822296,
+        9065354,
+        9154781
+      ],
+      "min_ns": 8822296,
+      "median_ns": 9127265,
+      "max_ns": 9278603,
+      "logs": [
+        "tlos+baton/deepseek/microbench/legacy_minhop_traces/deepseek_legacy_b1024_s4096_seed0x12345678_dispatch/log/run_legacy_minhop_400gbps_pkt1000kib.log",
+        "tlos+baton/deepseek/microbench/legacy_minhop_traces/deepseek_legacy_b1024_s4096_seed0xa5a5a5a5_dispatch/log/run_legacy_minhop_400gbps_pkt1000kib.log",
+        "tlos+baton/deepseek/microbench/legacy_minhop_traces/deepseek_legacy_b1024_s4096_seed0xcafebabe_dispatch/log/run_legacy_minhop_400gbps_pkt1000kib.log",
+        "tlos+baton/deepseek/microbench/legacy_minhop_traces/deepseek_legacy_b1024_s4096_seed0xdeadbeef_dispatch/log/run_legacy_minhop_400gbps_pkt1000kib.log",
+        "tlos+baton/deepseek/microbench/legacy_minhop_traces/deepseek_legacy_b1024_s4096_seed0xfeedface_dispatch/log/run_legacy_minhop_400gbps_pkt1000kib.log"
+      ]
+    },
+    "combine": {
+      "samples_ns": [
+        9127265,
+        9278603,
+        8822296,
+        9065354,
+        9154781
+      ],
+      "min_ns": 8822296,
+      "median_ns": 9127265,
+      "max_ns": 9278603,
+      "logs": [
+        "tlos+baton/deepseek/microbench/legacy_minhop_traces/deepseek_legacy_b1024_s4096_seed0x12345678_combine/log/run_legacy_minhop_400gbps_pkt1000kib.log",
+        "tlos+baton/deepseek/microbench/legacy_minhop_traces/deepseek_legacy_b1024_s4096_seed0xa5a5a5a5_combine/log/run_legacy_minhop_400gbps_pkt1000kib.log",
+        "tlos+baton/deepseek/microbench/legacy_minhop_traces/deepseek_legacy_b1024_s4096_seed0xcafebabe_combine/log/run_legacy_minhop_400gbps_pkt1000kib.log",
+        "tlos+baton/deepseek/microbench/legacy_minhop_traces/deepseek_legacy_b1024_s4096_seed0xdeadbeef_combine/log/run_legacy_minhop_400gbps_pkt1000kib.log",
+        "tlos+baton/deepseek/microbench/legacy_minhop_traces/deepseek_legacy_b1024_s4096_seed0xfeedface_combine/log/run_legacy_minhop_400gbps_pkt1000kib.log"
+      ]
+    }
+  },
+  "backward_mapping": {
+    "grad_combine": "dispatch",
+    "grad_dispatch": "combine"
+  }
+}

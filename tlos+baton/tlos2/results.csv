@@ -1,0 +1,37 @@
+model,global_batch,sequence_length,parallelism,bandwidth_gbps,system,abstraction,reconfiguration_ns,ep_packet_kib,iteration_max_ms,source_log
+Qwen2-57B-A14B,1024,4096,DP16-PP4-TP1-EP16,800,Switch,wait_e2e,0,1000,15814.171395,tlos+baton/results/logs/qwen2_s4k_switch_wait_100gbps_e2e.log
+Qwen2-57B-A14B,1024,4096,DP16-PP4-TP1-EP16,800,3D Torus,packet_e2e,0,1000,24004.059003,tlos+baton/torus/results/qwen2_s4k_torus_100gbps_e2e.log
+Qwen2-57B-A14B,1024,4096,DP16-PP4-TP1-EP16,800,Min-Hop,wait_e2e,8000000,1000,20544.392371,tlos+baton/results/logs/qwen2_s4k_legacy_minhop_wait_100gbps_e2e.log
+Qwen2-57B-A14B,1024,4096,DP16-PP4-TP1-EP16,800,BATON,wait_e2e,8000000,1000,15924.003576,tlos+baton/results/logs/qwen2_s4k_baton_wait_100gbps_e2e.log
+Qwen2-57B-A14B,1024,4096,DP16-PP4-TP1-EP16,1600,Switch,wait_e2e,0,1000,12153.088264,tlos+baton/results/logs/qwen2_s4k_switch_wait_200gbps_e2e.log
+Qwen2-57B-A14B,1024,4096,DP16-PP4-TP1-EP16,1600,3D Torus,packet_e2e,0,1000,14852.083390,tlos+baton/torus/results/qwen2_s4k_torus_200gbps_e2e.log
+Qwen2-57B-A14B,1024,4096,DP16-PP4-TP1-EP16,1600,Min-Hop,wait_e2e,8000000,1000,14517.123369,tlos+baton/results/logs/qwen2_s4k_legacy_minhop_wait_200gbps_e2e.log
+Qwen2-57B-A14B,1024,4096,DP16-PP4-TP1-EP16,1600,BATON,wait_e2e,8000000,1000,12207.446364,tlos+baton/results/logs/qwen2_s4k_baton_wait_200gbps_e2e.log
+Qwen2-57B-A14B,1024,4096,DP16-PP4-TP1-EP16,3200,Switch,wait_e2e,0,1000,10321.683737,tlos+baton/results/logs/qwen2_s4k_switch_wait_400gbps_e2e.log
+Qwen2-57B-A14B,1024,4096,DP16-PP4-TP1-EP16,3200,3D Torus,packet_e2e,0,1000,11091.269088,tlos+baton/torus/results/qwen2_s4k_torus_400gbps_e2e.log
+Qwen2-57B-A14B,1024,4096,DP16-PP4-TP1-EP16,3200,Min-Hop,wait_e2e,8000000,1000,11503.488898,tlos+baton/results/logs/qwen2_s4k_legacy_minhop_wait_400gbps_e2e.log
+Qwen2-57B-A14B,1024,4096,DP16-PP4-TP1-EP16,3200,BATON,wait_e2e,8000000,1000,10349.167788,tlos+baton/results/logs/qwen2_s4k_baton_wait_400gbps_e2e.log
+Qwen3.6-35B-A3B,1024,4096,DP16-PP4-TP1-EP16,800,Switch,wait_e2e,0,1000,5963.942749,tlos+baton/qwen36/results/logs/qwen36_b1024_s4k_switch_wait_100gbps_e2e.log
+Qwen3.6-35B-A3B,1024,4096,DP16-PP4-TP1-EP16,800,3D Torus,packet_e2e,0,1000,13660.659545,tlos+baton/torus/results/qwen36_s4k_torus_100gbps_e2e.log
+Qwen3.6-35B-A3B,1024,4096,DP16-PP4-TP1-EP16,800,Min-Hop,wait_e2e,8000000,1000,8935.398357,tlos+baton/qwen36/results/logs/qwen36_s4k_legacy_minhop_wait_100gbps_e2e.log
+Qwen3.6-35B-A3B,1024,4096,DP16-PP4-TP1-EP16,800,BATON,wait_e2e,8000000,1000,5990.517842,tlos+baton/qwen36/results/logs/qwen36_b1024_s4k_baton_wait_100gbps_e2e.log
+Qwen3.6-35B-A3B,1024,4096,DP16-PP4-TP1-EP16,1600,Switch,wait_e2e,0,1000,3752.977441,tlos+baton/qwen36/results/logs/qwen36_b1024_s4k_switch_wait_200gbps_e2e.log
+Qwen3.6-35B-A3B,1024,4096,DP16-PP4-TP1-EP16,1600,3D Torus,packet_e2e,0,1000,7289.718642,tlos+baton/torus/results/qwen36_s4k_torus_200gbps_e2e.log
+Qwen3.6-35B-A3B,1024,4096,DP16-PP4-TP1-EP16,1600,Min-Hop,wait_e2e,8000000,1000,5241.602205,tlos+baton/qwen36/results/logs/qwen36_s4k_legacy_minhop_wait_200gbps_e2e.log
+Qwen3.6-35B-A3B,1024,4096,DP16-PP4-TP1-EP16,1600,BATON,wait_e2e,8000000,1000,3770.194395,tlos+baton/qwen36/results/logs/qwen36_b1024_s4k_baton_wait_200gbps_e2e.log
+Qwen3.6-35B-A3B,1024,4096,DP16-PP4-TP1-EP16,3200,Switch,wait_e2e,0,1000,2653.428734,tlos+baton/qwen36/results/logs/qwen36_b1024_s4k_switch_wait_400gbps_e2e.log
+Qwen3.6-35B-A3B,1024,4096,DP16-PP4-TP1-EP16,3200,3D Torus,packet_e2e,0,1000,4085.025526,tlos+baton/torus/results/qwen36_s4k_torus_400gbps_e2e.log
+Qwen3.6-35B-A3B,1024,4096,DP16-PP4-TP1-EP16,3200,Min-Hop,wait_e2e,8000000,1000,3396.322445,tlos+baton/qwen36/results/logs/qwen36_s4k_legacy_minhop_wait_400gbps_e2e.log
+Qwen3.6-35B-A3B,1024,4096,DP16-PP4-TP1-EP16,3200,BATON,wait_e2e,8000000,1000,2660.677135,tlos+baton/qwen36/results/logs/qwen36_b1024_s4k_baton_wait_400gbps_e2e.log
+DeepSeek-V3,1024,4096,DP16-PP4-TP1-EP16,800,Switch,wait_e2e,0,1000,49251.885879,tlos+baton/deepseek/results/logs/deepseek_b1024_s4k_switch_wait_100gbps_e2e.log
+DeepSeek-V3,1024,4096,DP16-PP4-TP1-EP16,800,3D Torus,packet_e2e,0,1000,105935.152404,tlos+baton/torus/results/deepseek_b1024_s4k_torus_100gbps_e2e.log
+DeepSeek-V3,1024,4096,DP16-PP4-TP1-EP16,800,Min-Hop,wait_e2e,8000000,1000,69953.438306,tlos+baton/deepseek/results/logs/deepseek_b1024_s4k_legacy_minhop_wait_100gbps_e2e.log
+DeepSeek-V3,1024,4096,DP16-PP4-TP1-EP16,800,BATON,wait_e2e,8000000,1000,52012.450631,tlos+baton/deepseek/results/logs/deepseek_b1024_s4k_baton_wait_100gbps_e2e.log
+DeepSeek-V3,1024,4096,DP16-PP4-TP1-EP16,1600,Switch,wait_e2e,0,1000,35580.890028,tlos+baton/deepseek/results/logs/deepseek_b1024_s4k_switch_wait_200gbps_e2e.log
+DeepSeek-V3,1024,4096,DP16-PP4-TP1-EP16,1600,3D Torus,packet_e2e,0,1000,63980.362378,tlos+baton/torus/results/deepseek_b1024_s4k_torus_200gbps_e2e.log
+DeepSeek-V3,1024,4096,DP16-PP4-TP1-EP16,1600,Min-Hop,wait_e2e,8000000,1000,46148.758370,tlos+baton/deepseek/results/logs/deepseek_b1024_s4k_legacy_minhop_wait_200gbps_e2e.log
+DeepSeek-V3,1024,4096,DP16-PP4-TP1-EP16,1600,BATON,wait_e2e,8000000,1000,37179.242243,tlos+baton/deepseek/results/logs/deepseek_b1024_s4k_baton_wait_200gbps_e2e.log
+DeepSeek-V3,1024,4096,DP16-PP4-TP1-EP16,3200,Switch,wait_e2e,0,1000,28689.193565,tlos+baton/deepseek/results/logs/deepseek_b1024_s4k_switch_wait_400gbps_e2e.log
+DeepSeek-V3,1024,4096,DP16-PP4-TP1-EP16,3200,3D Torus,packet_e2e,0,1000,42092.914492,tlos+baton/torus/results/deepseek_b1024_s4k_torus_400gbps_e2e.log
+DeepSeek-V3,1024,4096,DP16-PP4-TP1-EP16,3200,Min-Hop,wait_e2e,8000000,1000,34246.418402,tlos+baton/deepseek/results/logs/deepseek_b1024_s4k_legacy_minhop_wait_400gbps_e2e.log
+DeepSeek-V3,1024,4096,DP16-PP4-TP1-EP16,3200,BATON,wait_e2e,8000000,1000,29762.638049,tlos+baton/deepseek/results/logs/deepseek_b1024_s4k_baton_wait_400gbps_e2e.log

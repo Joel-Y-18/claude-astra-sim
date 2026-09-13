@@ -1,0 +1,4 @@
+model,global_batch,sequence_length,gpu_count,parallelism,bandwidth_gbps,system,abstraction,reconfiguration_ns,ep_packet_kib,ep_wait_median_ms,iteration_max_ms,status,source_record,notes
+Llama4-Maverick,1024,4096,1024,Dense DP16-PP8-TP8; MoE DP4-PP8-TP1-EP32,800,BATON,wait_e2e,8000000,1000,21.12,19678.0,complete,user-supplied three-bandwidth result table,max over ranks; do not substitute EP wait median
+Llama4-Maverick,1024,4096,1024,Dense DP16-PP8-TP8; MoE DP4-PP8-TP1-EP32,1600,BATON,wait_e2e,8000000,1000,10.56,15917.0,complete,user-supplied three-bandwidth result table,max over ranks; do not substitute EP wait median
+Llama4-Maverick,1024,4096,1024,Dense DP16-PP8-TP8; MoE DP4-PP8-TP1-EP32,3200,BATON,wait_e2e,8000000,1000,5.28,14037.0,complete,user-supplied three-bandwidth result table,max over ranks; do not substitute EP wait median

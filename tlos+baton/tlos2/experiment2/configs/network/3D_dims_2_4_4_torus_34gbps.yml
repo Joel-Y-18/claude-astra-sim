@@ -1,0 +1,6 @@
+# Physical 2x4x4 torus. The established TLOS convention assigns one third of
+# the nominal 100 GB/s aggregate injection bandwidth to each dimension.
+topology: [ Ring, Ring, Ring ]
+npus_count: [ 2, 4, 4 ]
+bandwidth: [ 34.0, 34.0, 34.0 ]
+latency: [ 500.0, 500.0, 500.0 ]

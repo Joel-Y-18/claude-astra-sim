@@ -1,5 +1,9 @@
 # Qwen2-57B-A14B MoE — wall-time results
 
+> **TLOS1/HISTORICAL — NOT TLOS2.** This predates the corrected TLOS2 batch
+> semantics and packet methodology. Current values are indexed in
+> `tlos+baton/RESULTS_INDEX.md`; do not copy this table into TLOS2.
+
 ## Summary (latest b=1024 sweep)
 
 Setup: `switch=no-reconfig`, `bp+fr=reconfig8ms`, `ep-packet-size=40000`.

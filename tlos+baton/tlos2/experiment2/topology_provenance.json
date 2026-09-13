@@ -1,0 +1,35 @@
+{
+  "graph": "oric/expander_switch_graph/expander_32n_8d_seed315/connected_32n_8d.json",
+  "graph_sha256": "2b38b7982c199552a31569866a45df6f10e0a0468edd44cd4db47c7a4a6895f7",
+  "route_metadata": {
+    "degree": 8,
+    "node_count": 32,
+    "routing_strategy": "min_hops_top_k",
+    "statistics": {
+      "avg_hops": 1.7903225806451613,
+      "avg_routes_per_pair": 2.131048387096774,
+      "direct_pairs": 256,
+      "hop_distribution": {
+        "1": 256,
+        "2": 688,
+        "3": 48
+      },
+      "routes_per_pair_distribution": {
+        "1": 462,
+        "2": 250,
+        "3": 168,
+        "4": 58,
+        "5": 4,
+        "6": 2,
+        "8": 48
+      },
+      "three_plus_hop_pairs": 48,
+      "total_pairs": 992,
+      "total_routes": 2114,
+      "two_hop_pairs": 688
+    },
+    "top_k": 8
+  },
+  "routes": "oric/expander_switch_graph/expander_32n_8d_seed315/routes_32n_8d_min_hops_seed315.json",
+  "routes_sha256": "7d18127d198911e06571ffe6ba790c5859ed0e98176b7f44b4308079fba09645"
+}

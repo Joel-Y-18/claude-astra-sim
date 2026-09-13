@@ -1,0 +1,37 @@
+model,model_family,gpu_count,global_batch,sequence_length,parallelism,bandwidth_gbps,topology,routing_policy,reconfiguration_ns,iteration_max_ms,source_path,notes
+Llama3-8B,dense,64,256,8192,DP4-PP4-TP4,800,Switch,direct,0,50670.954423,extern/MLSynth/output/llama3_4dp_4pp_4tp_256B_8192S_128000V_4096d_2b_100scale/log/switch_100gb.log,maximum across 64 ranks
+Llama3-8B,dense,64,256,8192,DP4-PP4-TP4,1600,Switch,direct,0,45368.898079,extern/MLSynth/output/llama3_4dp_4pp_4tp_256B_8192S_128000V_4096d_2b_100scale/log/switch_200gb.log,maximum across 64 ranks
+Llama3-8B,dense,64,256,8192,DP4-PP4-TP4,3200,Switch,direct,0,42717.869874,extern/MLSynth/output/llama3_4dp_4pp_4tp_256B_8192S_128000V_4096d_2b_100scale/log/switch_400gb.log,maximum across 64 ranks
+Llama3-8B,dense,64,256,8192,DP4-PP4-TP4,800,3D ring,ring,8000000,50214.600503,extern/MLSynth/output/llama3_4dp_4pp_4tp_256B_8192S_128000V_4096d_2b_100scale/log/ring_100gb_8ms.log,reference only; dense-TLOS topology
+Llama3-8B,dense,64,256,8192,DP4-PP4-TP4,1600,3D ring,ring,8000000,45228.564619,extern/MLSynth/output/llama3_4dp_4pp_4tp_256B_8192S_128000V_4096d_2b_100scale/log/ring_200gb_8ms.log,reference only; dense-TLOS topology
+Llama3-8B,dense,64,256,8192,DP4-PP4-TP4,3200,3D ring,ring,8000000,42735.546655,extern/MLSynth/output/llama3_4dp_4pp_4tp_256B_8192S_128000V_4096d_2b_100scale/log/ring_400gb_8ms.log,reference only; dense-TLOS topology
+Llama3-8B,dense,64,256,8192,DP4-PP4-TP4,800,3D torus,dimension-order,0,69396.177195,extern/MLSynth/output/llama3_4dp_4pp_4tp_256B_8192S_128000V_4096d_2b_100scale/log/torus_34gb.log,34 GB/s per torus dimension; maximum across 64 ranks
+Llama3-8B,dense,64,256,8192,DP4-PP4-TP4,1600,3D torus,dimension-order,0,55039.614691,extern/MLSynth/output/llama3_4dp_4pp_4tp_256B_8192S_128000V_4096d_2b_100scale/log/torus_67gb.log,67 GB/s per torus dimension; maximum across 64 ranks
+Llama3-8B,dense,64,256,8192,DP4-PP4-TP4,3200,3D torus,dimension-order,0,47547.454811,extern/MLSynth/output/llama3_4dp_4pp_4tp_256B_8192S_128000V_4096d_2b_100scale/log/torus_134gb.log,134 GB/s per torus dimension; maximum across 64 ranks
+Llama3-70B,dense,64,256,8192,DP4-PP4-TP4,800,Switch,direct,0,402744.277066,extern/MLSynth/output/llama3-70b_4dp_4pp_4tp_256B_8192S_128000V_8192d_2b_100scale/log/switch_100gb.log,maximum across 64 ranks
+Llama3-70B,dense,64,256,8192,DP4-PP4-TP4,1600,Switch,direct,0,376794.183909,extern/MLSynth/output/llama3-70b_4dp_4pp_4tp_256B_8192S_128000V_8192d_2b_100scale/log/switch_200gb.log,maximum across 64 ranks
+Llama3-70B,dense,64,256,8192,DP4-PP4-TP4,3200,Switch,direct,0,363811.363034,extern/MLSynth/output/llama3-70b_4dp_4pp_4tp_256B_8192S_128000V_8192d_2b_100scale/log/switch_400gb.log,maximum across 64 ranks
+Llama3-70B,dense,64,256,8192,DP4-PP4-TP4,800,3D ring,ring,8000000,400427.333665,extern/MLSynth/output/llama3-70b_4dp_4pp_4tp_256B_8192S_128000V_8192d_2b_100scale/log/ring_100gb_8ms.log,reference only; dense-TLOS topology
+Llama3-70B,dense,64,256,8192,DP4-PP4-TP4,1600,3D ring,ring,8000000,375718.132961,extern/MLSynth/output/llama3-70b_4dp_4pp_4tp_256B_8192S_128000V_8192d_2b_100scale/log/ring_200gb_8ms.log,reference only; dense-TLOS topology
+Llama3-70B,dense,64,256,8192,DP4-PP4-TP4,3200,3D ring,ring,8000000,363363.550813,extern/MLSynth/output/llama3-70b_4dp_4pp_4tp_256B_8192S_128000V_8192d_2b_100scale/log/ring_400gb_8ms.log,reference only; dense-TLOS topology
+Llama3-70B,dense,64,256,8192,DP4-PP4-TP4,800,3D torus,dimension-order,0,496181.122429,extern/MLSynth/output/llama3-70b_4dp_4pp_4tp_256B_8192S_128000V_8192d_2b_100scale/log/torus_34gb.log,34 GB/s per torus dimension; maximum across 64 ranks
+Llama3-70B,dense,64,256,8192,DP4-PP4-TP4,1600,3D torus,dimension-order,0,425034.725901,extern/MLSynth/output/llama3-70b_4dp_4pp_4tp_256B_8192S_128000V_8192d_2b_100scale/log/torus_67gb.log,67 GB/s per torus dimension; maximum across 64 ranks
+Llama3-70B,dense,64,256,8192,DP4-PP4-TP4,3200,3D torus,dimension-order,0,387905.993505,extern/MLSynth/output/llama3-70b_4dp_4pp_4tp_256B_8192S_128000V_8192d_2b_100scale/log/torus_134gb.log,134 GB/s per torus dimension; maximum across 64 ranks
+Mixtral-8x7B,moe,64,256,8192,DP16-PP4-TP1-EP8,800,Switch,direct,0,38770,docs/moe_topology_simulation_results.md#mixtral-8x7b-wall-time-results,documented table
+Mixtral-8x7B,moe,64,256,8192,DP16-PP4-TP1-EP8,1600,Switch,direct,0,30940,docs/moe_topology_simulation_results.md#mixtral-8x7b-wall-time-results,documented table
+Mixtral-8x7B,moe,64,256,8192,DP16-PP4-TP1-EP8,3200,Switch,direct,0,26970,docs/moe_topology_simulation_results.md#mixtral-8x7b-wall-time-results,documented table
+Mixtral-8x7B,moe,64,256,8192,DP16-PP4-TP1-EP8,800,FC EP8 expander,direct,8000000,40510,docs/moe_topology_simulation_results.md#mixtral-8x7b-wall-time-results,fully connected EP group; BATON not applicable
+Mixtral-8x7B,moe,64,256,8192,DP16-PP4-TP1-EP8,1600,FC EP8 expander,direct,8000000,31920,docs/moe_topology_simulation_results.md#mixtral-8x7b-wall-time-results,fully connected EP group; BATON not applicable
+Mixtral-8x7B,moe,64,256,8192,DP16-PP4-TP1-EP8,3200,FC EP8 expander,direct,8000000,27630,docs/moe_topology_simulation_results.md#mixtral-8x7b-wall-time-results,fully connected EP group; BATON not applicable
+Mixtral-8x7B,moe,64,256,8192,DP16-PP4-TP1-EP8,800,3D torus,dimension-order,0,62020,docs/moe_topology_simulation_results.md#mixtral-8x7b-wall-time-results,34 GB/s per torus dimension
+Mixtral-8x7B,moe,64,256,8192,DP16-PP4-TP1-EP8,1600,3D torus,dimension-order,0,42930,docs/moe_topology_simulation_results.md#mixtral-8x7b-wall-time-results,67 GB/s per torus dimension
+Mixtral-8x7B,moe,64,256,8192,DP16-PP4-TP1-EP8,3200,3D torus,dimension-order,0,32980,docs/moe_topology_simulation_results.md#mixtral-8x7b-wall-time-results,134 GB/s per torus dimension
+Mixtral-8x22B,moe,64,256,8192,DP16-PP4-TP1-EP8,800,Switch,direct,0,58660,docs/moe_topology_simulation_results.md#mixtral-22b-wall-time-results,documented table; model is simulation approximation
+Mixtral-8x22B,moe,64,256,8192,DP16-PP4-TP1-EP8,1600,Switch,direct,0,48680,docs/moe_topology_simulation_results.md#mixtral-22b-wall-time-results,documented table; model is simulation approximation
+Mixtral-8x22B,moe,64,256,8192,DP16-PP4-TP1-EP8,3200,Switch,direct,0,43700,docs/moe_topology_simulation_results.md#mixtral-22b-wall-time-results,documented table; model is simulation approximation
+Mixtral-8x22B,moe,64,256,8192,DP16-PP4-TP1-EP8,800,FC EP8 expander,direct,8000000,60780,docs/moe_topology_simulation_results.md#mixtral-22b-wall-time-results,fully connected EP group; BATON not applicable
+Mixtral-8x22B,moe,64,256,8192,DP16-PP4-TP1-EP8,1600,FC EP8 expander,direct,8000000,49890,docs/moe_topology_simulation_results.md#mixtral-22b-wall-time-results,fully connected EP group; BATON not applicable
+Mixtral-8x22B,moe,64,256,8192,DP16-PP4-TP1-EP8,3200,FC EP8 expander,direct,8000000,44460,docs/moe_topology_simulation_results.md#mixtral-22b-wall-time-results,fully connected EP group; BATON not applicable
+Mixtral-8x22B,moe,64,256,8192,DP16-PP4-TP1-EP8,800,3D torus,dimension-order,0,87880,docs/moe_topology_simulation_results.md#mixtral-22b-wall-time-results,34 GB/s per torus dimension
+Mixtral-8x22B,moe,64,256,8192,DP16-PP4-TP1-EP8,1600,3D torus,dimension-order,0,63820,docs/moe_topology_simulation_results.md#mixtral-22b-wall-time-results,67 GB/s per torus dimension
+Mixtral-8x22B,moe,64,256,8192,DP16-PP4-TP1-EP8,3200,3D torus,dimension-order,0,51270,docs/moe_topology_simulation_results.md#mixtral-22b-wall-time-results,134 GB/s per torus dimension

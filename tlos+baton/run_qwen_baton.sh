@@ -14,6 +14,7 @@ DIST="$WORK/mlsynth/distribution_files/traffic_matrix_64experts_per_iteration.js
 WEIGHTS="$WORK/weights/baton_v5_5_qwen_seed315_16d8_k8.json"
 SEEDS=(0xdeadbeef 0xcafebabe 0xfeedface 0x12345678 0xa5a5a5a5)
 TOKEN_COALESCING=8
+PACKET_KIB=1000
 
 usage() {
   cat <<'EOF'
@@ -80,8 +81,8 @@ run_microbenchmark() {
           --staged-path-policy source_local_weighted_edge_balance_lookahead \
           --link-costs-file "$WEIGHTS" --exp-combine-mode pbfr --seed "$seed"
       fi
-      log="$traces/$name/log/run_expander_${BW}gbps.log"
-      if [[ ! -f "$log" ]]; then
+      log="$traces/$name/log/run_baton_${BW}gbps_pkt${PACKET_KIB}kib.log"
+      if [[ ! -f "$log" ]] || ! rg -q 'Wall time:' "$log"; then
         mkdir -p "$(dirname "$log")"
         docker run --rm --name "tlos-baton-${TAG}-${phase}-${seed}-${BW}" --shm-size=2g \
           -v "$ROOT:/workspace" -w /workspace astra-sim:latest \
@@ -91,7 +92,7 @@ run_microbenchmark() {
             --network-configuration=$network \
             --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
             --comm-group-configuration=tlos+baton/microbench/traces/$name/expander/comm_groups.json \
-            --no-bw-recording=true --enable-reconfiguration=false --ep-packet-size=10000 \
+            --no-bw-recording=true --enable-reconfiguration=false --ep-packet-size=$PACKET_KIB \
             --suppress-schedule-log=true --suppress-reconfig-log=true --suppress-issue-queue-log=true --suppress-ep-network-log=true" \
           >"$log" 2>&1
       fi
@@ -100,8 +101,10 @@ run_microbenchmark() {
 }
 
 make_profile() {
-  "$PY" "$WORK/tools/make_wait_profiles.py" --traces "$traces" --output "$profile" \
-    --sequence "$SEQ" --bandwidth "$BW" --seeds "${SEEDS[@]}"
+  "$PY" "$WORK/tools/make_wait_profile_from_logs.py" --output "$profile" \
+    --model "Qwen2-57B-A14B" --variant baton --packet-size-kib "$PACKET_KIB" \
+    --dispatch-glob "$traces/qwen_baton_s${SEQ}_seed*_dispatch/log/run_baton_${BW}gbps_pkt${PACKET_KIB}kib.log" \
+    --combine-glob "$traces/qwen_baton_s${SEQ}_seed*_combine/log/run_baton_${BW}gbps_pkt${PACKET_KIB}kib.log"
 }
 
 build_overlay() {
@@ -123,7 +126,7 @@ run_e2e() {
       --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc_${BW}gbps.yml \
       --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
       --comm-group-configuration=tlos+baton/mlsynth/output/$trace_name/stage8a_reconfig_after/comm_groups.json \
-      --ep-packet-size=40000 --num-queues-per-dim=2 --no-bw-recording=true \
+      --ep-packet-size=$PACKET_KIB --num-queues-per-dim=2 --no-bw-recording=true \
       --enable-reconfiguration=true --reconfiguration-config=examples/reconfiguration/uniform_8ms.json \
       --suppress-schedule-log=true --suppress-reconfig-log=true --suppress-issue-queue-log=true" \
     >"$WORK/results/logs/qwen_b1024_${TAG}_baton_wait_${BW}gbps_e2e.log" 2>&1

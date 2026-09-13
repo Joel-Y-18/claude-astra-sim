@@ -45,7 +45,7 @@ run_variant() {
   fi
   [[ -f "$trace_root/$name.0.et" ]] || { echo "missing trace: $trace_root" >&2; exit 1; }
   log="$(dirname "$trace_root")/log/run_${variant}_${BW}gbps_pkt${PACKET_KIB}kib.log"
-  [[ -f "$log" ]] && return
+  [[ -f "$log" ]] && rg -q 'Wall time:' "$log" && return
   mkdir -p "$(dirname "$log")"
   docker run --rm --name "$container" --shm-size=2g \
     -v "$ROOT:/workspace" -w /workspace astra-sim:latest \

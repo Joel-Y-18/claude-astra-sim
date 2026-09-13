@@ -1,0 +1,288 @@
+[CONFIG] Hot-path stdout suppressed: schedule(NODE|P2P|PP_COMPLETE|COLL_DONE) reconfig(barriers|COMM_BLOCK|HW_BLOCK|RECONFIG_*) issue_queue(ISSUE_NODES) ep_network(SPRAY_|EP_SPLIT)
+[CONFIG] Bandwidth recording DISABLED - no BW CSV or per-op BW tracking
+[CONFIG] Reconfiguration DISABLED - no dimension blocking will occur
+[CONFIG] EP P2P bandwidth: disabled (using topology routing)
+[CONFIG] EP packet size: 1000 KB (1024000 bytes)
+[CONFIG] EP main topology packet splitting: disabled
+[2026-09-10 21:32:37.349] [system::topology::RingTopology] [info] ring of node 0, id: 0 dimension: local total nodes in ring: 16 index in ring: 0 offset: 1 total nodes in ring: 16
+[2026-09-10 21:32:37.349] [system::topology::RingTopology] [info] ring of node 0, id: 0 dimension: local total nodes in ring: 16 index in ring: 0 offset: 1 total nodes in ring: 16
+[2026-09-10 21:32:37.349] [system::topology::RingTopology] [info] ring of node 0, id: 0 dimension: local total nodes in ring: 16 index in ring: 0 offset: 1 total nodes in ring: 16
+[2026-09-10 21:32:37.349] [system::topology::RingTopology] [info] ring of node 0, id: 0 dimension: local total nodes in ring: 16 index in ring: 0 offset: 1 total nodes in ring: 16
+[WORKLOAD] Loaded trace file: tlos+baton/microbench/traces/qwen_baton_s4096_seed0xa5a5a5a5_combine/expander/qwen_baton_s4096_seed0xa5a5a5a5_combine.0.et
+[WORKLOAD] ETFeeder created successfully
+[PHASE3] Using physical_dims: TP=1, PP=1, DP=1
+[PHASE3] Created 1 pipeline stages:
+  Stage 0: {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
+[2026-09-10 21:32:46.213] [workload] [info] sys[7] finished, 2609421 cycles, exposed communication 2608796 cycles.
+[2026-09-10 21:32:46.213] [statistics] [info] DBG_POST: Post statistics processing START for sys[7]
+[2026-09-10 21:32:46.213] [statistics] [info] DBG_POST:   operator_statistics size: 32251
+[2026-09-10 21:32:46.213] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.217] [statistics] [info] DBG_POST: wall_time=2609421
+[2026-09-10 21:32:46.217] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.219] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.220] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.220] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.220] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[7]
+[2026-09-10 21:32:46.220] [statistics] [info] sys[7], Wall time: 2609421
+[2026-09-10 21:32:46.220] [statistics] [info] sys[7], Comm time: 2608796
+[2026-09-10 21:32:46.220] [statistics] [info] sys[7], GPU time: 625
+[2026-09-10 21:32:46.220] [statistics] [info] sys[7], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.220] [statistics] [info] sys[7], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.220] [statistics] [info] sys[7], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.220] [statistics] [info] sys[7], Average operation intensity: 0.998
+[2026-09-10 21:32:46.223] [workload] [info] sys[4] finished, 2617443 cycles, exposed communication 2616818 cycles.
+[2026-09-10 21:32:46.223] [statistics] [info] DBG_POST: Post statistics processing START for sys[4]
+[2026-09-10 21:32:46.223] [statistics] [info] DBG_POST:   operator_statistics size: 31750
+[2026-09-10 21:32:46.223] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.227] [statistics] [info] DBG_POST: wall_time=2617443
+[2026-09-10 21:32:46.227] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.229] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.230] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.230] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.230] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[4]
+[2026-09-10 21:32:46.230] [statistics] [info] sys[4], Wall time: 2617443
+[2026-09-10 21:32:46.230] [statistics] [info] sys[4], Comm time: 2616818
+[2026-09-10 21:32:46.230] [statistics] [info] sys[4], GPU time: 625
+[2026-09-10 21:32:46.230] [statistics] [info] sys[4], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.230] [statistics] [info] sys[4], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.230] [statistics] [info] sys[4], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.230] [statistics] [info] sys[4], Average operation intensity: 0.998
+[2026-09-10 21:32:46.233] [workload] [info] sys[0] finished, 2627111 cycles, exposed communication 2626486 cycles.
+[2026-09-10 21:32:46.233] [statistics] [info] DBG_POST: Post statistics processing START for sys[0]
+[2026-09-10 21:32:46.233] [statistics] [info] DBG_POST:   operator_statistics size: 32488
+[2026-09-10 21:32:46.233] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.236] [statistics] [info] DBG_POST: wall_time=2627111
+[2026-09-10 21:32:46.236] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.238] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.239] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.239] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.239] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[0]
+[2026-09-10 21:32:46.239] [statistics] [info] sys[0], Wall time: 2627111
+[2026-09-10 21:32:46.239] [statistics] [info] sys[0], Comm time: 2626486
+[2026-09-10 21:32:46.239] [statistics] [info] sys[0], GPU time: 625
+[2026-09-10 21:32:46.239] [statistics] [info] sys[0], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.239] [statistics] [info] sys[0], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.239] [statistics] [info] sys[0], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.239] [statistics] [info] sys[0], Average operation intensity: 0.998
+[2026-09-10 21:32:46.240] [workload] [info] sys[12] finished, 2627611 cycles, exposed communication 2626986 cycles.
+[2026-09-10 21:32:46.240] [statistics] [info] DBG_POST: Post statistics processing START for sys[12]
+[2026-09-10 21:32:46.240] [statistics] [info] DBG_POST:   operator_statistics size: 33086
+[2026-09-10 21:32:46.240] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.244] [statistics] [info] DBG_POST: wall_time=2627611
+[2026-09-10 21:32:46.244] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.246] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.246] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.246] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.246] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[12]
+[2026-09-10 21:32:46.246] [statistics] [info] sys[12], Wall time: 2627611
+[2026-09-10 21:32:46.246] [statistics] [info] sys[12], Comm time: 2626986
+[2026-09-10 21:32:46.246] [statistics] [info] sys[12], GPU time: 625
+[2026-09-10 21:32:46.246] [statistics] [info] sys[12], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.246] [statistics] [info] sys[12], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.246] [statistics] [info] sys[12], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.246] [statistics] [info] sys[12], Average operation intensity: 0.998
+[2026-09-10 21:32:46.248] [workload] [info] sys[1] finished, 2628757 cycles, exposed communication 2628132 cycles.
+[2026-09-10 21:32:46.248] [statistics] [info] DBG_POST: Post statistics processing START for sys[1]
+[2026-09-10 21:32:46.248] [statistics] [info] DBG_POST:   operator_statistics size: 32091
+[2026-09-10 21:32:46.248] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.252] [statistics] [info] DBG_POST: wall_time=2628757
+[2026-09-10 21:32:46.252] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.254] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.255] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.255] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.255] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[1]
+[2026-09-10 21:32:46.255] [statistics] [info] sys[1], Wall time: 2628757
+[2026-09-10 21:32:46.255] [statistics] [info] sys[1], Comm time: 2628132
+[2026-09-10 21:32:46.255] [statistics] [info] sys[1], GPU time: 625
+[2026-09-10 21:32:46.255] [statistics] [info] sys[1], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.255] [statistics] [info] sys[1], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.255] [statistics] [info] sys[1], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.255] [statistics] [info] sys[1], Average operation intensity: 0.998
+[2026-09-10 21:32:46.257] [workload] [info] sys[11] finished, 2638571 cycles, exposed communication 2637946 cycles.
+[2026-09-10 21:32:46.257] [statistics] [info] DBG_POST: Post statistics processing START for sys[11]
+[2026-09-10 21:32:46.257] [statistics] [info] DBG_POST:   operator_statistics size: 32393
+[2026-09-10 21:32:46.257] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.261] [statistics] [info] DBG_POST: wall_time=2638571
+[2026-09-10 21:32:46.261] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.263] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.264] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.264] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.264] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[11]
+[2026-09-10 21:32:46.264] [statistics] [info] sys[11], Wall time: 2638571
+[2026-09-10 21:32:46.264] [statistics] [info] sys[11], Comm time: 2637946
+[2026-09-10 21:32:46.264] [statistics] [info] sys[11], GPU time: 625
+[2026-09-10 21:32:46.264] [statistics] [info] sys[11], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.264] [statistics] [info] sys[11], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.264] [statistics] [info] sys[11], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.264] [statistics] [info] sys[11], Average operation intensity: 0.998
+[2026-09-10 21:32:46.266] [workload] [info] sys[8] finished, 2644947 cycles, exposed communication 2644322 cycles.
+[2026-09-10 21:32:46.266] [statistics] [info] DBG_POST: Post statistics processing START for sys[8]
+[2026-09-10 21:32:46.266] [statistics] [info] DBG_POST:   operator_statistics size: 32448
+[2026-09-10 21:32:46.266] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.270] [statistics] [info] DBG_POST: wall_time=2644947
+[2026-09-10 21:32:46.270] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.271] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.272] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.272] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.272] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[8]
+[2026-09-10 21:32:46.272] [statistics] [info] sys[8], Wall time: 2644947
+[2026-09-10 21:32:46.272] [statistics] [info] sys[8], Comm time: 2644322
+[2026-09-10 21:32:46.272] [statistics] [info] sys[8], GPU time: 625
+[2026-09-10 21:32:46.272] [statistics] [info] sys[8], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.272] [statistics] [info] sys[8], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.272] [statistics] [info] sys[8], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.272] [statistics] [info] sys[8], Average operation intensity: 0.998
+[2026-09-10 21:32:46.273] [workload] [info] sys[2] finished, 2648239 cycles, exposed communication 2647614 cycles.
+[2026-09-10 21:32:46.273] [statistics] [info] DBG_POST: Post statistics processing START for sys[2]
+[2026-09-10 21:32:46.273] [statistics] [info] DBG_POST:   operator_statistics size: 32280
+[2026-09-10 21:32:46.273] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.278] [statistics] [info] DBG_POST: wall_time=2648239
+[2026-09-10 21:32:46.278] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.279] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.280] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.280] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.280] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[2]
+[2026-09-10 21:32:46.280] [statistics] [info] sys[2], Wall time: 2648239
+[2026-09-10 21:32:46.280] [statistics] [info] sys[2], Comm time: 2647614
+[2026-09-10 21:32:46.280] [statistics] [info] sys[2], GPU time: 625
+[2026-09-10 21:32:46.280] [statistics] [info] sys[2], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.280] [statistics] [info] sys[2], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.280] [statistics] [info] sys[2], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.280] [statistics] [info] sys[2], Average operation intensity: 0.998
+[2026-09-10 21:32:46.281] [workload] [info] sys[3] finished, 2648239 cycles, exposed communication 2647614 cycles.
+[2026-09-10 21:32:46.281] [statistics] [info] DBG_POST: Post statistics processing START for sys[3]
+[2026-09-10 21:32:46.281] [statistics] [info] DBG_POST:   operator_statistics size: 32231
+[2026-09-10 21:32:46.281] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.285] [statistics] [info] DBG_POST: wall_time=2648239
+[2026-09-10 21:32:46.285] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.287] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.288] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.288] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.288] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[3]
+[2026-09-10 21:32:46.288] [statistics] [info] sys[3], Wall time: 2648239
+[2026-09-10 21:32:46.288] [statistics] [info] sys[3], Comm time: 2647614
+[2026-09-10 21:32:46.288] [statistics] [info] sys[3], GPU time: 625
+[2026-09-10 21:32:46.288] [statistics] [info] sys[3], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.288] [statistics] [info] sys[3], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.288] [statistics] [info] sys[3], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.288] [statistics] [info] sys[3], Average operation intensity: 0.998
+[2026-09-10 21:32:46.289] [workload] [info] sys[6] finished, 2652969 cycles, exposed communication 2652344 cycles.
+[2026-09-10 21:32:46.289] [statistics] [info] DBG_POST: Post statistics processing START for sys[6]
+[2026-09-10 21:32:46.289] [statistics] [info] DBG_POST:   operator_statistics size: 33097
+[2026-09-10 21:32:46.289] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.293] [statistics] [info] DBG_POST: wall_time=2652969
+[2026-09-10 21:32:46.293] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.295] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.296] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.296] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.296] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[6]
+[2026-09-10 21:32:46.296] [statistics] [info] sys[6], Wall time: 2652969
+[2026-09-10 21:32:46.296] [statistics] [info] sys[6], Comm time: 2652344
+[2026-09-10 21:32:46.296] [statistics] [info] sys[6], GPU time: 625
+[2026-09-10 21:32:46.296] [statistics] [info] sys[6], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.296] [statistics] [info] sys[6], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.296] [statistics] [info] sys[6], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.296] [statistics] [info] sys[6], Average operation intensity: 0.998
+[2026-09-10 21:32:46.297] [workload] [info] sys[9] finished, 2662637 cycles, exposed communication 2662012 cycles.
+[2026-09-10 21:32:46.297] [statistics] [info] DBG_POST: Post statistics processing START for sys[9]
+[2026-09-10 21:32:46.297] [statistics] [info] DBG_POST:   operator_statistics size: 31707
+[2026-09-10 21:32:46.297] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.301] [statistics] [info] DBG_POST: wall_time=2662637
+[2026-09-10 21:32:46.301] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.303] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.304] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.304] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.304] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[9]
+[2026-09-10 21:32:46.304] [statistics] [info] sys[9], Wall time: 2662637
+[2026-09-10 21:32:46.304] [statistics] [info] sys[9], Comm time: 2662012
+[2026-09-10 21:32:46.304] [statistics] [info] sys[9], GPU time: 625
+[2026-09-10 21:32:46.304] [statistics] [info] sys[9], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.304] [statistics] [info] sys[9], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.304] [statistics] [info] sys[9], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.304] [statistics] [info] sys[9], Average operation intensity: 0.998
+[2026-09-10 21:32:46.305] [workload] [info] sys[15] finished, 2666721 cycles, exposed communication 2666096 cycles.
+[2026-09-10 21:32:46.305] [statistics] [info] DBG_POST: Post statistics processing START for sys[15]
+[2026-09-10 21:32:46.305] [statistics] [info] DBG_POST:   operator_statistics size: 32775
+[2026-09-10 21:32:46.305] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.309] [statistics] [info] DBG_POST: wall_time=2666721
+[2026-09-10 21:32:46.309] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.312] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.312] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.312] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.312] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[15]
+[2026-09-10 21:32:46.312] [statistics] [info] sys[15], Wall time: 2666721
+[2026-09-10 21:32:46.312] [statistics] [info] sys[15], Comm time: 2666096
+[2026-09-10 21:32:46.312] [statistics] [info] sys[15], GPU time: 625
+[2026-09-10 21:32:46.312] [statistics] [info] sys[15], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.312] [statistics] [info] sys[15], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.312] [statistics] [info] sys[15], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.312] [statistics] [info] sys[15], Average operation intensity: 0.998
+[2026-09-10 21:32:46.314] [workload] [info] sys[14] finished, 2671305 cycles, exposed communication 2670680 cycles.
+[2026-09-10 21:32:46.314] [statistics] [info] DBG_POST: Post statistics processing START for sys[14]
+[2026-09-10 21:32:46.314] [statistics] [info] DBG_POST:   operator_statistics size: 32841
+[2026-09-10 21:32:46.314] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.318] [statistics] [info] DBG_POST: wall_time=2671305
+[2026-09-10 21:32:46.318] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.320] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.321] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.321] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.321] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[14]
+[2026-09-10 21:32:46.321] [statistics] [info] sys[14], Wall time: 2671305
+[2026-09-10 21:32:46.321] [statistics] [info] sys[14], Comm time: 2670680
+[2026-09-10 21:32:46.321] [statistics] [info] sys[14], GPU time: 625
+[2026-09-10 21:32:46.321] [statistics] [info] sys[14], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.321] [statistics] [info] sys[14], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.321] [statistics] [info] sys[14], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.321] [statistics] [info] sys[14], Average operation intensity: 0.998
+[2026-09-10 21:32:46.322] [workload] [info] sys[5] finished, 2677035 cycles, exposed communication 2676410 cycles.
+[2026-09-10 21:32:46.322] [statistics] [info] DBG_POST: Post statistics processing START for sys[5]
+[2026-09-10 21:32:46.322] [statistics] [info] DBG_POST:   operator_statistics size: 32604
+[2026-09-10 21:32:46.322] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.326] [statistics] [info] DBG_POST: wall_time=2677035
+[2026-09-10 21:32:46.326] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.328] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.328] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.328] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.328] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[5]
+[2026-09-10 21:32:46.328] [statistics] [info] sys[5], Wall time: 2677035
+[2026-09-10 21:32:46.328] [statistics] [info] sys[5], Comm time: 2676410
+[2026-09-10 21:32:46.328] [statistics] [info] sys[5], GPU time: 625
+[2026-09-10 21:32:46.328] [statistics] [info] sys[5], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.328] [statistics] [info] sys[5], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.328] [statistics] [info] sys[5], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.328] [statistics] [info] sys[5], Average operation intensity: 0.998
+[2026-09-10 21:32:46.329] [workload] [info] sys[13] finished, 2677535 cycles, exposed communication 2676910 cycles.
+[2026-09-10 21:32:46.329] [statistics] [info] DBG_POST: Post statistics processing START for sys[13]
+[2026-09-10 21:32:46.329] [statistics] [info] DBG_POST:   operator_statistics size: 32436
+[2026-09-10 21:32:46.329] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.333] [statistics] [info] DBG_POST: wall_time=2677535
+[2026-09-10 21:32:46.333] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.335] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.335] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.335] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.335] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[13]
+[2026-09-10 21:32:46.335] [statistics] [info] sys[13], Wall time: 2677535
+[2026-09-10 21:32:46.335] [statistics] [info] sys[13], Comm time: 2676910
+[2026-09-10 21:32:46.335] [statistics] [info] sys[13], GPU time: 625
+[2026-09-10 21:32:46.335] [statistics] [info] sys[13], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.335] [statistics] [info] sys[13], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.335] [statistics] [info] sys[13], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.335] [statistics] [info] sys[13], Average operation intensity: 0.998
+[2026-09-10 21:32:46.336] [workload] [info] sys[10] finished, 2677535 cycles, exposed communication 2676910 cycles.
+[2026-09-10 21:32:46.336] [statistics] [info] DBG_POST: Post statistics processing START for sys[10]
+[2026-09-10 21:32:46.336] [statistics] [info] DBG_POST:   operator_statistics size: 32498
+[2026-09-10 21:32:46.336] [statistics] [info] DBG_POST: Calculating wall_time...
+[2026-09-10 21:32:46.340] [statistics] [info] DBG_POST: wall_time=2677535
+[2026-09-10 21:32:46.340] [statistics] [info] DBG_POST: Calling extract_type_time()...
+[2026-09-10 21:32:46.342] [statistics] [info] DBG_POST: Calling extract_utilizations()...
+[2026-09-10 21:32:46.343] [statistics] [info] DBG_POST: Calling extract_comp_comm_overlap()...
+[2026-09-10 21:32:46.343] [statistics] [info] DBG_POST: Skipping dump_parallelism_bw_timeseries() - BW recording disabled
+[2026-09-10 21:32:46.343] [statistics] [info] DBG_POST: Post statistics processing COMPLETE for sys[10]
+[2026-09-10 21:32:46.343] [statistics] [info] sys[10], Wall time: 2677535
+[2026-09-10 21:32:46.343] [statistics] [info] sys[10], Comm time: 2676910
+[2026-09-10 21:32:46.343] [statistics] [info] sys[10], GPU time: 625
+[2026-09-10 21:32:46.343] [statistics] [info] sys[10], Compute bound percentage: 0.000%
+[2026-09-10 21:32:46.343] [statistics] [info] sys[10], Average compute utilization: 0.200%
+[2026-09-10 21:32:46.343] [statistics] [info] sys[10], Average memory utilization: 99.840%
+[2026-09-10 21:32:46.343] [statistics] [info] sys[10], Average operation intensity: 0.998
+[2026-09-10 21:32:46.503] [system] [warning] Exiting

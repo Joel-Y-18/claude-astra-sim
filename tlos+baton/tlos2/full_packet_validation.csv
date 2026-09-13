@@ -1,0 +1,4 @@
+model,bandwidth_gbps,global_batch,sequence_length,parallelism,system,abstraction,reconfiguration_ns,ep_packet_kib,coalescing,iteration_max_ms,status,source_record,notes
+DeepSeek-V3,800,1024,4096,DP16-PP4-TP1-EP16,Switch,wait_e2e,0,1000,,49251.885879,complete,tlos+baton/deepseek/results/logs/deepseek_b1024_s4k_switch_wait_100gbps_e2e.log,corrected-B1024 five-seed microbenchmark wait E2E
+DeepSeek-V3,800,1024,4096,DP16-PP4-TP1-EP16,BATON,wait_e2e,8000000,1000,,52012.450631,complete,tlos+baton/deepseek/results/logs/deepseek_b1024_s4k_baton_wait_100gbps_e2e.log,corrected-B1024 five-seed microbenchmark wait E2E
+DeepSeek-V3,800,1024,4080,DP16-PP4-TP1-EP16,BATON exact,packet_e2e,8000000,1000,48,,pending_corrected_run,,required corrected-B1024 full-packet result; report maximum over 64 ranks

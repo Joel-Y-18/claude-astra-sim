@@ -54,6 +54,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--distribution-file")
     parser.add_argument("--output", required=True)
     parser.add_argument("--ep-size", type=int, default=128)
+    parser.add_argument(
+        "--active-ranks",
+        nargs="+",
+        type=int,
+        default=None,
+        help="physical ranks that source tokens and host experts",
+    )
     parser.add_argument("--num-experts", type=int, default=4096)
     parser.add_argument("--tokens-per-rank", type=int, default=512)
     parser.add_argument("--top-k", type=int, default=8)
@@ -64,6 +71,8 @@ def parse_args() -> argparse.Namespace:
             "source_local_weighted_edge_balance_direct_aware",
             "source_local_weighted_edge_balance_direct_first",
             "source_local_weighted_edge_balance_direct_first_fixed_background",
+            "source_local_weighted_edge_balance_forwarding_aware",
+            "source_local_weighted_edge_balance_optional_forwarding",
         ),
         default="source_local_weighted_edge_balance_lookahead",
         help="uniform-training routing policy for the emitted link-cost table",
@@ -142,6 +151,7 @@ def route(
         extrapolate_external_experts=args.distribution == "file",
         link_costs=costs,
         link_load_offsets=link_load_offsets,
+        active_ranks=args.active_ranks,
     )
     return bytes_matrix_dispatch_generalized_tree(routing).astype(np.float64)
 
@@ -160,6 +170,17 @@ def metrics(matrix: np.ndarray, edge_mask: np.ndarray) -> dict[str, float]:
 
 def main() -> int:
     args = parse_args()
+    args.active_ranks = tuple(
+        range(args.ep_size) if args.active_ranks is None else args.active_ranks
+    )
+    if not args.active_ranks or len(set(args.active_ranks)) != len(args.active_ranks):
+        raise SystemExit("--active-ranks must be nonempty and unique")
+    if any(rank < 0 or rank >= args.ep_size for rank in args.active_ranks):
+        raise SystemExit("--active-ranks contains a rank outside [0, ep_size)")
+    if args.num_experts % len(args.active_ranks) != 0:
+        raise SystemExit(
+            "--num-experts must be divisible by the number of active ranks"
+        )
     if args.training_seeds and args.monte_carlo_samples != 1:
         raise SystemExit(
             "--training-seeds is the legacy explicit-workload interface and "
@@ -198,8 +219,11 @@ def main() -> int:
         edge_mask[edge] = True
 
     fixed_background_policy = (
-        args.staged_path_policy
-        == "source_local_weighted_edge_balance_direct_first_fixed_background"
+        args.staged_path_policy in {
+            "source_local_weighted_edge_balance_direct_first_fixed_background",
+            "source_local_weighted_edge_balance_forwarding_aware",
+            "source_local_weighted_edge_balance_optional_forwarding",
+        }
     )
     if fixed_background_policy and args.distribution != "uniform":
         raise SystemExit("fixed-background tables must be trained on uniform traffic")
@@ -338,6 +362,8 @@ def main() -> int:
         ),
         "configuration": {
             "ep_size": args.ep_size,
+            "active_ranks": list(args.active_ranks),
+            "active_rank_count": len(args.active_ranks),
             "num_experts": args.num_experts,
             "tokens_per_rank": args.tokens_per_rank,
             "top_k": args.top_k,

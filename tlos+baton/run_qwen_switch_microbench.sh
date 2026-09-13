@@ -13,10 +13,8 @@ DIST="$WORK/mlsynth/distribution_files/traffic_matrix_64experts_per_iteration.js
 WEIGHTS="$WORK/weights/baton_v5_5_qwen_seed315_16d8_k8.json"
 SEEDS=(0xdeadbeef 0xcafebabe 0xfeedface 0x12345678 0xa5a5a5a5)
 TOKEN_COALESCING=8
-# One Qwen bf16 hidden-state vector: 3584 elements x 2 bytes = 7 KiB.
-# This matches the token-granular shared-switch baseline in the repository's
-# microbench harness and permits proper two-leg switch pipelining.
-SWITCH_PACKET_KIB=7
+# Paper-matched packet size used by Switch, Min-Hop, and BATON.
+SWITCH_PACKET_KIB=1000
 
 [[ $# -eq 2 ]] || { echo "usage: $0 <4096|8192|16384> <100|200|400>" >&2; exit 2; }
 SEQ="$1"
@@ -49,8 +47,8 @@ for phase in dispatch combine; do
         --staged-path-policy source_local_weighted_edge_balance_lookahead \
         --link-costs-file "$WEIGHTS" --exp-combine-mode pbfr --seed "$seed"
     fi
-    log="$traces/$name/log/run_switch_${BW}gbps_token${SWITCH_PACKET_KIB}kib.log"
-    if [[ ! -f "$log" ]]; then
+    log="$traces/$name/log/run_switch_${BW}gbps_pkt${SWITCH_PACKET_KIB}kib.log"
+    if [[ ! -f "$log" ]] || ! rg -q 'Wall time:' "$log"; then
       mkdir -p "$(dirname "$log")"
       docker run --rm --name "tlos-switch-s${SEQ}-${phase}-${seed}-${BW}" --shm-size=2g \
         -v "$ROOT:/workspace" -w /workspace astra-sim:latest \

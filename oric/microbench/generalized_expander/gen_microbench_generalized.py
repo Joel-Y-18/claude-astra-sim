@@ -125,7 +125,7 @@ import random
 import sys
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Callable, Dict, Iterator, List, Optional, Set, Tuple
+from typing import Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
@@ -494,6 +494,8 @@ class RoutingResult:
     # hop position that emitted them. Residual source hops are recorded only
     # when a new A->D push is billed, so these counts preserve deduplication.
     route_case_edge_counts: Dict[str, Dict[Tuple[int, int], int]]
+    # Maximum payload of one dependency-preserving aggregate packet.
+    dependency_packet_size_bytes: int = 1024000
 
     def direct_size(self, A: int, D: int) -> int:
         return (self.direct_count[A].get(D, 0) + self.residual_count[A].get(D, 0)) * self.bytes_per_token
@@ -503,6 +505,101 @@ class RoutingResult:
 
     def total_size(self, A: int, C: int) -> int:
         return self.total_count[A].get(C, 0) * self.bytes_per_token
+
+
+def physicalize_forwarding_overlay(
+    routing: RoutingResult,
+    physical_adjacency: Dict[int, Set[int]],
+    active_ranks: Sequence[int],
+) -> None:
+    """Expand missing logical tree edges through forwarding-only ranks.
+
+    This is used by the resilience experiment to preserve the exact routing
+    decisions of its proven 16-node logical expander after a perfect matching
+    is replaced by two forwarding-only physical nodes.  An unchanged logical
+    edge remains one physical hop.  A removed matching edge becomes
+    ``parent -> idle -> child`` through their common idle neighbour.  If the
+    same token has already reached that idle on another replaced edge, the
+    existing token copy is reused instead of introducing a second parent.
+    """
+    active = set(active_ranks)
+    forwarding_only = set(range(routing.ep_size)) - active
+    if not forwarding_only:
+        return
+    if not routing.token_tree_edges:
+        raise ValueError("forwarding overlay requires retained token trees")
+
+    rewritten: Dict[int, Dict[int, Tuple[Tuple[int, int], ...]]] = {}
+    overlay_hops = 0
+    for source, per_token in routing.token_tree_edges.items():
+        rewritten[source] = {}
+        for token, logical_edges in per_token.items():
+            reached = {source}
+            physical_edges: List[Tuple[int, int]] = []
+            for parent, child in logical_edges:
+                if parent not in reached:
+                    raise ValueError("logical token-tree edges are not topological")
+                if child in reached:
+                    continue
+                if child in physical_adjacency.get(parent, set()):
+                    physical_edges.append((parent, child))
+                    reached.add(child)
+                    continue
+                common_idle = sorted(
+                    physical_adjacency.get(parent, set())
+                    & physical_adjacency.get(child, set())
+                    & forwarding_only
+                )
+                if not common_idle:
+                    raise ValueError(
+                        f"logical edge {parent}->{child} has no physical edge "
+                        "or common forwarding-only replacement"
+                    )
+                idle = common_idle[0]
+                if idle not in reached:
+                    physical_edges.append((parent, idle))
+                    reached.add(idle)
+                physical_edges.append((idle, child))
+                reached.add(child)
+                overlay_hops += 1
+            rewritten[source][token] = tuple(physical_edges)
+    routing.token_tree_edges = rewritten
+
+    # Rebuild the aggregate accounting used by generalized-tree validation so
+    # it describes the physicalized trees byte-for-byte.
+    direct_count: Dict[int, Dict[int, int]] = defaultdict(lambda: defaultdict(int))
+    forward_count: Dict[int, Dict[int, Dict[int, int]]] = defaultdict(
+        lambda: defaultdict(lambda: defaultdict(int))
+    )
+    forward_stage_count: Dict[
+        int, Dict[int, Dict[int, Dict[int, int]]]
+    ] = defaultdict(
+        lambda: defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
+    )
+    for source, per_token in rewritten.items():
+        for edges in per_token.values():
+            depth = {source: 0}
+            for parent, child in edges:
+                child_depth = depth[parent] + 1
+                depth[child] = child_depth
+                if parent == source:
+                    direct_count[source][child] += 1
+                else:
+                    forward_count[source][parent][child] += 1
+                    forward_stage_count[source][parent][child][child_depth] += 1
+    routing.direct_count = direct_count
+    routing.residual_count = defaultdict(lambda: defaultdict(int))
+    routing.forward_count = forward_count
+    routing.forward_dep_count = defaultdict(
+        lambda: defaultdict(
+            lambda: defaultdict(lambda: defaultdict(int))
+        )
+    )
+    routing.forward_stage_count = forward_stage_count
+    routing.route_case_counts["forwarding_overlay_hops"] = (
+        routing.route_case_counts.get("forwarding_overlay_hops", 0)
+        + overlay_hops
+    )
 
 
 def _per_source_distribution(
@@ -562,6 +659,7 @@ def compute_per_token_routing(
     retain_token_routes: bool = True,
     expert_placement_seed: Optional[int] = None,
     expert_picks_by_source: Optional[np.ndarray] = None,
+    active_ranks: Optional[Sequence[int]] = None,
 ) -> RoutingResult:
     """Run the per-token routing simulation and aggregate counts.
 
@@ -620,12 +718,21 @@ def compute_per_token_routing(
     --exp-combine-mode. (Mixing across modes would model an unrealistic
     half-optimised system.)
     """
-    assert num_experts % ep_size == 0, "num_experts must be divisible by ep_size"
-    experts_per_gpu = num_experts // ep_size
-    expert_to_gpu = np.repeat(np.arange(ep_size), experts_per_gpu)
+    active = tuple(range(ep_size)) if active_ranks is None else tuple(active_ranks)
+    if not active:
+        raise ValueError("active_ranks must contain at least one physical rank")
+    if len(set(active)) != len(active):
+        raise ValueError("active_ranks must not contain duplicates")
+    if any(rank < 0 or rank >= ep_size for rank in active):
+        raise ValueError("active_ranks contains a rank outside [0, ep_size)")
+    if num_experts % len(active) != 0:
+        raise ValueError("num_experts must be divisible by the number of active ranks")
+    experts_per_gpu = num_experts // len(active)
+    expert_to_gpu = np.repeat(np.asarray(active, dtype=np.int64), experts_per_gpu)
+    forwarding_only = set(range(ep_size)) - set(active)
 
     if expert_picks_by_source is not None:
-        expected_shape = (ep_size, tokens_per_rank, top_k)
+        expected_shape = (len(active), tokens_per_rank, top_k)
         if expert_picks_by_source.shape != expected_shape:
             raise ValueError(
                 f"fixed expert picks have shape {expert_picks_by_source.shape}; "
@@ -737,6 +844,8 @@ def compute_per_token_routing(
         "source_local_weighted_edge_balance_direct_aware",
         "source_local_weighted_edge_balance_direct_first",
         "source_local_weighted_edge_balance_direct_first_fixed_background",
+        "source_local_weighted_edge_balance_forwarding_aware",
+        "source_local_weighted_edge_balance_optional_forwarding",
     }
     stateless_weighted_policy = (
         staged_path_policy == "stateless_weighted_sampling_lookahead"
@@ -748,6 +857,8 @@ def compute_per_token_routing(
     lookahead_policies.add(
         "source_local_weighted_edge_balance_direct_first_fixed_background"
     )
+    lookahead_policies.add("source_local_weighted_edge_balance_forwarding_aware")
+    lookahead_policies.add("source_local_weighted_edge_balance_optional_forwarding")
     lookahead_policies.add("stateless_weighted_sampling_lookahead")
     weighted_local_policy = (
         staged_path_policy in (
@@ -755,6 +866,8 @@ def compute_per_token_routing(
             "source_local_weighted_edge_balance_direct_aware",
             "source_local_weighted_edge_balance_direct_first",
             "source_local_weighted_edge_balance_direct_first_fixed_background",
+            "source_local_weighted_edge_balance_forwarding_aware",
+            "source_local_weighted_edge_balance_optional_forwarding",
         )
     )
     if (weighted_local_policy or stateless_weighted_policy) and not link_costs:
@@ -762,8 +875,21 @@ def compute_per_token_routing(
             f"{staged_path_policy} requires link_costs"
         )
     fixed_background_policy = (
+        staged_path_policy in {
+            "source_local_weighted_edge_balance_direct_first_fixed_background",
+            "source_local_weighted_edge_balance_forwarding_aware",
+            "source_local_weighted_edge_balance_optional_forwarding",
+        }
+    )
+    forwarding_aware_policy = (
+        staged_path_policy in {
+            "source_local_weighted_edge_balance_forwarding_aware",
+            "source_local_weighted_edge_balance_optional_forwarding",
+        }
+    )
+    optional_forwarding_policy = (
         staged_path_policy
-        == "source_local_weighted_edge_balance_direct_first_fixed_background"
+        == "source_local_weighted_edge_balance_optional_forwarding"
     )
     if fixed_background_policy and not link_load_offsets:
         raise ValueError(f"{staged_path_policy} requires link_load_offsets")
@@ -795,7 +921,7 @@ def compute_per_token_routing(
             mask |= neighbor_masks[neighbor]
         within_two_masks.append(mask)
 
-    for A in range(ep_size):
+    for logical_source, A in enumerate(active):
         # Runtime-deployable shadow state: GPU A owns this table and updates it
         # only for dissemination trees rooted at A.  It deliberately cannot
         # observe traffic originated by any other GPU.  This lets us test a
@@ -853,12 +979,14 @@ def compute_per_token_routing(
 
         if expert_picks_by_source is None:
             probs = _per_source_distribution(
-                A, ep_size, num_experts, distribution, rng,
+                logical_source, len(active), num_experts, distribution, rng,
                 external_matrix, dist_permutation, dirichlet_alpha,
                 extrapolate_external_experts,
             )
         else:
-            fixed_picks = np.asarray(expert_picks_by_source[A], dtype=np.int64)
+            fixed_picks = np.asarray(
+                expert_picks_by_source[logical_source], dtype=np.int64
+            )
             probs = np.bincount(
                 fixed_picks.ravel(), minlength=num_experts
             ).astype(np.float64)
@@ -1374,6 +1502,80 @@ def compute_per_token_routing(
                         route_case_option_counts["lookahead_runtime"][
                             "one_hop_destinations_scored"
                         ] += len(lookahead_one_hop_options)
+
+                    # Forwarding-only ranks begin a token tree without a copy
+                    # of the token, so the ordinary one-hop-first traversal
+                    # almost never reaches them. Static link costs can balance
+                    # only among actions exposed by the traversal; they cannot
+                    # select an idle relay that is not yet a holder. When an
+                    # idle neighbour of the source can reach an outstanding
+                    # destination, expose source->idle->destination as a
+                    # competing action. It is selected only when its maximum
+                    # weighted projected edge load is strictly lower than the
+                    # best currently available one-hop action. Once seeded,
+                    # the idle rank participates in the unchanged reached-set
+                    # traversal and may serve more destinations for that token.
+                    idle_seed_action: Optional[Tuple[int, int]] = None
+                    if forwarding_only and forwarding_aware_policy and remaining:
+                        idle_actions = [
+                            (projected_path_score([A, idle, C]), idle, C)
+                            for idle in sorted(nA & forwarding_only)
+                            if idle not in reached
+                            for C in sorted(remaining & adjacency.get(idle, set()))
+                            if not optional_forwarding_policy or C not in nA
+                        ]
+                        if idle_actions:
+                            if optional_forwarding_policy:
+                                competitive_idle_actions = []
+                                for idle_score, idle, idle_C in idle_actions:
+                                    active_alternatives = []
+                                    for relay in sorted(
+                                        (nA & adjacency.get(idle_C, set()))
+                                        - forwarding_only
+                                    ):
+                                        path = (
+                                            [relay, idle_C]
+                                            if relay in reached
+                                            else [A, relay, idle_C]
+                                        )
+                                        active_alternatives.append(
+                                            projected_path_score(path)
+                                        )
+                                    if (
+                                        not active_alternatives
+                                        or idle_score <= min(active_alternatives)
+                                    ):
+                                        competitive_idle_actions.append(
+                                            (idle_score, idle, idle_C)
+                                        )
+                                if competitive_idle_actions:
+                                    _score, idle, idle_C = min(
+                                        competitive_idle_actions
+                                    )
+                                    idle_seed_action = (idle, idle_C)
+                            else:
+                                idle_score, idle, idle_C = min(idle_actions)
+                                if best_C is None:
+                                    idle_seed_action = (idle, idle_C)
+                                else:
+                                    best_one_hop_score = min(
+                                        projected_edge_cost((relay, best_C))
+                                        for relay in best_candidates
+                                    )
+                                    if idle_score[0] < best_one_hop_score:
+                                        idle_seed_action = (idle, idle_C)
+                    if idle_seed_action is not None:
+                        idle, idle_C = idle_seed_action
+                        emit_path_for_token(
+                            [A, idle, idle_C], "forwarding_only_seed", reached,
+                            reached_from, reached_stage, residual_D_seen,
+                        )
+                        remaining.remove(idle_C)
+                        route_case_counts["forwarding_only_seed"] += 1
+                        route_case_option_counts["forwarding_only_seed"][
+                            f"idle_rank={idle}"
+                        ] += 1
+                        continue
                     if best_C is not None:
                         reached_size_before = len(reached)
                         if sampled_relay is not None:
@@ -2126,6 +2328,233 @@ def emit_dispatch_generalized_tree(
     return sends, recvs
 
 
+def generalized_stage_groups(
+    R: RoutingResult,
+) -> Dict[int, Dict[int, Dict[int, Dict[int, int]]]]:
+    """Return source->stage->parent->child token counts for a BATON tree.
+
+    Stage 1 contains source edges (direct destinations plus paid residual
+    first hops); later stages come from the generalized router's recorded
+    forward-stage counts.  This is a compact, byte-exact representation used
+    by large fault sweeps where retaining one Chakra node per routed token is
+    impractical.
+    """
+    groups: Dict[int, Dict[int, Dict[int, Dict[int, int]]]] = defaultdict(
+        lambda: defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
+    )
+    for source in range(R.ep_size):
+        for child in range(R.ep_size):
+            if source == child:
+                continue
+            count = R.direct_count.get(source, {}).get(child, 0)
+            count += R.residual_count.get(source, {}).get(child, 0)
+            if count:
+                groups[source][1][source][child] += count
+    for source, per_parent in R.forward_stage_count.items():
+        for parent, per_child in per_parent.items():
+            for child, per_stage in per_child.items():
+                for stage, count in per_stage.items():
+                    if count:
+                        groups[source][stage][parent][child] += count
+    return groups
+
+
+def generalized_stage_tag(
+    ep_size: int, source: int, stage: int, parent: int, child: int
+) -> int:
+    tag = (((source * 8 + stage) * ep_size + parent) * ep_size + child)
+    if tag >= (1 << 31):
+        raise ValueError("stage-aggregate tag encoding exceeded int32")
+    return tag
+
+
+def emit_dispatch_generalized_stages(
+    idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
+    starter: ChakraNode, name_prefix: str,
+) -> Tuple[List[ChakraNode], List[ChakraNode]]:
+    """Emit byte-exact BATON traffic aggregated by source, edge, and stage."""
+    sends: List[ChakraNode] = []
+    recvs: List[ChakraNode] = []
+    groups = generalized_stage_groups(R)
+    receives: Dict[Tuple[int, int], List[ChakraNode]] = defaultdict(list)
+    for source, per_stage in groups.items():
+        for stage in sorted(per_stage):
+            for parent, per_child in per_stage[stage].items():
+                for child, count in per_child.items():
+                    size = count * R.bytes_per_token
+                    tag = generalized_stage_tag(ep_size, source, stage, parent, child)
+                    if child == rank:
+                        recv = make_recv(
+                            idgen, parent, child, size,
+                            f"{name_prefix}_dispatch_stage{stage}_A{source}_from_{parent}",
+                            parents=[starter], ep_direct_route=True, tag=tag,
+                        )
+                        receives[(source, stage)].append(recv)
+                        recvs.append(recv)
+                    if parent == rank:
+                        dependencies = [starter]
+                        if stage > 1:
+                            dependencies += receives.get((source, stage - 1), [])
+                        sends.append(make_send(
+                            idgen, parent, child, size,
+                            f"{name_prefix}_dispatch_stage{stage}_A{source}_to_{child}",
+                            parents=dependencies, ep_direct_route=True, tag=tag,
+                        ))
+    return sends, recvs
+
+
+def generalized_dispatch_dependency_groups(
+    R: RoutingResult,
+) -> Dict[Tuple[int, Tuple[int, ...]], int]:
+    """Group token-tree edges that have the same exact root-to-edge prefix."""
+    groups: Dict[Tuple[int, Tuple[int, ...]], int] = defaultdict(int)
+    for source, per_token in R.token_tree_edges.items():
+        for edges in per_token.values():
+            parent_of = {child: parent for parent, child in edges}
+            for parent, child in edges:
+                reverse_path = [child, parent]
+                while reverse_path[-1] != source:
+                    reverse_path.append(parent_of[reverse_path[-1]])
+                path = tuple(reversed(reverse_path))
+                groups[(source, path)] += 1
+    return groups
+
+
+def emit_dispatch_generalized_dependencies(
+    idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
+    starter: ChakraNode, name_prefix: str,
+) -> Tuple[List[ChakraNode], List[ChakraNode]]:
+    """Batch only tree edges with identical dispatch dependencies."""
+    sends: List[ChakraNode] = []
+    recvs: List[ChakraNode] = []
+    groups = generalized_dispatch_dependency_groups(R)
+    ordered = sorted(groups)
+    tags = {key: index for index, key in enumerate(ordered)}
+    incoming: Dict[Tuple[int, Tuple[int, ...]], ChakraNode] = {}
+    for key in ordered:
+        source, path = key
+        parent, child = path[-2:]
+        if child != rank:
+            continue
+        recv = make_recv(
+            idgen, parent, child, groups[key] * R.bytes_per_token,
+            f"{name_prefix}_dispatch_dep_A{source}_{parent}_to_{child}",
+            parents=[starter], ep_direct_route=True, tag=tags[key],
+        )
+        incoming[key] = recv
+        recvs.append(recv)
+    for key in ordered:
+        source, path = key
+        parent, child = path[-2:]
+        if parent != rank:
+            continue
+        dependencies = [starter]
+        if len(path) > 2:
+            dependencies = [incoming[(source, path[:-1])]]
+        sends.append(make_send(
+            idgen, parent, child, groups[key] * R.bytes_per_token,
+            f"{name_prefix}_dispatch_dep_A{source}_{parent}_to_{child}",
+            parents=dependencies, ep_direct_route=True, tag=tags[key],
+        ))
+    return sends, recvs
+
+
+def generalized_dispatch_dependency_token_groups(
+    R: RoutingResult,
+) -> Dict[Tuple[int, Tuple[int, ...]], List[int]]:
+    """Group source-local token ids by their exact root-to-edge prefix."""
+    groups: Dict[Tuple[int, Tuple[int, ...]], List[int]] = defaultdict(list)
+    for source, per_token in R.token_tree_edges.items():
+        for token, edges in per_token.items():
+            parent_of = {child: parent for parent, child in edges}
+            for parent, child in edges:
+                reverse_path = [child, parent]
+                while reverse_path[-1] != source:
+                    reverse_path.append(parent_of[reverse_path[-1]])
+                path = tuple(reversed(reverse_path))
+                groups[(source, path)].append(token)
+    return groups
+
+
+def dependency_packets(
+    token_groups: Dict[object, List[int]], R: RoutingResult,
+) -> Tuple[
+    Dict[object, List[Tuple[int, ...]]],
+    Dict[Tuple[object, int], int],
+]:
+    """Split dependency groups into packet-sized, token-aligned batches."""
+    capacity = max(1, R.dependency_packet_size_bytes // R.bytes_per_token)
+    packets: Dict[object, List[Tuple[int, ...]]] = {}
+    token_packet: Dict[Tuple[object, int], int] = {}
+    for key, tokens in token_groups.items():
+        ordered = sorted(tokens)
+        chunks = [
+            tuple(ordered[start:start + capacity])
+            for start in range(0, len(ordered), capacity)
+        ]
+        packets[key] = chunks
+        for packet_index, chunk in enumerate(chunks):
+            for token in chunk:
+                token_packet[(key, token)] = packet_index
+    return packets, token_packet
+
+
+def emit_dispatch_generalized_packet_dependencies(
+    idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
+    starter: ChakraNode, name_prefix: str,
+) -> Tuple[List[ChakraNode], List[ChakraNode]]:
+    """Packetize exact-prefix batches so multi-hop relays can stream."""
+    sends: List[ChakraNode] = []
+    recvs: List[ChakraNode] = []
+    groups = generalized_dispatch_dependency_token_groups(R)
+    packets, token_packet = dependency_packets(groups, R)
+    packet_keys = [
+        (key, packet_index)
+        for key in sorted(packets)
+        for packet_index in range(len(packets[key]))
+    ]
+    tags = {packet_key: index for index, packet_key in enumerate(packet_keys)}
+    incoming: Dict[Tuple[object, int], ChakraNode] = {}
+    for key, packet_index in packet_keys:
+        source, path = key
+        parent, child = path[-2:]
+        if child != rank:
+            continue
+        size = len(packets[key][packet_index]) * R.bytes_per_token
+        recv = make_recv(
+            idgen, parent, child, size,
+            f"{name_prefix}_dispatch_pkt_A{source}_{parent}_to_{child}_p{packet_index}",
+            parents=[starter], ep_direct_route=True,
+            tag=tags[(key, packet_index)],
+        )
+        incoming[(key, packet_index)] = recv
+        recvs.append(recv)
+    for key, packet_index in packet_keys:
+        source, path = key
+        parent, child = path[-2:]
+        if parent != rank:
+            continue
+        dependencies = [starter]
+        if len(path) > 2:
+            parent_key = (source, path[:-1])
+            parent_packet_indices = sorted({
+                token_packet[(parent_key, token)]
+                for token in packets[key][packet_index]
+            })
+            dependencies = [
+                incoming[(parent_key, index)]
+                for index in parent_packet_indices
+            ]
+        size = len(packets[key][packet_index]) * R.bytes_per_token
+        sends.append(make_send(
+            idgen, parent, child, size,
+            f"{name_prefix}_dispatch_pkt_A{source}_{parent}_to_{child}_p{packet_index}",
+            parents=dependencies, ep_direct_route=True,
+            tag=tags[(key, packet_index)],
+        ))
+    return sends, recvs
+
+
 def emit_dispatch_generalized_noopt(
     idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
     starter: ChakraNode, name_prefix: str,
@@ -2291,6 +2720,237 @@ def emit_combine_generalized(
     return sends, recvs
 
 
+def emit_combine_generalized_stages(
+    idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
+    starter: ChakraNode, name_prefix: str,
+) -> Tuple[List[ChakraNode], List[ChakraNode]]:
+    """Reverse stage-aggregated BATON traffic, deepest stage first."""
+    sends: List[ChakraNode] = []
+    recvs: List[ChakraNode] = []
+    groups = generalized_stage_groups(R)
+    receives: Dict[Tuple[int, int], List[ChakraNode]] = defaultdict(list)
+    for source, per_stage in groups.items():
+        for stage in sorted(per_stage, reverse=True):
+            for parent, per_child in per_stage[stage].items():
+                for child, count in per_child.items():
+                    size = count * R.bytes_per_token
+                    tag = generalized_stage_tag(ep_size, source, stage, parent, child)
+                    if parent == rank:
+                        recv = make_recv(
+                            idgen, child, parent, size,
+                            f"{name_prefix}_combine_stage{stage}_A{source}_from_{child}",
+                            parents=[starter], ep_direct_route=True, tag=tag,
+                        )
+                        receives[(source, stage)].append(recv)
+                        recvs.append(recv)
+                    if child == rank:
+                        dependencies = [starter]
+                        dependencies += receives.get((source, stage + 1), [])
+                        sends.append(make_send(
+                            idgen, child, parent, size,
+                            f"{name_prefix}_combine_stage{stage}_A{source}_to_{parent}",
+                            parents=dependencies, ep_direct_route=True, tag=tag,
+                        ))
+    return sends, recvs
+
+
+CombineDependencyKey = Tuple[
+    int, Tuple[int, ...], Tuple[Tuple[int, tuple], ...]
+]
+
+
+def generalized_combine_dependency_groups(
+    R: RoutingResult,
+) -> Tuple[
+    Dict[CombineDependencyKey, int],
+    Dict[CombineDependencyKey, Tuple[CombineDependencyKey, ...]],
+]:
+    """Group reverse edges with identical root path and child subtree."""
+    groups: Dict[CombineDependencyKey, int] = defaultdict(int)
+    dependencies: Dict[CombineDependencyKey, Tuple[CombineDependencyKey, ...]] = {}
+    for source, per_token in R.token_tree_edges.items():
+        for edges in per_token.values():
+            children: Dict[int, List[int]] = defaultdict(list)
+            parent_of: Dict[int, int] = {}
+            for parent, child in edges:
+                children[parent].append(child)
+                parent_of[child] = parent
+
+            signature_cache: Dict[int, Tuple[Tuple[int, tuple], ...]] = {}
+
+            def signature(node: int) -> Tuple[Tuple[int, tuple], ...]:
+                cached = signature_cache.get(node)
+                if cached is None:
+                    cached = tuple(
+                        (child, signature(child))
+                        for child in sorted(children.get(node, []))
+                    )
+                    signature_cache[node] = cached
+                return cached
+
+            def path_to(node: int) -> Tuple[int, ...]:
+                reverse_path = [node]
+                while reverse_path[-1] != source:
+                    reverse_path.append(parent_of[reverse_path[-1]])
+                return tuple(reversed(reverse_path))
+
+            for parent, child in edges:
+                path = path_to(child)
+                key: CombineDependencyKey = (source, path, signature(child))
+                groups[key] += 1
+                child_keys = tuple(
+                    (source, path + (grandchild,), signature(grandchild))
+                    for grandchild in sorted(children.get(child, []))
+                )
+                old = dependencies.setdefault(key, child_keys)
+                if old != child_keys:
+                    raise ValueError("combine dependency grouping is inconsistent")
+    return groups, dependencies
+
+
+def emit_combine_generalized_dependencies(
+    idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
+    starter: ChakraNode, name_prefix: str,
+) -> Tuple[List[ChakraNode], List[ChakraNode]]:
+    """Batch only reverse-tree edges with identical reduction dependencies."""
+    sends: List[ChakraNode] = []
+    recvs: List[ChakraNode] = []
+    groups, dependencies = generalized_combine_dependency_groups(R)
+    ordered = sorted(groups)
+    tags = {key: index for index, key in enumerate(ordered)}
+    incoming: Dict[CombineDependencyKey, ChakraNode] = {}
+    for key in ordered:
+        source, path, _signature = key
+        parent, child = path[-2:]
+        if parent != rank:
+            continue
+        recv = make_recv(
+            idgen, child, parent, groups[key] * R.bytes_per_token,
+            f"{name_prefix}_combine_dep_A{source}_{child}_to_{parent}",
+            parents=[starter], ep_direct_route=True, tag=tags[key],
+        )
+        incoming[key] = recv
+        recvs.append(recv)
+    for key in ordered:
+        source, path, _signature = key
+        parent, child = path[-2:]
+        if child != rank:
+            continue
+        parents = [starter] + [incoming[child_key] for child_key in dependencies[key]]
+        sends.append(make_send(
+            idgen, child, parent, groups[key] * R.bytes_per_token,
+            f"{name_prefix}_combine_dep_A{source}_{child}_to_{parent}",
+            parents=parents, ep_direct_route=True, tag=tags[key],
+        ))
+    return sends, recvs
+
+
+def generalized_combine_dependency_token_groups(
+    R: RoutingResult,
+) -> Tuple[
+    Dict[CombineDependencyKey, List[int]],
+    Dict[CombineDependencyKey, Tuple[CombineDependencyKey, ...]],
+]:
+    """Group token ids by exact reverse-tree edge dependencies."""
+    groups: Dict[CombineDependencyKey, List[int]] = defaultdict(list)
+    dependencies: Dict[
+        CombineDependencyKey, Tuple[CombineDependencyKey, ...]
+    ] = {}
+    for source, per_token in R.token_tree_edges.items():
+        for token, edges in per_token.items():
+            children: Dict[int, List[int]] = defaultdict(list)
+            parent_of: Dict[int, int] = {}
+            for parent, child in edges:
+                children[parent].append(child)
+                parent_of[child] = parent
+
+            signature_cache: Dict[int, Tuple[Tuple[int, tuple], ...]] = {}
+
+            def signature(node: int) -> Tuple[Tuple[int, tuple], ...]:
+                cached = signature_cache.get(node)
+                if cached is None:
+                    cached = tuple(
+                        (child, signature(child))
+                        for child in sorted(children.get(node, []))
+                    )
+                    signature_cache[node] = cached
+                return cached
+
+            def path_to(node: int) -> Tuple[int, ...]:
+                reverse_path = [node]
+                while reverse_path[-1] != source:
+                    reverse_path.append(parent_of[reverse_path[-1]])
+                return tuple(reversed(reverse_path))
+
+            for parent, child in edges:
+                path = path_to(child)
+                key: CombineDependencyKey = (source, path, signature(child))
+                groups[key].append(token)
+                child_keys = tuple(
+                    (source, path + (grandchild,), signature(grandchild))
+                    for grandchild in sorted(children.get(child, []))
+                )
+                old = dependencies.setdefault(key, child_keys)
+                if old != child_keys:
+                    raise ValueError("combine packet grouping is inconsistent")
+    return groups, dependencies
+
+
+def emit_combine_generalized_packet_dependencies(
+    idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
+    starter: ChakraNode, name_prefix: str,
+) -> Tuple[List[ChakraNode], List[ChakraNode]]:
+    """Packetize reverse-tree batches while retaining exact join dependencies."""
+    sends: List[ChakraNode] = []
+    recvs: List[ChakraNode] = []
+    groups, dependencies = generalized_combine_dependency_token_groups(R)
+    packets, token_packet = dependency_packets(groups, R)
+    packet_keys = [
+        (key, packet_index)
+        for key in sorted(packets)
+        for packet_index in range(len(packets[key]))
+    ]
+    tags = {packet_key: index for index, packet_key in enumerate(packet_keys)}
+    incoming: Dict[Tuple[object, int], ChakraNode] = {}
+    for key, packet_index in packet_keys:
+        source, path, _signature = key
+        parent, child = path[-2:]
+        if parent != rank:
+            continue
+        size = len(packets[key][packet_index]) * R.bytes_per_token
+        recv = make_recv(
+            idgen, child, parent, size,
+            f"{name_prefix}_combine_pkt_A{source}_{child}_to_{parent}_p{packet_index}",
+            parents=[starter], ep_direct_route=True,
+            tag=tags[(key, packet_index)],
+        )
+        incoming[(key, packet_index)] = recv
+        recvs.append(recv)
+    for key, packet_index in packet_keys:
+        source, path, _signature = key
+        parent, child = path[-2:]
+        if child != rank:
+            continue
+        required_recvs: List[ChakraNode] = []
+        for child_key in dependencies[key]:
+            child_packet_indices = sorted({
+                token_packet[(child_key, token)]
+                for token in packets[key][packet_index]
+            })
+            required_recvs.extend(
+                incoming[(child_key, index)]
+                for index in child_packet_indices
+            )
+        size = len(packets[key][packet_index]) * R.bytes_per_token
+        sends.append(make_send(
+            idgen, child, parent, size,
+            f"{name_prefix}_combine_pkt_A{source}_{child}_to_{parent}_p{packet_index}",
+            parents=[starter] + required_recvs, ep_direct_route=True,
+            tag=tags[(key, packet_index)],
+        ))
+    return sends, recvs
+
+
 def emit_combine_generalized_noopt(
     idgen: IdGen, rank: int, ep_size: int, R: RoutingResult,
     starter: ChakraNode, name_prefix: str,
@@ -2352,6 +3012,7 @@ def compose_rank(rank: int, ep_size: int, R: RoutingResult, phase: str,
                  name_prefix: str,
                  experts_flops_per_rank: Optional[Dict[int, int]] = None,
                  experts_tensor_per_rank: Optional[Dict[int, int]] = None,
+                 active_compute_ranks: Optional[Sequence[int]] = None,
                  ) -> List[ChakraNode]:
     """Compose dispatch / combine sub-traces under one phase contract.
 
@@ -2366,6 +3027,9 @@ def compose_rank(rank: int, ep_size: int, R: RoutingResult, phase: str,
     depends on every dispatch recv at this rank, and every combine send /
     recv depends on it — so the simulator pays the full FFN time after all
     incoming tokens have arrived but before any combine traffic starts.
+    Forwarding-only ranks have no expert barrier: they post combine receives
+    from the starter, while the reverse-tree dependencies still prevent each
+    relay send until the corresponding downstream expert result arrives.
     Falls back to a 1 MFLOP barrier if no flops are supplied (back-compat
     with --experts-compute=none).
     """
@@ -2385,15 +3049,27 @@ def compose_rank(rank: int, ep_size: int, R: RoutingResult, phase: str,
         d_recvs = []  # no dispatch in trace
 
     if phase == "both":
-        # Experts FFN compute: depends on every dispatch recv arriving, and
-        # is the sole parent of every combine send/recv at this rank.
-        flops = (experts_flops_per_rank or {}).get(rank, 0) or 1_000_000
-        tensor = (experts_tensor_per_rank or {}).get(rank, 0) or 1_000_000
-        experts_node = make_compute(idgen, f"{name_prefix}_experts",
-                                    flops=flops, tensor_size=tensor,
-                                    parents=d_recvs or [starter])
-        nodes.append(experts_node)
-        c_sends, c_recvs = combine_emitter(idgen, rank, ep_size, R, experts_node, name_prefix)
+        active = (active_compute_ranks is None
+                  or rank in set(active_compute_ranks))
+        if active:
+            # Experts FFN compute: depends on every dispatch recv arriving,
+            # and gates this compute rank's combine operations.
+            flops = (experts_flops_per_rank or {}).get(rank, 0) or 1_000_000
+            tensor = (experts_tensor_per_rank or {}).get(rank, 0) or 1_000_000
+            combine_starter = make_compute(
+                idgen, f"{name_prefix}_experts", flops=flops,
+                tensor_size=tensor, parents=d_recvs or [starter],
+            )
+            nodes.append(combine_starter)
+        else:
+            # This rank only relays traffic.  A synthetic rank-wide barrier
+            # would incorrectly serialize dispatch and combine across all
+            # unrelated token trees; the combine emitter already encodes the
+            # required downstream receive -> upstream send dependencies.
+            combine_starter = starter
+        c_sends, c_recvs = combine_emitter(
+            idgen, rank, ep_size, R, combine_starter, name_prefix,
+        )
         nodes.extend(c_sends)
         nodes.extend(c_recvs)
     elif phase == "combine":
@@ -2550,6 +3226,30 @@ EXP_DISPATCH_GENERALIZED = (
     emit_dispatch_generalized_tree,
     bytes_matrix_dispatch_generalized_tree,
 )
+EXP_DISPATCH_GENERALIZED_STAGES = (
+    emit_dispatch_generalized_stages,
+    bytes_matrix_dispatch_decomposed,
+)
+EXP_COMBINE_GENERALIZED_STAGES = (
+    emit_combine_generalized_stages,
+    bytes_matrix_combine_pbfr,
+)
+EXP_DISPATCH_GENERALIZED_DEPENDENCIES = (
+    emit_dispatch_generalized_dependencies,
+    bytes_matrix_dispatch_decomposed,
+)
+EXP_COMBINE_GENERALIZED_DEPENDENCIES = (
+    emit_combine_generalized_dependencies,
+    bytes_matrix_combine_pbfr,
+)
+EXP_DISPATCH_GENERALIZED_PACKET_DEPENDENCIES = (
+    emit_dispatch_generalized_packet_dependencies,
+    bytes_matrix_dispatch_generalized_tree,
+)
+EXP_COMBINE_GENERALIZED_PACKET_DEPENDENCIES = (
+    emit_combine_generalized_packet_dependencies,
+    bytes_matrix_combine_generalized,
+)
 EXP_DISPATCH_GENERALIZED_NOOPT = (
     emit_dispatch_generalized_noopt,
     bytes_matrix_dispatch_generalized_noopt,
@@ -2560,13 +3260,33 @@ EXP_COMBINE_GENERALIZED_NOOPT = (
 )
 
 
-def variant_emitters(variant: str, exp_dispatch_mode: str, exp_combine_mode: str):
+def variant_emitters(
+    variant: str,
+    exp_dispatch_mode: str,
+    exp_combine_mode: str,
+    generalized_trace_granularity: str = "exact_token",
+):
     """Return ((dispatch_emit, dispatch_bytes), (combine_emit, combine_bytes))
     for `variant`. Switch is fixed-flat; expander reads the user-chosen modes."""
     if variant == "switch":
         return SWITCH_DISPATCH, SWITCH_COMBINE
     if variant == "expander":
         if exp_dispatch_mode == "piggyback_generalized":
+            if generalized_trace_granularity == "stage_aggregate":
+                return (
+                    EXP_DISPATCH_GENERALIZED_STAGES,
+                    EXP_COMBINE_GENERALIZED_STAGES,
+                )
+            if generalized_trace_granularity == "dependency_aggregate":
+                return (
+                    EXP_DISPATCH_GENERALIZED_DEPENDENCIES,
+                    EXP_COMBINE_GENERALIZED_DEPENDENCIES,
+                )
+            if generalized_trace_granularity == "packet_dependency_aggregate":
+                return (
+                    EXP_DISPATCH_GENERALIZED_PACKET_DEPENDENCIES,
+                    EXP_COMBINE_GENERALIZED_PACKET_DEPENDENCIES,
+                )
             return (EXP_DISPATCH_GENERALIZED,
                     EXP_COMBINE_GENERALIZED)
         if exp_dispatch_mode == "regular_generalized":
@@ -2579,7 +3299,9 @@ def variant_emitters(variant: str, exp_dispatch_mode: str, exp_combine_mode: str
 
 def compute_variant_bytes(R: RoutingResult, variant: str,
                           exp_dispatch_mode: str, exp_combine_mode: str,
-                          phase: str) -> Dict[str, dict]:
+                          phase: str,
+                          generalized_trace_granularity: str = "exact_token",
+                          ) -> Dict[str, dict]:
     """Per-collective {total, matrix} for one variant under one phase.
 
     Returns a dict like
@@ -2588,7 +3310,8 @@ def compute_variant_bytes(R: RoutingResult, variant: str,
     Keys are present only for the collectives the phase actually emits.
     """
     (dispatch_pair, combine_pair) = variant_emitters(
-        variant, exp_dispatch_mode, exp_combine_mode)
+        variant, exp_dispatch_mode, exp_combine_mode,
+        generalized_trace_granularity)
     # Mode label for meta.json: switch is always flat; expander reflects flag.
     if variant == "switch":
         d_label, c_label = "flat", "flat"
@@ -2612,6 +3335,7 @@ def validate_reverse_combine(
     R: RoutingResult,
     exp_dispatch_mode: str,
     exp_combine_mode: str,
+    generalized_trace_granularity: str = "exact_token",
 ) -> None:
     """Require every combine implementation to reverse its dispatch bytes.
 
@@ -2622,7 +3346,8 @@ def validate_reverse_combine(
     """
     for variant in VARIANT_NAMES:
         dispatch_pair, combine_pair = variant_emitters(
-            variant, exp_dispatch_mode, exp_combine_mode
+            variant, exp_dispatch_mode, exp_combine_mode,
+            generalized_trace_granularity,
         )
         dispatch = dispatch_pair[1](R)
         combine = combine_pair[1](R)
@@ -2704,6 +3429,16 @@ def parse_args() -> argparse.Namespace:
     # MLSynth's DSv3 ep_comm_size formula).
     ap.add_argument("--ep-size", type=int, default=16,
                     help="Number of ranks in the EP group (default DSv3: 16).")
+    ap.add_argument(
+        "--active-ranks",
+        nargs="+",
+        type=int,
+        default=None,
+        help=(
+            "Physical ranks that source tokens and host experts. Omitted means "
+            "all --ep-size ranks. Other healthy ranks remain forwarding-only."
+        ),
+    )
     ap.add_argument("--num-experts", type=int, default=256,
                     help="Total MoE experts in the layer (default DSv3: 256).")
     ap.add_argument("--top-k", type=int, default=8,
@@ -2759,6 +3494,16 @@ def parse_args() -> argparse.Namespace:
                     default=os.path.join(_REPO_ROOT,
                                          "oric/expander_switch_graph/expander_32n_8d_seed315/"
                                          "routes_16n_8d_min_hops_seed315_b.json"))
+    ap.add_argument(
+        "--logical-routes-file",
+        default=None,
+        help=(
+            "Optional logical topology used for BATON route decisions. The "
+            "ordinary --routes-file remains the physical topology; logical "
+            "tree edges missing physically are expanded through a common "
+            "forwarding-only neighbour."
+        ),
+    )
     ap.add_argument("--mid-policy",
                     choices=["uniform", "round_robin", "mass_weighted", "least_loaded",
                              "subset_lp", "subset_lp_rr", "subset_lp_nosplit"],
@@ -2851,6 +3596,8 @@ def parse_args() -> argparse.Namespace:
                              "source_local_weighted_edge_balance_direct_aware",
                              "source_local_weighted_edge_balance_direct_first",
                              "source_local_weighted_edge_balance_direct_first_fixed_background",
+                             "source_local_weighted_edge_balance_forwarding_aware",
+                             "source_local_weighted_edge_balance_optional_forwarding",
                              "stateless_weighted_sampling_lookahead"),
                     default="interleaved_rr",
                     help="Only used by --exp-dispatch-mode=piggyback_generalized. "
@@ -2888,6 +3635,28 @@ def parse_args() -> argparse.Namespace:
                     help="Maximum residual path length for generalized staged "
                          "routing. Default 3; values above 3 are not intended "
                          "for the current microbench model.")
+    ap.add_argument(
+        "--generalized-trace-granularity",
+        choices=(
+            "exact_token", "dependency_aggregate",
+            "packet_dependency_aggregate", "stage_aggregate",
+        ),
+        default="exact_token",
+        help=(
+            "Trace representation for generalized BATON routing. exact_token "
+            "retains every token tree; stage_aggregate preserves routed bytes "
+            "and hop order while batching by source/edge/stage. "
+            "dependency_aggregate batches only messages with identical data "
+            "dependencies. packet_dependency_aggregate additionally splits "
+            "those batches into dependency-preserving network packets."
+        ),
+    )
+    ap.add_argument(
+        "--dependency-packet-size-kib",
+        type=int,
+        default=1000,
+        help="Packet size for packet_dependency_aggregate (default: 1000 KiB).",
+    )
     ap.add_argument("--source-2hop-before-relay-2hop", action="store_true",
                     help="Only used by --exp-dispatch-mode=piggyback_generalized. "
                          "After direct and one-hop reached-relay delivery, try "
@@ -2992,6 +3761,19 @@ def main() -> int:
 
     if args.token_coalescing_factor <= 0:
         raise SystemExit("--token-coalescing-factor must be positive")
+    args.active_ranks = tuple(
+        range(args.ep_size) if args.active_ranks is None else args.active_ranks
+    )
+    if not args.active_ranks:
+        raise SystemExit("--active-ranks must contain at least one physical rank")
+    if len(set(args.active_ranks)) != len(args.active_ranks):
+        raise SystemExit("--active-ranks must not contain duplicates")
+    if any(rank < 0 or rank >= args.ep_size for rank in args.active_ranks):
+        raise SystemExit("--active-ranks contains a rank outside [0, ep_size)")
+    if args.num_experts % len(args.active_ranks) != 0:
+        raise SystemExit(
+            "--num-experts must be divisible by the number of active ranks"
+        )
 
     # Mode shorthand for naming + display: piggyback->pb, regular->reg, pbfr->pbfr.
     DISP_SHORT = {
@@ -3029,15 +3811,20 @@ def main() -> int:
         ]
         args.name = "_".join(parts)
 
-    # Resolve adjacency from routes file.
-    adjacency = load_adjacency(args.routes_file, args.ep_size)
+    # Resolve physical adjacency and, when requested, the baseline-compatible
+    # logical overlay used for routing decisions.
+    physical_adjacency = load_adjacency(args.routes_file, args.ep_size)
+    adjacency = (
+        load_adjacency(args.logical_routes_file, args.ep_size)
+        if args.logical_routes_file else physical_adjacency
+    )
 
     # Sanity-check the expander adjacency. Legacy modes require a common
     # neighbor for every non-direct pair; generalized staged routing accepts
     # diameter-3 pairs up to --max-hop-depth.
     no_fwd = []
-    for A in range(args.ep_size):
-        for C in range(args.ep_size):
+    for A in args.active_ranks:
+        for C in args.active_ranks:
             if A == C or C in adjacency.get(A, set()):
                 continue
             if args.exp_dispatch_mode in ("piggyback_generalized", "regular_generalized"):
@@ -3059,7 +3846,8 @@ def main() -> int:
     expert_picks_by_source = None
     if args.expert_picks_file:
         expert_picks_by_source = load_expert_picks(
-            args.expert_picks_file, args.ep_size, args.tokens_per_rank, args.top_k,
+            args.expert_picks_file, len(args.active_ranks),
+            args.tokens_per_rank, args.top_k,
         )
     external_matrix = None
     if args.token_distribution == "file" and expert_picks_by_source is None:
@@ -3090,6 +3878,7 @@ def main() -> int:
     if args.phase in ("combine", "both"):
         print(f"  exp comb:   {args.exp_combine_mode}")
     print(f"  ep_size:    {args.ep_size}")
+    print(f"  active:     {list(args.active_ranks)}")
     print(f"  experts:    {args.num_experts} (top-k={args.top_k})")
     print(
         f"  tokens/rk:  {args.tokens_per_rank * args.token_coalescing_factor} "
@@ -3109,6 +3898,11 @@ def main() -> int:
         print(f"  path pol:   {args.staged_path_policy} (max_hops={args.max_hop_depth})")
     print(f"  seed:       0x{args.seed:x}")
     print(f"  routes:     {os.path.relpath(args.routes_file, _REPO_ROOT)}")
+    if args.logical_routes_file:
+        print(
+            f"  logical:    "
+            f"{os.path.relpath(args.logical_routes_file, _REPO_ROOT)}"
+        )
     if args.phase == "both":
         print(f"  experts:    {args.experts_compute} (intermediate={args.intermediate_size})")
     print()
@@ -3171,6 +3965,8 @@ def main() -> int:
             "source_local_weighted_edge_balance_direct_aware",
             "source_local_weighted_edge_balance_direct_first",
             "source_local_weighted_edge_balance_direct_first_fixed_background",
+            "source_local_weighted_edge_balance_forwarding_aware",
+            "source_local_weighted_edge_balance_optional_forwarding",
         )
             and not args.link_costs_file):
         raise SystemExit(
@@ -3201,9 +3997,31 @@ def main() -> int:
         link_costs=link_costs,
         link_load_offsets=link_load_offsets,
         expert_picks_by_source=expert_picks_by_source,
+        active_ranks=args.active_ranks,
+        retain_token_routes=args.generalized_trace_granularity != "stage_aggregate",
     )
+    if args.dependency_packet_size_kib <= 0:
+        raise SystemExit("--dependency-packet-size-kib must be positive")
+    R.dependency_packet_size_bytes = args.dependency_packet_size_kib * 1024
 
-    validate_reverse_combine(R, args.exp_dispatch_mode, args.exp_combine_mode)
+    if args.logical_routes_file:
+        if args.exp_dispatch_mode != "piggyback_generalized":
+            raise SystemExit(
+                "--logical-routes-file currently requires "
+                "--exp-dispatch-mode=piggyback_generalized"
+            )
+        if args.generalized_trace_granularity == "stage_aggregate":
+            raise SystemExit(
+                "--logical-routes-file requires retained token trees"
+            )
+        physicalize_forwarding_overlay(
+            R, physical_adjacency, args.active_ranks
+        )
+
+    validate_reverse_combine(
+        R, args.exp_dispatch_mode, args.exp_combine_mode,
+        args.generalized_trace_granularity,
+    )
 
     # Per-(variant, collective) byte breakdown: total + 16x16 src->dst matrix.
     # Switch is always flat; expander reads --exp-{dispatch,combine}-mode.
@@ -3212,7 +4030,8 @@ def main() -> int:
     # meta.json exactly matches the wire bytes.
     bytes_per_variant: Dict[str, Dict[str, dict]] = {
         v: compute_variant_bytes(R, v, args.exp_dispatch_mode,
-                                  args.exp_combine_mode, args.phase)
+                                  args.exp_combine_mode, args.phase,
+                                  args.generalized_trace_granularity)
         for v in args.emit_variants
     }
 
@@ -3265,12 +4084,14 @@ def main() -> int:
     # Build per-rank emitter callables for each variant via compose_rank.
     def make_emit(variant: str):
         (disp_pair, comb_pair) = variant_emitters(
-            variant, args.exp_dispatch_mode, args.exp_combine_mode)
+            variant, args.exp_dispatch_mode, args.exp_combine_mode,
+            args.generalized_trace_granularity)
         disp, comb = disp_pair[0], comb_pair[0]
         return lambda r: compose_rank(r, args.ep_size, R, args.phase,
                                       disp, comb, "mb",
                                       experts_flops_per_rank,
-                                      experts_tensor_per_rank)
+                                      experts_tensor_per_rank,
+                                      args.active_ranks)
 
     out_root = os.path.join(args.out_dir, args.name)
     for v in args.emit_variants:
@@ -3286,7 +4107,7 @@ def main() -> int:
     #   f_pig_aggregate[A] = (forwarded_total - residual_total) / multi_total
     # which mirrors the closed-form f_pig MLSynth computes per-(A,C) pair.
     f_pig_per_source = {}
-    for A in range(args.ep_size):
+    for A in args.active_ranks:
         multi = sum(R.multi_count[A].values())
         forwarded = sum(
             count
@@ -3299,6 +4120,19 @@ def main() -> int:
     meta = {
         "name": args.name,
         "trace_dependency_model": (
+            "packet_dependency_aggregate"
+            if args.exp_dispatch_mode == "piggyback_generalized"
+            and args.generalized_trace_granularity
+            == "packet_dependency_aggregate"
+            else
+            "dependency_aggregate"
+            if args.exp_dispatch_mode == "piggyback_generalized"
+            and args.generalized_trace_granularity == "dependency_aggregate"
+            else
+            "stage_aggregate"
+            if args.exp_dispatch_mode == "piggyback_generalized"
+            and args.generalized_trace_granularity == "stage_aggregate"
+            else
             "exact_token_tree"
             if args.exp_dispatch_mode == "piggyback_generalized"
             else "exact_independent_paths"
@@ -3312,6 +4146,11 @@ def main() -> int:
             "combine":  args.exp_combine_mode,
         },
         "ep_size": args.ep_size,
+        "active_ranks": list(args.active_ranks),
+        "active_rank_count": len(args.active_ranks),
+        "forwarding_only_ranks": sorted(
+            set(range(args.ep_size)) - set(args.active_ranks)
+        ),
         "num_experts": args.num_experts,
         "top_k": args.top_k,
         "tokens_per_rank": args.tokens_per_rank * args.token_coalescing_factor,
@@ -3333,7 +4172,7 @@ def main() -> int:
                 "enabled": True,
                 "source_profiles": int(external_matrix.shape[0]),
                 "source_expert_profiles": int(external_matrix.shape[1]),
-                "target_ranks": args.ep_size,
+                "target_ranks": len(args.active_ranks),
                 "target_experts": args.num_experts,
                 "source_row_mapping": "rank modulo source_profiles",
                 "expert_mapping": "tile then seeded permutation",
@@ -3350,7 +4189,13 @@ def main() -> int:
             if args.link_costs_file else None
         ),
         "max_hop_depth": args.max_hop_depth,
+        "generalized_trace_granularity": args.generalized_trace_granularity,
+        "dependency_packet_size_KiB": args.dependency_packet_size_kib,
         "routes_file": os.path.relpath(args.routes_file, _REPO_ROOT),
+        "logical_routes_file": (
+            os.path.relpath(args.logical_routes_file, _REPO_ROOT)
+            if args.logical_routes_file else None
+        ),
         "seed": args.seed,
         "expert_placement_seed": args.expert_placement_seed,
         # Per-(variant, collective) bytes. Each entry is

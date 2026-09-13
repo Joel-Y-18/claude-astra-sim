@@ -1,78 +1,46 @@
 {
   "format": "tlos_baton_wait_profile_v1",
+  "model": "Qwen3.6-35B-A3B",
   "wait_source": "switch",
-  "model": "Qwen3.6-35B-A3B (EP + linear-attention proxy)",
-  "assumptions": {
-    "routing": "shared 256-expert file distribution (DeepSeek-V3 traffic proxy); no Qwen3.6 router trace is available",
-    "capacity_factor": 1.0,
-    "linear_attention": "projection-only GatedDeltaNet proxy on 30 of 40 layers"
-  },
-  "global_batch": 1024,
-  "sequence_len": 4096,
-  "parallelism": {
-    "dp": 16,
-    "pp": 4,
-    "tp": 1,
-    "ep": 16
-  },
-  "moe": {
-    "num_experts": 256,
-    "top_k": 8,
-    "hidden_size": 2048,
-    "capacity_factor": 1.0,
-    "intermediate_size": 512
-  },
-  "microbenchmark_token_coalescing_factor": 8,
   "microbenchmark_packet_size_kib": 1000,
-  "nominal_nic_bandwidth_gbps": 200,
-  "routing": {
-    "policy": "source_local_weighted_edge_balance_lookahead",
-    "weight_training": "uniform MC1 x 1000, seed 0x0badf00d, iterations 0--3"
-  },
-  "seeds": [
-    "0xdeadbeef",
-    "0xcafebabe",
-    "0xfeedface",
-    "0x12345678",
-    "0xa5a5a5a5"
-  ],
+  "sample_count": 5,
   "collectives": {
     "dispatch": {
       "samples_ns": [
-        2214525,
-        2207680,
-        2203711,
         2221608,
-        2171719
+        2171719,
+        2207680,
+        2214525,
+        2203711
       ],
       "min_ns": 2171719,
       "median_ns": 2207680,
       "max_ns": 2221608,
       "logs": [
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xdeadbeef_dispatch/log/run_switch_200gbps_pkt1000kib.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xcafebabe_dispatch/log/run_switch_200gbps_pkt1000kib.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xfeedface_dispatch/log/run_switch_200gbps_pkt1000kib.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0x12345678_dispatch/log/run_switch_200gbps_pkt1000kib.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xa5a5a5a5_dispatch/log/run_switch_200gbps_pkt1000kib.log"
+        "tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0x12345678_dispatch/log/run_switch_200gbps_pkt1000kib.log",
+        "tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xa5a5a5a5_dispatch/log/run_switch_200gbps_pkt1000kib.log",
+        "tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xcafebabe_dispatch/log/run_switch_200gbps_pkt1000kib.log",
+        "tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xdeadbeef_dispatch/log/run_switch_200gbps_pkt1000kib.log",
+        "tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xfeedface_dispatch/log/run_switch_200gbps_pkt1000kib.log"
       ]
     },
     "combine": {
       "samples_ns": [
-        2209405,
-        2198632,
-        2181016,
         2213458,
-        2175364
+        2175364,
+        2198632,
+        2209405,
+        2181016
       ],
       "min_ns": 2175364,
       "median_ns": 2198632,
       "max_ns": 2213458,
       "logs": [
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xdeadbeef_combine/log/run_switch_200gbps_pkt1000kib.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xcafebabe_combine/log/run_switch_200gbps_pkt1000kib.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xfeedface_combine/log/run_switch_200gbps_pkt1000kib.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0x12345678_combine/log/run_switch_200gbps_pkt1000kib.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xa5a5a5a5_combine/log/run_switch_200gbps_pkt1000kib.log"
+        "tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0x12345678_combine/log/run_switch_200gbps_pkt1000kib.log",
+        "tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xa5a5a5a5_combine/log/run_switch_200gbps_pkt1000kib.log",
+        "tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xcafebabe_combine/log/run_switch_200gbps_pkt1000kib.log",
+        "tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xdeadbeef_combine/log/run_switch_200gbps_pkt1000kib.log",
+        "tlos+baton/qwen36/microbench/traces/qwen36_b1024_s4096_seed0xfeedface_combine/log/run_switch_200gbps_pkt1000kib.log"
       ]
     }
   },

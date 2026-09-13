@@ -1,5 +1,8 @@
 # Paper Direction: Token-Aware Multicast On Direct-Connect Fabrics
 
+> **Standalone BATON-paper evaluation — not TLOS1 or TLOS2.** The cross-project
+> provenance map is `tlos+baton/RESULTS_INDEX.md`.
+
 ## Status
 
 This is the working paper note for the generalized expander research. It

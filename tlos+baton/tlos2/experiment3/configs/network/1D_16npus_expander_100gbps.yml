@@ -1,0 +1,5 @@
+# Degree-8 expander: 8 * 12.5 GB/s = 100 GB/s aggregate per GPU.
+topology: [ FullyConnected ]
+npus_count: [ 16 ]
+bandwidth: [ 12.5 ]
+latency: [ 500.0 ]

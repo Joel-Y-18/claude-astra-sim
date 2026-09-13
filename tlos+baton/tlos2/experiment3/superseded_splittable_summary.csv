@@ -1,0 +1,5 @@
+scenario,fault_count,sample_count,expected_sample_count,mean_wall_time_ms,min_wall_time_ms,max_wall_time_ms,sample_stdev_ms,worst_failed_ranks,worst_seed,status
+16-node baseline,0,3,3,14.630514,14.506171,14.849063,0.189868,,0xdeadbeef,complete
+18-node healthy,0,3,3,16.792644,16.587375,16.939478,0.183180,,0xcafebabe,complete
+18-node one fault,1,54,54,18.208220,16.622913,19.046319,0.660382,15,0xcafebabe,complete
+18-node two faults,2,459,459,18.648746,16.890115,20.200030,0.621454,11 14,0xdeadbeef,complete

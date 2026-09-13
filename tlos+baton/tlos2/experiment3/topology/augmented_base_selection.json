@@ -1,0 +1,106 @@
+{
+  "base_graph": "oric/expander_switch_graph/expander_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621/connected_16n_8d_diam2_circulant_1_2_3_4_swap1000000_seed20260621.json",
+  "base_graph_sha256": "18dd87a55afeb2681416c6992f3fb0bf54d875a12c502cdf18d00fd4ce89fcbc",
+  "candidate_count": 34195,
+  "construction": "remove one perfect matching from the proven 16-node expander and replace four matching edges through each idle rank",
+  "graph": "tlos+baton/tlos2/experiment3/topology/connected_18n_8d_augmented_base.json",
+  "graph_sha256": "854664a352884255d178869dc5374a1bb2acbcf17a6a061542b596ec923f1243",
+  "healthy_spectral_shortlist_size": 64,
+  "matching_partitions_per_candidate": 35,
+  "objective": [
+    "preserve all baseline edges except one perfect matching",
+    "replace every removed edge with a two-hop idle path",
+    "maximize minimum algebraic connectivity over all two-node faults",
+    "minimize worst diameter through two-node faults",
+    "maximize minimum algebraic connectivity over all one-node faults",
+    "maximize healthy algebraic connectivity"
+  ],
+  "random_matching_seed_range_inclusive": [
+    1,
+    1000
+  ],
+  "routes": "tlos+baton/tlos2/experiment3/topology/routes_18n_8d_augmented_base_direct.json",
+  "routes_sha256": "c59499bc76871276ae69f97a14b81eb11081da6c749e6212c2f2c7eb48a4bf2a",
+  "selected_idle_replacement_edge_groups": {
+    "16": [
+      [
+        0,
+        11
+      ],
+      [
+        1,
+        9
+      ],
+      [
+        7,
+        10
+      ],
+      [
+        12,
+        14
+      ]
+    ],
+    "17": [
+      [
+        2,
+        8
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        5,
+        6
+      ],
+      [
+        13,
+        15
+      ]
+    ]
+  },
+  "selected_metrics": {
+    "healthy_algebraic_connectivity": 5.907969053495897,
+    "healthy_diameter": 3,
+    "minimum_one_fault_algebraic_connectivity": 5.222904065293073,
+    "minimum_two_fault_algebraic_connectivity": 4.51159571990141,
+    "worst_diameter_through_two_faults": 3
+  },
+  "selected_removed_perfect_matching": [
+    [
+      0,
+      11
+    ],
+    [
+      1,
+      9
+    ],
+    [
+      2,
+      8
+    ],
+    [
+      3,
+      4
+    ],
+    [
+      5,
+      6
+    ],
+    [
+      7,
+      10
+    ],
+    [
+      12,
+      14
+    ],
+    [
+      13,
+      15
+    ]
+  ],
+  "selection_uses_evaluation_traffic": false,
+  "unique_perfect_matchings": 977,
+  "valid_shortlisted_candidates": 64
+}

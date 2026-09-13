@@ -1,71 +1,46 @@
 {
   "format": "tlos_baton_wait_profile_v1",
   "model": "Qwen2-57B-A14B",
-  "global_batch": 1024,
-  "sequence_len": 4096,
-  "parallelism": {
-    "dp": 16,
-    "pp": 4,
-    "tp": 1,
-    "ep": 16
-  },
-  "moe": {
-    "num_experts": 64,
-    "top_k": 8,
-    "hidden_size": 3584,
-    "capacity_factor": 1.25,
-    "intermediate_size": 2560
-  },
-  "microbenchmark_token_coalescing_factor": 8,
-  "nominal_nic_bandwidth_gbps": 400,
-  "routing": {
-    "policy": "source_local_weighted_edge_balance_lookahead",
-    "weight_training": "uniform MC1 x 1000, seed 0x0badf00d, iterations 0--3"
-  },
-  "seeds": [
-    "0xdeadbeef",
-    "0xcafebabe",
-    "0xfeedface",
-    "0x12345678",
-    "0xa5a5a5a5"
-  ],
+  "wait_source": "baton",
+  "microbenchmark_packet_size_kib": 1000,
+  "sample_count": 5,
   "collectives": {
     "dispatch": {
       "samples_ns": [
-        2615151,
-        2642655,
-        2618589,
         2555559,
-        2677035
+        2677035,
+        2642655,
+        2615151,
+        2618589
       ],
       "min_ns": 2555559,
       "median_ns": 2618589,
       "max_ns": 2677035,
       "logs": [
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xdeadbeef_dispatch/log/run_expander_400gbps.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xcafebabe_dispatch/log/run_expander_400gbps.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xfeedface_dispatch/log/run_expander_400gbps.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0x12345678_dispatch/log/run_expander_400gbps.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xa5a5a5a5_dispatch/log/run_expander_400gbps.log"
+        "tlos+baton/microbench/traces/qwen_baton_s4096_seed0x12345678_dispatch/log/run_baton_400gbps_pkt1000kib.log",
+        "tlos+baton/microbench/traces/qwen_baton_s4096_seed0xa5a5a5a5_dispatch/log/run_baton_400gbps_pkt1000kib.log",
+        "tlos+baton/microbench/traces/qwen_baton_s4096_seed0xcafebabe_dispatch/log/run_baton_400gbps_pkt1000kib.log",
+        "tlos+baton/microbench/traces/qwen_baton_s4096_seed0xdeadbeef_dispatch/log/run_baton_400gbps_pkt1000kib.log",
+        "tlos+baton/microbench/traces/qwen_baton_s4096_seed0xfeedface_dispatch/log/run_baton_400gbps_pkt1000kib.log"
       ]
     },
     "combine": {
       "samples_ns": [
-        2615151,
-        2642655,
-        2618589,
         2555559,
-        2677535
+        2677535,
+        2642655,
+        2615151,
+        2618589
       ],
       "min_ns": 2555559,
       "median_ns": 2618589,
       "max_ns": 2677535,
       "logs": [
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xdeadbeef_combine/log/run_expander_400gbps.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xcafebabe_combine/log/run_expander_400gbps.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xfeedface_combine/log/run_expander_400gbps.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0x12345678_combine/log/run_expander_400gbps.log",
-        "/Users/oric/assignments/astra-sim-pytorch/tlos+baton/microbench/traces/qwen_baton_s4096_seed0xa5a5a5a5_combine/log/run_expander_400gbps.log"
+        "tlos+baton/microbench/traces/qwen_baton_s4096_seed0x12345678_combine/log/run_baton_400gbps_pkt1000kib.log",
+        "tlos+baton/microbench/traces/qwen_baton_s4096_seed0xa5a5a5a5_combine/log/run_baton_400gbps_pkt1000kib.log",
+        "tlos+baton/microbench/traces/qwen_baton_s4096_seed0xcafebabe_combine/log/run_baton_400gbps_pkt1000kib.log",
+        "tlos+baton/microbench/traces/qwen_baton_s4096_seed0xdeadbeef_combine/log/run_baton_400gbps_pkt1000kib.log",
+        "tlos+baton/microbench/traces/qwen_baton_s4096_seed0xfeedface_combine/log/run_baton_400gbps_pkt1000kib.log"
       ]
     }
   },

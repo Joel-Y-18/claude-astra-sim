@@ -4,14 +4,22 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 import yaml
 
 
+MLSYNTH = Path(__file__).resolve().parents[1] / "mlsynth"
+
+
+def mlsynth_path(path: Path) -> str:
+    return os.path.relpath(path.resolve(), MLSYNTH)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--batch", type=int, choices=(256, 512), required=True)
+    parser.add_argument("--batch", type=int, choices=(256, 512, 1024), required=True)
     parser.add_argument("--sequence", type=int, choices=(4096,), required=True)
     parser.add_argument("--profile", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -40,7 +48,7 @@ def main() -> int:
                 "ep_comm_type": "baton_wait",
                 "token_distribution": "file",
                 "token_distribution_file": "distribution_files/traffic_matrix_256experts_per_iteration.json",
-                "baton_wait_profile": str(args.profile.resolve()),
+                "baton_wait_profile": mlsynth_path(args.profile),
                 "baton_wait_stat": args.wait_stat,
                 "baton_wait_seed": args.wait_seed,
                 "baton_wait_peak_tflops": 800.0,

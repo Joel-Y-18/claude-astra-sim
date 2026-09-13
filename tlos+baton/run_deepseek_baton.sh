@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DeepSeek-V3 b=256/512, S=4k: paired BATON/switch microbench -> wait E2E.
+# DeepSeek-V3 b=256/512/1024, S=4k: paired BATON/switch microbench -> wait E2E.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,9 +14,9 @@ SEEDS=(0xdeadbeef 0xcafebabe 0xfeedface 0x12345678 0xa5a5a5a5)
 TOKEN_COALESCING=8
 PACKET_KIB=1000
 
-[[ $# -eq 3 ]] || { echo "usage: $0 <microbench|profile|profile-switch|e2e|e2e-switch-wait|all> <256|512> <100|200|400>" >&2; exit 2; }
+[[ $# -eq 3 ]] || { echo "usage: $0 <microbench|profile|profile-switch|e2e|e2e-switch-wait|all> <256|512|1024> <100|200|400>" >&2; exit 2; }
 ACTION="$1"; BATCH="$2"; BW="$3"
-case "$BATCH" in 256|512) ;; *) exit 2 ;; esac
+case "$BATCH" in 256|512|1024) ;; *) exit 2 ;; esac
 case "$BW" in 100|200|400) ;; *) exit 2 ;; esac
 
 tokens_per_rank=$((BATCH * 4096 * 5 / 1024))
@@ -66,7 +66,9 @@ run_microbenchmark() {
           trace_dir="$traces/$name/switch"; network="$SWITCH_NETWORK"; flags='--ep-main-topo-split=true --link-random-queue=true'; container="tlos-dsv3-switch-${BATCH}-${phase}-${seed}-${BW}"
         fi
         log="$traces/$name/log/run_${variant}_${BW}gbps_pkt${PACKET_KIB}kib.log"
-        [[ -f "$log" ]] && continue
+        # Reuse only completed simulator output. A failed/terminated Docker
+        # invocation can leave a nonempty partial log behind.
+        [[ -f "$log" ]] && rg -q 'Wall time:' "$log" && continue
         mkdir -p "$(dirname "$log")"
         docker run --rm --name "$container" --shm-size=2g -v "$ROOT:/workspace" -w /workspace astra-sim:latest \
           bash -c "./build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
@@ -98,15 +100,27 @@ run_e2e() {
   (cd "$WORK/mlsynth" && "$PY" synthesise_workload.py -c "$config")
   PYTHON_BIN="$PY" bash "$WORK/preprocess/mlsynth_preprocess/process_moe_mlsynth_traces.sh" "$trace_base"
   mkdir -p "$WORK/deepseek/results/logs"
+  if [[ "$label" == switch_wait ]]; then
+    local stage="stage9_single_switch"
+    local system="examples/system/native_collectives/mlsynth_roofline/1D_64npus.json"
+    local network
+    if [[ "$BW" == 100 ]]; then network="examples/network/analytical/1D_64npus_shared_switch.yml"; else network="examples/network/analytical/1D_64npus_shared_switch_${BW}gbps.yml"; fi
+    local reconfig_flags="--enable-reconfiguration=false --ep-main-topo-split=true --link-random-queue=true"
+  else
+    local stage="stage8a_reconfig_after"
+    local system="examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_1_4_16.json"
+    local network="examples/network/analytical/3D_dims_1_4_16_fc_${BW}gbps.yml"
+    local reconfig_flags="--enable-reconfiguration=true --reconfiguration-config=examples/reconfiguration/uniform_8ms.json"
+  fi
   docker run --rm --name "tlos-dsv3-e2e-${label}-b${BATCH}-${BW}" --shm-size=8g -v "$ROOT:/workspace" -w /workspace astra-sim:latest \
     bash -c "./tlos+baton/build/astra_analytical/build/bin/AstraSim_Analytical_Congestion_Aware \
-      --workload-configuration=${trace_base#$ROOT/}/stage8a_reconfig_after/$trace_name \
-      --system-configuration=examples/system/native_collectives/mlsynth_roofline/3D_ring_dims_1_4_16.json \
-      --network-configuration=examples/network/analytical/3D_dims_1_4_16_fc_${BW}gbps.yml \
+      --workload-configuration=${trace_base#$ROOT/}/$stage/$trace_name \
+      --system-configuration=$system \
+      --network-configuration=$network \
       --remote-memory-configuration=examples/remote_memory/analytical/no_memory_expansion.json \
-      --comm-group-configuration=${trace_base#$ROOT/}/stage8a_reconfig_after/comm_groups.json \
+      --comm-group-configuration=${trace_base#$ROOT/}/$stage/comm_groups.json \
       --ep-packet-size=10000 --num-queues-per-dim=2 --no-bw-recording=true \
-      --enable-reconfiguration=true --reconfiguration-config=examples/reconfiguration/uniform_8ms.json \
+      $reconfig_flags \
       --suppress-schedule-log=true --suppress-reconfig-log=true --suppress-issue-queue-log=true" \
     >"$WORK/deepseek/results/logs/deepseek_v3_b${BATCH}_s4k_${label}_${BW}gbps_e2e.log" 2>&1
 }

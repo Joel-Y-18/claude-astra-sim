@@ -1,5 +1,8 @@
 # MoE Topology Simulation Results
 
+> **TLOS1/HISTORICAL — NOT TLOS2.** Current TLOS2 values and the standalone
+> BATON-paper evaluation are classified in `tlos+baton/RESULTS_INDEX.md`.
+
 ## Common Configuration
 
 - **Date**: February 3, 2026
@@ -792,4 +795,3 @@ Network configs: `3D_tp8_pp8_dp16_torus_33gbps.yml`, `3D_tp8_pp8_dp16_torus_67gb
     - Reconfiguration time has minimal impact (~0.7-1%)
     - Expander gap narrows at higher bandwidths (1-2% at 400 GB/s)
   - Logs: `extern/MLSynth/output/mixtral-moe_*/log/`, `extern/MLSynth/output/mixtral-22b-moe_*/log/`
-

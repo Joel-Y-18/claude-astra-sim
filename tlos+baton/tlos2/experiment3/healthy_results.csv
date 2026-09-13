@@ -1,0 +1,7 @@
+scenario,physical_nodes,active_compute_gpus,forwarding_only_gpus,seed,wall_time_ms,dispatch_wire_bytes,comparison_16_node_ms,slowdown_percent,log
+16-node baseline,16,16,0,0xdeadbeef,14.849022,7200815104,,,tlos+baton/tlos2/experiment3/logs/augmented_base_v3/full/n16/none/seeddeadbeef.log
+16-node baseline,16,16,0,0xcafebabe,14.641938,7206004736,,,tlos+baton/tlos2/experiment3/logs/augmented_base_v3/full/n16/none/seedcafebabe.log
+16-node baseline,16,16,0,0x12345678,14.567719,7194535936,,,tlos+baton/tlos2/experiment3/logs/augmented_base_v3/full/n16/none/seed12345678.log
+18-node healthy,18,16,2,0xdeadbeef,14.968065,8014125056,0.119043,0.801689,tlos+baton/tlos2/experiment3/logs/augmented_base_v3/full/n18/none/seeddeadbeef.log
+18-node healthy,18,16,2,0xcafebabe,14.835064,8011716608,0.193126,1.318992,tlos+baton/tlos2/experiment3/logs/augmented_base_v3/full/n18/none/seedcafebabe.log
+18-node healthy,18,16,2,0x12345678,14.581240,7999717376,0.013521,0.092815,tlos+baton/tlos2/experiment3/logs/augmented_base_v3/full/n18/none/seed12345678.log

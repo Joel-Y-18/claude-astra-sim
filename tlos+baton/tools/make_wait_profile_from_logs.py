@@ -10,6 +10,9 @@ import re
 from pathlib import Path
 
 
+REPO = Path(__file__).resolve().parents[2]
+
+
 def wall_ns(path: Path) -> int:
     values = [int(value) for value in re.findall(r"Wall time: (\d+)", path.read_text(errors="replace"))]
     if not values:
@@ -21,7 +24,8 @@ def samples(pattern: str) -> tuple[list[int], list[str]]:
     paths = [Path(path) for path in sorted(glob.glob(pattern))]
     if len(paths) != 5:
         raise ValueError(f"expected five logs for {pattern}, found {len(paths)}")
-    return [wall_ns(path) for path in paths], [str(path) for path in paths]
+    relative = [str(path.resolve().relative_to(REPO)) for path in paths]
+    return [wall_ns(path) for path in paths], relative
 
 
 def main() -> int:
