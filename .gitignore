@@ -63,3 +63,7 @@ __pycache__
 /oric/microbench/inference/weights_32_exact_direct/
 /oric/microbench/generalized_expander/file_distribution_expander_matrix/**/weights/
 /oric/microbench/generalized_expander/uniform_distribution_expander_matrix/**/weights/
+
+# gpu2 reconfiguration POC host-side outputs
+/oric/gpu2_reconfig_poc/results/
+/oric/gpu2_reconfig_poc/.cache-container/
