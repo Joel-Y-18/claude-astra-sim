@@ -5,7 +5,7 @@
   exp disp:   piggyback_generalized
   exp comb:   pbfr
   ep_size:    18
-  active:     [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+  active:     [16, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
   experts:    256 (top-k=8)
   tokens/rk:  5120 logical via 5120 routing samples (coalesce=1, 14336 bytes/logical token)
   dist:       file
@@ -15,10 +15,10 @@
   routes:     tlos+baton/tlos2/experiment3/topology/fault_routes/routes_18n_f0.json
   experts:    sized (intermediate=2048)
 
-  link costs: tlos+baton/tlos2/experiment3/weights/fault_sanity/baton_18n_f0_active16_uniform_mc4_t1000.json (128 directed edges)
+  link costs: tlos+baton/tlos2/experiment3/weights/fault_sanity/baton_18n_f0_active16_uniform_mc16_t1000.json (136 directed edges)
 == Bytes on the wire (analytical, phase=both) ==
-  expander  / dispatch     7.52 GB  (mode=piggyback_generalized)
-  expander  / combine      7.52 GB  (mode=pbfr)
+  expander  / dispatch     7.46 GB  (mode=piggyback_generalized)
+  expander  / combine      7.46 GB  (mode=pbfr)
   experts FFN: per-app 0.088 GFLOPS  max 45460 apps/rank  total 57.72 TFLOPS across 18 ranks
 
   wrote expander  -> tlos+baton/tlos2/experiment3/traces/resilience_n18_f0_T5120_seeddeadbeef/expander/
