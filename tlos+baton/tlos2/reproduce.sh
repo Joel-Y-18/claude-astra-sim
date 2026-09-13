@@ -19,7 +19,7 @@ Usage:
   bash tlos+baton/tlos2/reproduce.sh main [all|qwen2|qwen36|deepseek] [all|100|200|400]
   bash tlos+baton/tlos2/reproduce.sh experiment2-split [check|train|run|summarize|all]
   bash tlos+baton/tlos2/reproduce.sh experiment2-torus [check|run|summarize|all]
-  bash tlos+baton/tlos2/reproduce.sh experiment3 [check|prepare|train|smoke|sanity|healthy|run|summarize|all]
+  bash tlos+baton/tlos2/reproduce.sh experiment3 [check|prepare|train|smoke|sanity|fault-sanity|healthy|run|summarize|all] [runner options]
   bash tlos+baton/tlos2/reproduce.sh dsv3-exact-800
 
 `main` recreates five-seed Switch/BATON/Min-Hop microbenchmarks, their
@@ -35,9 +35,8 @@ microbenchmark at 800 Gb/s. `experiment2-torus` recreates its matched physical
 
 `experiment3` uses the normal balanced-idle 18-node expander. `healthy`
 recreates and publishes the paired three-seed 16/18-node comparison. Run
-`sanity` and review it before any fault grid. Faulted-overlay routing is not
-yet implemented; an exhaustive run also requires the runner's explicit
-`--approved-full-grid` flag.
+`fault-sanity` for the bounded one-seed `{0}` and `{0,1}` active-fault probes.
+An exhaustive run requires the runner's explicit `--approved-full-grid` flag.
 EOF
 }
 
@@ -79,13 +78,18 @@ check() {
     tlos+baton/tlos2/experiment3/run_parallel_tail.py \
     tlos+baton/tlos2/experiment3/run_resilience.py \
     tlos+baton/tlos2/experiment3/healthy_results.csv \
+    tlos+baton/tlos2/experiment3/fault_sanity_results.csv \
     tlos+baton/tlos2/experiment3/dependency_aggregation_validation.csv \
     tlos+baton/tlos2/experiment3/superseded_splittable_results.csv \
     tlos+baton/tlos2/experiment3/superseded_splittable_summary.csv \
     tlos+baton/tlos2/experiment3/topology/connected_18n_8d_augmented_base.json \
     tlos+baton/tlos2/experiment3/topology/routes_18n_8d_augmented_base_direct.json \
     tlos+baton/tlos2/experiment3/topology/augmented_base_selection.json \
+    tlos+baton/tlos2/experiment3/topology/fault_routes/routes_18n_f0.json \
+    tlos+baton/tlos2/experiment3/topology/fault_routes/routes_18n_f0-1.json \
     tlos+baton/tlos2/experiment3/weights/baton_16n_d8_active16_uniform_mc1_t1000.json \
+    tlos+baton/tlos2/experiment3/weights/fault_sanity/baton_18n_f0_active16_uniform_mc4_t1000.json \
+    tlos+baton/tlos2/experiment3/weights/fault_sanity/baton_18n_f0-1_active16_uniform_mc4_t1000.json \
     tlos+baton/tlos2/validate_results.py; do
     need "$path"
   done
@@ -183,7 +187,9 @@ case "$action" in
     ;;
   experiment3)
     check
-    "$PY" "$HERE/experiment3/run_resilience.py" "${1:-check}"
+    experiment3_action="${1:-check}"
+    shift || true
+    "$PY" "$HERE/experiment3/run_resilience.py" "$experiment3_action" "$@"
     ;;
   dsv3-exact-800)
     check

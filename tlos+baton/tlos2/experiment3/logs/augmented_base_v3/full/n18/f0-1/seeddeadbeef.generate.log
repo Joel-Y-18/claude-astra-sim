@@ -1,0 +1,27 @@
+== Microbench config ==
+  out:        /Users/oric/assignments/astra-sim-pytorch/tlos+baton/tlos2/experiment3/traces
+  name:       resilience_n18_f0-1_T5120_seeddeadbeef
+  phase:      both
+  exp disp:   piggyback_generalized
+  exp comb:   pbfr
+  ep_size:    18
+  active:     [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+  experts:    256 (top-k=8)
+  tokens/rk:  5120 logical via 5120 routing samples (coalesce=1, 14336 bytes/logical token)
+  dist:       file
+  mid:        round_robin
+  path pol:   source_local_weighted_edge_balance_optional_forwarding (max_hops=3)
+  seed:       0xdeadbeef
+  routes:     tlos+baton/tlos2/experiment3/topology/fault_routes/routes_18n_f0-1.json
+  experts:    sized (intermediate=2048)
+
+  link costs: tlos+baton/tlos2/experiment3/weights/fault_sanity/baton_18n_f0-1_active16_uniform_mc4_t1000.json (114 directed edges)
+== Bytes on the wire (analytical, phase=both) ==
+  expander  / dispatch     7.24 GB  (mode=piggyback_generalized)
+  expander  / combine      7.24 GB  (mode=pbfr)
+  experts FFN: per-app 0.088 GFLOPS  max 45460 apps/rank  total 57.72 TFLOPS across 18 ranks
+
+  wrote expander  -> tlos+baton/tlos2/experiment3/traces/resilience_n18_f0-1_T5120_seeddeadbeef/expander/
+  wrote meta -> tlos+baton/tlos2/experiment3/traces/resilience_n18_f0-1_T5120_seeddeadbeef/meta.json
+
+Generated generalized traces under tlos+baton/tlos2/experiment3/traces/resilience_n18_f0-1_T5120_seeddeadbeef

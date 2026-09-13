@@ -74,6 +74,44 @@ The `sanity` action does not publish `results.csv`. Review its wall times and
 link-load diagnostics before running any fault case. An unbounded `run` or
 `all` action is rejected unless `--approved-full-grid` is supplied explicitly.
 
+## Bounded fault sanity
+
+Run the fixed one-seed probes with:
+
+```bash
+bash tlos+baton/tlos2/reproduce.sh experiment3 fault-sanity
+```
+
+This reuses the `0xdeadbeef` healthy controls and runs exactly two new
+full-size cases: active fault `{0}` and active faults `{0,1}`. The first maps
+the sixteen logical compute/expert ranks in order to physical survivors
+`1..16`, leaving rank 17 forwarding-only. The second maps them to survivors
+`2..17`, leaving no forwarding-only rank. These fixed probes exercise both
+spare-takeover states; they were not chosen from the evaluation traffic and
+are not claimed to be worst cases.
+
+For a fault state, failed nodes and their incident edges are removed from the
+physical graph. BATON paths are recomputed on that surviving graph, including
+the remaining forwarding-only node when present. A fault-specific static cost
+table is trained on uniform MC4 x 1,000-token traffic using
+`source_local_weighted_edge_balance_optional_forwarding`; the held-out
+DeepSeek file distribution is used only for evaluation. Reconfiguration delay
+is zero because this isolated microbenchmark measures the post-reconfiguration
+dispatch, expert compute, and combine interval.
+
+| Probe (`0xdeadbeef`) | Wall time | Delta vs 18-node healthy | Max directed link | Max/mean |
+|---|---:|---:|---:|---:|
+| Healthy 18-node | 14.968065 ms | — | 61.516 MB | 1.105 |
+| Fault `{0}` | 16.587971 ms | +10.82% | 71.909 MB | 1.223 |
+| Faults `{0,1}` | 18.709307 ms | +24.99% | 85.643 MB | 1.349 |
+
+The maximum expert application count is 45,460 for all three, so the slowdown
+tracks lost edge capacity and increased link concentration rather than a
+compute-work change. `fault_sanity_results.csv`, the two fault-state route
+files, uniform-training artifacts, simulator logs, and metadata sidecars are
+the reproducibility record. The exhaustive 18 one-fault and 153 two-fault
+cases remain pending.
+
 Recreate the published paired three-seed healthy result with:
 
 ```bash

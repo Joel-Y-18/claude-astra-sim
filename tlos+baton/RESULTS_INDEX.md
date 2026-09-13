@@ -26,7 +26,12 @@ The only authoritative human-readable TLOS2 result table is
   normal 18-node expander obtained by minimally augmenting the proven 16-node
   graph. [`tlos2/experiment3/healthy_results.csv`](tlos2/experiment3/healthy_results.csv)
   contains the completed three-seed healthy comparison; the 18-node mean is
-  within 0.74% of the 16-node baseline. Fault cases remain pending.
+  within 0.74% of the 16-node baseline. The bounded one-seed active-fault
+  probes are recorded separately in
+  [`tlos2/experiment3/fault_sanity_results.csv`](tlos2/experiment3/fault_sanity_results.csv):
+  `{0}` completes in 16.587971 ms and `{0,1}` in 18.709307 ms. These are
+  implementation sanity checks, not worst-case or aggregate fault results;
+  the exhaustive fault grid remains pending.
   The former 519-row splittable-topology sweep is retained only as
   `superseded_splittable_results.csv` and must not be used as a TLOS2 result.
   The six healthy simulator logs and metadata sidecars are committed beneath

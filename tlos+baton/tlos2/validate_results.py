@@ -21,6 +21,9 @@ LLAMA4 = Path(__file__).with_name("llama4_results.csv")
 MICROBENCH = Path(__file__).parent / "experiment2/results.csv"
 RESILIENCE = Path(__file__).parent / "experiment3/results.csv"
 RESILIENCE_HEALTHY = Path(__file__).parent / "experiment3/healthy_results.csv"
+RESILIENCE_FAULT_SANITY = (
+    Path(__file__).parent / "experiment3/fault_sanity_results.csv"
+)
 RESILIENCE_SUMMARY = Path(__file__).parent / "experiment3/summary.csv"
 RESILIENCE_TRACE_VALIDATION = (
     Path(__file__).parent / "experiment3/dependency_aggregation_validation.csv"
@@ -277,7 +280,6 @@ def validate_experiment3() -> tuple[int, int, bool]:
         "topology16": file_sha256(routes16),
         "topology18": file_sha256(graph18),
         "weight16": file_sha256(weight16),
-        "weight18": file_sha256(weight16),
     }
     for row in rows:
         key = (row["scenario"], row["failed_ranks"], row["seed"])
@@ -291,6 +293,23 @@ def validate_experiment3() -> tuple[int, int, bool]:
         expected_active = [
             rank for rank in range(nodes) if rank not in failed
         ][:16]
+        if failed:
+            fault_key = "f" + "-".join(map(str, failed))
+            fault_routes = (
+                ROOT / "tlos+baton/tlos2/experiment3/topology/fault_routes"
+                / f"routes_18n_{fault_key}.json"
+            )
+            fault_weights = (
+                ROOT / "tlos+baton/tlos2/experiment3/weights/fault_sanity"
+                / f"baton_18n_{fault_key}_active16_uniform_mc4_t1000.json"
+            )
+            expected_topology_hash = file_sha256(fault_routes)
+            expected_weight_hash = file_sha256(fault_weights)
+            expected_policy = "source_local_weighted_edge_balance_optional_forwarding"
+        else:
+            expected_topology_hash = hashes["topology16" if nodes == 16 else "topology18"]
+            expected_weight_hash = hashes["weight16"]
+            expected_policy = "source_local_weighted_edge_balance_lookahead"
         fixed = {
             "bandwidth_GBps": "100",
             "bandwidth_Gbps": "800",
@@ -304,8 +323,10 @@ def validate_experiment3() -> tuple[int, int, bool]:
             "active_compute_ranks": " ".join(map(str, expected_active)),
             "usable_network_nodes": str(nodes - len(failed)),
             "forwarding_only_nodes": str(nodes - len(failed) - 16),
-            "topology_sha256": hashes["topology16" if nodes == 16 else "topology18"],
-            "weights_sha256": hashes["weight16" if nodes == 16 else "weight18"],
+            "topology_sha256": expected_topology_hash,
+            "weights_sha256": expected_weight_hash,
+            "logical_routes_sha256": file_sha256(routes16),
+            "staged_path_policy": expected_policy,
         }
         for field, expected in fixed.items():
             if row[field] != expected:
@@ -316,17 +337,18 @@ def validate_experiment3() -> tuple[int, int, bool]:
         if row["dispatch_wire_bytes"] != row["combine_wire_bytes"]:
             raise SystemExit(f"Experiment 3 combine does not reverse dispatch: {key}")
         log = ROOT / row["log"]
-        if log.is_file():
-            walls = [
-                int(value) for value in re.findall(
-                    r"Wall time: (\d+)", log.read_text(errors="replace")
-                )
-            ]
-            if len(walls) != nodes:
-                raise SystemExit(f"{log}: expected {nodes} wall times, found {len(walls)}")
-            if abs(max(walls) / 1e6 - float(row["wall_time_ms"])) > 0.000001:
-                raise SystemExit(f"{log}: Experiment 3 wall time differs from CSV")
-            checked_logs += 1
+        if not log.is_file():
+            raise SystemExit(f"missing Experiment 3 raw log: {log}")
+        walls = [
+            int(value) for value in re.findall(
+                r"Wall time: (\d+)", log.read_text(errors="replace")
+            )
+        ]
+        if len(walls) != nodes:
+            raise SystemExit(f"{log}: expected {nodes} wall times, found {len(walls)}")
+        if abs(max(walls) / 1e6 - float(row["wall_time_ms"])) > 0.000001:
+            raise SystemExit(f"{log}: Experiment 3 wall time differs from CSV")
+        checked_logs += 1
 
     complete = seen == expected_faults
     if len(rows) > len(expected_faults):
@@ -417,6 +439,88 @@ def validate_experiment3_healthy() -> int:
             raise SystemExit(f"healthy resilience delta differs for {seed}")
         if abs(slowdown - float(augmented["slowdown_percent"])) > 0.000001:
             raise SystemExit(f"healthy resilience slowdown differs for {seed}")
+    return checked
+
+
+def validate_experiment3_fault_sanity() -> int:
+    """Validate the bounded probes without promoting them to the fault grid."""
+    with RESILIENCE_FAULT_SANITY.open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    expected = {
+        ("16-node baseline", ""),
+        ("18-node healthy", ""),
+        ("18-node 1 fault sanity", "0"),
+        ("18-node 2 fault sanity", "0 1"),
+    }
+    lookup = {(row["scenario"], row["failed_ranks"]): row for row in rows}
+    if len(rows) != 4 or set(lookup) != expected:
+        raise SystemExit("Experiment 3 fault-sanity matrix is incomplete")
+    generator = ROOT / "oric/microbench/generalized_expander/gen_microbench_generalized.py"
+    checked = 0
+    for key, row in lookup.items():
+        if row["seed"] != "0xdeadbeef":
+            raise SystemExit(f"wrong fault-sanity seed for {key}")
+        log = ROOT / row["log"]
+        if not log.is_file():
+            raise SystemExit(f"missing fault-sanity log: {log}")
+        nodes = int(row["physical_nodes"])
+        walls = [
+            int(value) for value in re.findall(
+                r"Wall time: (\d+)", log.read_text(errors="replace")
+            )
+        ]
+        if len(walls) != nodes:
+            raise SystemExit(f"{log}: expected {nodes} fault-sanity wall times")
+        if abs(max(walls) / 1e6 - float(row["wall_time_ms"])) > 0.000001:
+            raise SystemExit(f"{log}: fault-sanity wall time differs")
+        sidecar = log.with_suffix(".json")
+        if not sidecar.is_file():
+            raise SystemExit(f"missing fault-sanity sidecar: {sidecar}")
+        metadata = json.loads(sidecar.read_text())
+        for field in (
+            "scenario", "physical_nodes", "active_compute_ranks",
+            "forwarding_only_nodes", "failed_ranks", "fault_count", "seed",
+            "wall_time_ms", "dispatch_wire_bytes", "maximum_directed_link_bytes",
+            "mean_directed_link_bytes", "maximum_over_mean_link_load",
+            "forwarding_only_incident_dispatch_bytes", "generation_seconds",
+            "simulation_seconds", "log",
+        ):
+            if str(metadata.get(field, "")) != row[field]:
+                raise SystemExit(f"{sidecar}: {field} differs from fault-sanity CSV")
+        if metadata["generator_sha256"] != file_sha256(generator):
+            raise SystemExit(f"{sidecar}: generator hash differs")
+        if metadata["dispatch_wire_bytes"] != metadata["combine_wire_bytes"]:
+            raise SystemExit(f"{sidecar}: combine does not reverse dispatch")
+        failed = tuple(int(value) for value in row["failed_ranks"].split())
+        if failed:
+            fault_key = "f" + "-".join(map(str, failed))
+            routes = (
+                ROOT / "tlos+baton/tlos2/experiment3/topology/fault_routes"
+                / f"routes_18n_{fault_key}.json"
+            )
+            weights = (
+                ROOT / "tlos+baton/tlos2/experiment3/weights/fault_sanity"
+                / f"baton_18n_{fault_key}_active16_uniform_mc4_t1000.json"
+            )
+            if metadata["topology_sha256"] != file_sha256(routes):
+                raise SystemExit(f"{sidecar}: fault-route hash differs")
+            if metadata["weights_sha256"] != file_sha256(weights):
+                raise SystemExit(f"{sidecar}: fault-weight hash differs")
+            if metadata["generator_sha256"] != file_sha256(generator):
+                raise SystemExit(f"{sidecar}: generator hash differs")
+            payload = json.loads(weights.read_text())
+            config = payload["configuration"]
+            if (
+                config["distribution"] != "uniform"
+                or config["monte_carlo_samples"] != 4
+                or config["tokens_per_rank"] != 1000
+                or config["active_ranks"]
+                != [int(value) for value in row["active_compute_ranks"].split()]
+            ):
+                raise SystemExit(f"{weights}: invalid fault-weight training metadata")
+            if metadata["dispatch_wire_bytes"] != metadata["combine_wire_bytes"]:
+                raise SystemExit(f"{sidecar}: fault combine does not reverse dispatch")
+        checked += 1
     return checked
 
 
@@ -514,6 +618,7 @@ def main() -> int:
 
     microbench_rows, microbench_logs = validate_experiment2()
     healthy_resilience_logs = validate_experiment3_healthy()
+    fault_sanity_logs = validate_experiment3_fault_sanity()
     trace_validation_logs = validate_experiment3_trace_representation()
     resilience_rows, resilience_logs, resilience_complete = validate_experiment3()
 
@@ -522,6 +627,7 @@ def main() -> int:
         f"wait-profile logs verified: {checked_microbench_logs}/270; "
         f"Experiment 2: {microbench_rows} rows, {microbench_logs}/6 new logs verified; "
         f"Experiment 3 healthy: 6 rows, {healthy_resilience_logs}/6 logs verified; "
+        f"fault sanity: 4 rows, {fault_sanity_logs}/4 logs verified; "
         f"trace representation: {trace_validation_logs}/2 logs verified; "
         f"fault grid: {resilience_rows}/519 rows, {resilience_logs} logs verified, "
         f"complete={resilience_complete}; "

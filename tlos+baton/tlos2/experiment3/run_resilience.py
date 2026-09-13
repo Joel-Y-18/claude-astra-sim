@@ -48,13 +48,21 @@ SYSTEM18 = HERE / "configs/system/1D_18npus.json"
 NETWORK16 = HERE / "configs/network/1D_16npus_expander_100gbps.yml"
 NETWORK18 = HERE / "configs/network/1D_18npus_expander_100gbps.yml"
 WEIGHT16 = HERE / "weights/baton_16n_d8_active16_uniform_mc1_t1000.json"
+FAULT_WEIGHT_DIR = HERE / "weights/fault_sanity"
+FAULT_ROUTE_DIR = HERE / "topology/fault_routes"
 RESULTS = HERE / "results.csv"
 HEALTHY_RESULTS = HERE / "healthy_results.csv"
+FAULT_SANITY_RESULTS = HERE / "fault_sanity_results.csv"
 SUMMARY = HERE / "summary.csv"
 TRACE_DIR = HERE / "traces"
 LOG_DIR = HERE / "logs/augmented_base_v3"
 
 SEEDS = (0xDEADBEEF, 0xCAFEBABE, 0x12345678)
+# Deterministic, bounded probes.  Both cases fail active nodes, so the first
+# exercises one forwarding-only spare becoming a compute rank and the second
+# exercises both spares becoming compute ranks.  They are not selected using
+# the evaluation traffic and must not be described as worst-case faults.
+FAULT_SANITY_CASES = ((0,), (0, 1))
 ACTIVE_COUNT = 16
 NUM_EXPERTS = 256
 TOP_K = 8
@@ -132,7 +140,11 @@ def validate_inputs() -> None:
 
 
 def train_command(
-    routes: Path, nodes: int, output: Path, initial: Path | None = None,
+    routes: Path,
+    nodes: int,
+    active: tuple[int, ...],
+    output: Path,
+    initial: Path | None = None,
 ) -> list[str]:
     policy = (
         "source_local_weighted_edge_balance_lookahead"
@@ -145,7 +157,7 @@ def train_command(
         "--distribution", "uniform",
         "--output", str(output),
         "--ep-size", str(nodes),
-        "--active-ranks", *[str(rank) for rank in range(ACTIVE_COUNT)],
+        "--active-ranks", *[str(rank) for rank in active],
         "--num-experts", str(NUM_EXPERTS),
         "--tokens-per-rank", str(TRAINING_TOKENS),
         "--top-k", str(TOP_K),
@@ -160,12 +172,14 @@ def train_command(
     return command
 
 
-def validate_weight(path: Path, nodes: int, routes: Path) -> dict[str, Any]:
+def validate_weight(
+    path: Path, nodes: int, active: tuple[int, ...], routes: Path,
+) -> dict[str, Any]:
     payload = json.loads(path.read_text(encoding="utf-8"))
     config = payload.get("configuration", {})
     expected = {
         "ep_size": nodes,
-        "active_ranks": list(range(ACTIVE_COUNT)),
+        "active_ranks": list(active),
         "active_rank_count": ACTIVE_COUNT,
         "num_experts": NUM_EXPERTS,
         "tokens_per_rank": TRAINING_TOKENS,
@@ -193,46 +207,76 @@ def validate_weight(path: Path, nodes: int, routes: Path) -> dict[str, Any]:
     )
     if payload.get("format") != expected_format:
         mismatches["format"] = payload.get("format")
-    if len(payload.get("link_costs", {})) != nodes * 8:
+    routes_payload = json.loads(routes.read_text(encoding="utf-8"))["routes"]
+    expected_directed_edges = sum(len(destinations) for destinations in routes_payload.values())
+    if len(payload.get("link_costs", {})) != expected_directed_edges:
         mismatches["directed_edge_count"] = len(payload.get("link_costs", {}))
     if mismatches:
         raise RuntimeError(f"invalid weight artifact {path}: {mismatches}")
     return payload
 
 
-def train_one(routes: Path, nodes: int, selected: Path, force: bool) -> None:
+def train_one(
+    routes: Path,
+    nodes: int,
+    active: tuple[int, ...],
+    selected: Path,
+    force: bool,
+) -> None:
     if selected.is_file() and not force:
-        validate_weight(selected, nodes, routes)
+        validate_weight(selected, nodes, active, routes)
         print(f"reuse validated weights: {repo_path(selected)}", flush=True)
         return
     candidates = selected.parent / "candidates"
     candidates.mkdir(parents=True, exist_ok=True)
     base = candidates / f"{selected.stem}_base.json"
     continuation = candidates / f"{selected.stem}_continue.json"
-    run(train_command(routes, nodes, base))
+    run(train_command(routes, nodes, active, base))
     artifacts = [base]
-    base_payload = validate_weight(base, nodes, routes)
+    base_payload = validate_weight(base, nodes, active, routes)
     if base_payload.get("best_iteration") == TRAINING_ITERATIONS[nodes]:
-        run(train_command(routes, nodes, continuation, base))
-        validate_weight(continuation, nodes, routes)
+        run(train_command(routes, nodes, active, continuation, base))
+        validate_weight(continuation, nodes, active, routes)
         artifacts.append(continuation)
     winner = min(
         artifacts,
         key=lambda path: (
-            validate_weight(path, nodes, routes)["best_metrics"]["maximum_edge_load"],
-            validate_weight(path, nodes, routes)["best_metrics"][
+            validate_weight(path, nodes, active, routes)["best_metrics"]["maximum_edge_load"],
+            validate_weight(path, nodes, active, routes)["best_metrics"][
                 "maximum_over_average_edge_load"
             ],
         ),
     )
     selected.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(winner, selected)
-    validate_weight(selected, nodes, routes)
+    validate_weight(selected, nodes, active, routes)
     print(f"selected weights: {repo_path(selected)}", flush=True)
 
 
 def train_weights(force: bool = False) -> None:
-    train_one(ROUTES16, 16, WEIGHT16, force)
+    train_one(ROUTES16, 16, tuple(range(ACTIVE_COUNT)), WEIGHT16, force)
+
+
+def fault_route_path(failed: tuple[int, ...]) -> Path:
+    return FAULT_ROUTE_DIR / f"routes_18n_{fault_key(failed)}.json"
+
+
+def fault_weight_path(failed: tuple[int, ...]) -> Path:
+    return FAULT_WEIGHT_DIR / (
+        f"baton_18n_{fault_key(failed)}_active16_uniform_mc4_t1000.json"
+    )
+
+
+def prepare_fault_artifacts(
+    failed: tuple[int, ...], force: bool,
+) -> tuple[Path, Path, tuple[int, ...]]:
+    """Build a surviving graph and a uniform-only BATON table for one fault."""
+    routes = fault_route_path(failed)
+    degraded_routes(failed, routes)
+    active = active_ranks(18, failed)
+    weights = fault_weight_path(failed)
+    train_one(routes, 18, active, weights, force)
+    return routes, weights, active
 
 
 def fault_cases() -> Iterable[tuple[str, int, tuple[int, ...]]]:
@@ -314,22 +358,36 @@ def generate_and_simulate(
     force: bool,
     smoke: bool,
 ) -> dict[str, Any]:
-    if nodes == 18 and failed:
-        raise RuntimeError(
-            "faulted augmented-overlay routing is not implemented yet; "
-            "validate the healthy 18-node design first"
-        )
+    active = active_ranks(nodes, failed)
+    if nodes == 16:
+        routes = ROUTES16
+        weights = WEIGHT16
+        logical_routes: Path | None = None
+        staged_policy = "source_local_weighted_edge_balance_lookahead"
+        expected_topology_sha = sha256(ROUTES16)
+    elif failed:
+        routes, weights, active = prepare_fault_artifacts(failed, force)
+        logical_routes = None
+        staged_policy = "source_local_weighted_edge_balance_optional_forwarding"
+        expected_topology_sha = sha256(routes)
+    else:
+        routes = ROUTES18
+        weights = WEIGHT16
+        logical_routes = ROUTES16
+        staged_policy = "source_local_weighted_edge_balance_lookahead"
+        expected_topology_sha = sha256(GRAPH18)
+
     log = log_path(nodes, failed, seed, smoke)
     old_wall = None if force else parse_wall_time(log, nodes)
     sidecar = log.with_suffix(".json")
-    active = active_ranks(nodes, failed)
-    expected_topology_sha = sha256(ROUTES16 if nodes == 16 else GRAPH18)
+    # Retain the baseline logical-graph hash in every sidecar. For fault rows
+    # it identifies the logical BATON design being reconfigured even though
+    # routing decisions are recomputed on the surviving physical graph.
     expected_logical_routes_sha = sha256(ROUTES16)
     expected_generator_sha = sha256(GENERATOR)
     # The healthy 18-node case intentionally reuses the exact logical BATON
     # policy and uniform-only costs of the 16-node baseline. Only the removed
     # matching edges are physicalized through ranks 16/17.
-    weights = WEIGHT16
     expected_weights_sha = sha256(weights)
     if old_wall is not None and sidecar.is_file():
         row = json.loads(sidecar.read_text(encoding="utf-8"))
@@ -340,6 +398,10 @@ def generate_and_simulate(
             and row.get("logical_routes_sha256") == expected_logical_routes_sha
             and row.get("weights_sha256") == expected_weights_sha
             and row.get("generator_sha256") == expected_generator_sha
+            and (
+                row.get("staged_path_policy") == staged_policy
+                or (not failed and row.get("staged_path_policy") is None)
+            )
             and int(row.get("dependency_packet_size_KiB", -1)) == PACKET_KIB
             and row.get("active_compute_ranks") == " ".join(map(str, active))
         ):
@@ -347,18 +409,19 @@ def generate_and_simulate(
                 f"reuse {scenario} {fault_key(failed)} seed={seed:08x}: "
                 f"{old_wall:.6f} ms"
             )
+            row.setdefault("maximum_directed_link_bytes", "")
+            row.setdefault("mean_directed_link_bytes", "")
+            row.setdefault("maximum_over_mean_link_load", "")
+            row.setdefault("forwarding_only_incident_dispatch_bytes", "")
+            row.setdefault("staged_path_policy", staged_policy)
             return row
 
     name = trace_name(nodes, failed, seed, tokens)
     work = TRACE_DIR / name
-    routes = ROUTES16 if nodes == 16 else work / "degraded_routes.json"
-    if nodes == 18:
-        degraded_routes(failed, routes)
     command = [
         str(PYTHON), str(GENERATOR),
         "--out-dir", str(TRACE_DIR),
         "--emit-variants", "expander",
-        "--compact-meta",
         "--name", name,
         "--ep-size", str(nodes),
         "--active-ranks", *[str(rank) for rank in active],
@@ -376,17 +439,20 @@ def generate_and_simulate(
         "--experts-compute", "sized",
         "--intermediate-size", "2048",
         "--exp-dispatch-mode", "piggyback_generalized",
-        "--staged-path-policy", (
-            "source_local_weighted_edge_balance_lookahead"
-        ),
+        "--staged-path-policy", staged_policy,
         "--max-hop-depth", "3",
         "--generalized-trace-granularity", "packet_dependency_aggregate",
         "--dependency-packet-size-kib", str(PACKET_KIB),
         "--exp-combine-mode", "pbfr",
         "--link-costs-file", str(weights),
     ]
-    if nodes == 18:
-        command.extend(("--logical-routes-file", str(ROUTES16)))
+    # Healthy rows retain compact metadata for byte-for-byte compatibility
+    # with the already published controls. Fault probes retain the 18x18 byte
+    # matrices so their directed-link load and spread can be inspected.
+    if not failed:
+        command.append("--compact-meta")
+    if logical_routes:
+        command.extend(("--logical-routes-file", str(logical_routes)))
     generation_log = log.with_suffix(".generate.log")
     generation_seconds = run(command, log=generation_log)
     meta_path = work / "meta.json"
@@ -395,6 +461,24 @@ def generate_and_simulate(
         raise RuntimeError(f"unresolved routed destinations in {name}")
     if meta["active_ranks"] != list(active):
         raise RuntimeError(f"trace active-rank mapping mismatch in {name}")
+    dispatch = meta["bytes"]["expander"]["dispatch"]
+    edge_loads: list[int] = []
+    forwarding_incident_bytes = 0
+    if failed:
+        matrix = dispatch.get("matrix")
+        if matrix is None:
+            raise RuntimeError(f"fault trace lacks byte matrix diagnostics: {name}")
+        adjacency = json.loads(routes.read_text(encoding="utf-8"))["routes"]
+        for source, destinations in adjacency.items():
+            for destination in destinations:
+                edge_loads.append(int(matrix[int(source)][int(destination)]))
+        forwarding = set(range(nodes)) - set(active) - set(failed)
+        forwarding_incident_bytes = sum(
+            int(matrix[source][destination])
+            for source in range(nodes)
+            for destination in range(nodes)
+            if source in forwarding or destination in forwarding
+        )
     sim_command = [
         "docker", "run", "--rm",
         "--name", f"tlos2-res-{nodes}-{fault_key(failed)}-{seed:08x}",
@@ -443,14 +527,24 @@ def generate_and_simulate(
         "trace_granularity": "packet_dependency_aggregate",
         "dependency_packet_size_KiB": PACKET_KIB,
         "reconfiguration_delay_ns": 0,
-        "dispatch_wire_bytes": meta["bytes"]["expander"]["dispatch"]["total"],
+        "dispatch_wire_bytes": dispatch["total"],
         "combine_wire_bytes": meta["bytes"]["expander"]["combine"]["total"],
+        "maximum_directed_link_bytes": max(edge_loads) if edge_loads else "",
+        "mean_directed_link_bytes": (
+            f"{sum(edge_loads) / len(edge_loads):.6f}" if edge_loads else ""
+        ),
+        "maximum_over_mean_link_load": (
+            f"{max(edge_loads) / (sum(edge_loads) / len(edge_loads)):.6f}"
+            if edge_loads and sum(edge_loads) else ""
+        ),
+        "forwarding_only_incident_dispatch_bytes": forwarding_incident_bytes,
         "generation_seconds": f"{generation_seconds:.6f}",
         "simulation_seconds": f"{simulation_seconds:.6f}",
         "topology_sha256": expected_topology_sha,
         "logical_routes_sha256": expected_logical_routes_sha,
         "weights_sha256": expected_weights_sha,
         "generator_sha256": expected_generator_sha,
+        "staged_path_policy": staged_policy,
         "trace_meta_sha256": sha256(meta_path),
         "log": repo_path(log),
     }
@@ -528,6 +622,38 @@ def run_healthy_sanity(force: bool) -> None:
             f"sanity {scenario}: {row['wall_time_ms']} ms "
             f"({row['dispatch_wire_bytes']} dispatch bytes)"
         )
+
+
+def run_fault_sanity(force: bool) -> None:
+    """Run one full-size seed for two deterministic active-fault probes."""
+    rows: list[dict[str, Any]] = []
+    for scenario, nodes, failed in list(fault_cases())[:2]:
+        rows.append(generate_and_simulate(
+            scenario, nodes, failed, SEEDS[0], TOKENS_PER_RANK, force, False,
+        ))
+    for failed in FAULT_SANITY_CASES:
+        rows.append(generate_and_simulate(
+            f"18-node {len(failed)} fault sanity",
+            18,
+            failed,
+            SEEDS[0],
+            TOKENS_PER_RANK,
+            force,
+            False,
+        ))
+    columns = (
+        "scenario", "physical_nodes", "active_compute_ranks",
+        "forwarding_only_nodes", "failed_ranks", "fault_count", "seed",
+        "wall_time_ms", "dispatch_wire_bytes", "maximum_directed_link_bytes",
+        "mean_directed_link_bytes", "maximum_over_mean_link_load",
+        "forwarding_only_incident_dispatch_bytes", "generation_seconds",
+        "simulation_seconds", "log",
+    )
+    with FAULT_SANITY_RESULTS.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows({key: row.get(key, "") for key in columns} for row in rows)
+    print(f"wrote {repo_path(FAULT_SANITY_RESULTS)}", flush=True)
 
 
 def run_healthy(force: bool) -> None:
@@ -620,8 +746,8 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action", choices=(
-            "check", "prepare", "train", "smoke", "sanity", "healthy", "run",
-            "summarize", "all",
+            "check", "prepare", "train", "smoke", "sanity", "fault-sanity",
+            "healthy", "run", "summarize", "all",
         )
     )
     parser.add_argument("--force", action="store_true")
@@ -665,11 +791,15 @@ def main() -> int:
         train_weights(args.force)
     if args.action in ("train", "prepare"):
         return 0
-    if args.action in ("smoke", "sanity", "healthy", "run", "all"):
+    if args.action in (
+        "smoke", "sanity", "fault-sanity", "healthy", "run", "all",
+    ):
         if not WEIGHT16.is_file():
             train_weights(False)
         if args.action == "sanity":
             run_healthy_sanity(args.force)
+        elif args.action == "fault-sanity":
+            run_fault_sanity(args.force)
         elif args.action == "healthy":
             run_healthy(args.force)
         else:

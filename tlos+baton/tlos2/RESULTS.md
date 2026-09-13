@@ -20,7 +20,7 @@ Notation:
 | 1D | Llama4 E2E | Partial: Switch and Torus missing |
 | 1E | DeepSeek exact full-packet validation | Partial: corrected exact result missing |
 | 2 | DeepSeek EP microbenchmark including splittable BATON | Complete |
-| 3 | DeepSeek expander resilience | Partial: corrected healthy ASTRA sanity passes; fault routing pending review |
+| 3 | DeepSeek expander resilience | Partial: healthy comparison and bounded one-seed fault probes pass; exhaustive grid pending |
 | 4 | Physical Megatron/NCCL emulation | Complete from supplied measurements |
 
 ## Experiment 1 — training iteration time
@@ -170,12 +170,29 @@ Across the completed three-seed healthy comparison, the 16-node mean is
 Per-seed slowdowns are 0.093%--1.319%. Machine-readable rows and raw-log paths
 are in `experiment3/healthy_results.csv`.
 
+For a bounded implementation sanity check, active rank 0 was failed and its
+logical compute/expert slot was remapped to spare rank 16. The two-fault probe
+failed active ranks 0 and 1 and remapped both logical slots to ranks 16 and 17.
+Routing was recomputed on the surviving physical graph. Each fault state used
+its own static BATON cost table trained on uniform MC4 x 1,000 traffic, never
+on the held-out DeepSeek evaluation seed. Both probes use only `0xdeadbeef` and
+are deliberately not presented as worst-case fault selection or final means.
+
 | Scenario | Computing GPUs | Usable network GPUs | Failed GPUs | Full-MoE time | Status |
 |---|---:|---:|---:|---:|---|
 | 16-node expander, 0 faults | 16 | 16 | 0 | 14.686226 ms | Complete, three-seed mean |
 | 18-node expander, 0 faults | 16 | 18 | 0 | 14.794790 ms | Complete, +0.739% |
-| 18-node expander, 1 fault | 16 | 17 | 1 | — | Fault mapping/routing pending review |
-| 18-node expander, 2 faults | 16 | 16 | 2 | — | Fault mapping/routing pending review |
+| 18-node expander, fault `{0}` | 16 | 17 | 1 | 16.587971 ms | One-seed sanity; +10.82% vs matched healthy seed |
+| 18-node expander, faults `{0,1}` | 16 | 16 | 2 | 18.709307 ms | One-seed sanity; +24.99% vs matched healthy seed |
+
+The maximum directed-link load for the matched healthy seed is 61.516 MB.
+It rises to 71.909 MB (+16.9%, max/mean 1.223) with fault `{0}` and
+85.643 MB (+39.2%, max/mean 1.349) with faults `{0,1}`. The maximum expert
+application count remains exactly 45,460 in every case, so the sanity-gap is
+network concentration rather than changed expert compute. With one fault,
+the remaining forwarding-only rank carries 0.831 GB of incident dispatch
+traffic. Machine-readable probe rows are in
+`experiment3/fault_sanity_results.csv`.
 
 The former 519-row splittable-topology sweep is preserved as
 `experiment3/superseded_splittable_results.csv` for provenance only. It is
