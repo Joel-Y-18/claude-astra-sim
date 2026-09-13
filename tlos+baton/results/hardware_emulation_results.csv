@@ -1,17 +1,17 @@
 source,category,tp,pp,dp,microbatches,variant,reported_time,time_unit,repetitions,warmup,notes
-user-supplied screenshot,TP=2 PP=2 DP=2 · 8 mb,2,2,2,8,Vanilla,11.2803,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=2 PP=2 DP=2 · 8 mb,2,2,2,8,0 ms,11.1926,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=2 PP=2 DP=2 · 8 mb,2,2,2,8,0.1 ms,11.2000,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=2 PP=2 DP=2 · 8 mb,2,2,2,8,8 ms,11.3994,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=4 PP=2 DP=1 · 8 mb,4,2,1,8,Vanilla,6.4950,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=4 PP=2 DP=1 · 8 mb,4,2,1,8,0 ms,6.5200,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=4 PP=2 DP=1 · 8 mb,4,2,1,8,0.1 ms,6.5223,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=4 PP=2 DP=1 · 8 mb,4,2,1,8,8 ms,6.7185,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=2 PP=2 DP=2 · 16 mb,2,2,2,16,Vanilla,22.5784,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=2 PP=2 DP=2 · 16 mb,2,2,2,16,0 ms,22.3864,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=2 PP=2 DP=2 · 16 mb,2,2,2,16,0.1 ms,22.3921,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=2 PP=2 DP=2 · 16 mb,2,2,2,16,8 ms,22.7918,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=4 PP=2 DP=1 · 16 mb,4,2,1,16,Vanilla,12.9976,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=4 PP=2 DP=1 · 16 mb,4,2,1,16,0 ms,13.0431,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=4 PP=2 DP=1 · 16 mb,4,2,1,16,0.1 ms,13.0432,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
-user-supplied screenshot,TP=4 PP=2 DP=1 · 16 mb,4,2,1,16,8 ms,13.4376,unspecified,unspecified,unspecified,physical 3D Megatron/NCCL reconfiguration emulation
+DGX job 79122 (2026-09-09),TP=2 PP=2 DP=2 · 8 mb,2,2,2,8,Vanilla,11.2803,s,4 max-rank median,2,8x A100-SXM4-40GB; patched NCCL 2.19.3; static PyTorch transformer with Megatron-style TP
+DGX job 79122 (2026-09-09),TP=2 PP=2 DP=2 · 8 mb,2,2,2,8,0 ms,11.1926,s,4 max-rank median,2,gated state-transition baseline; 8x A100-SXM4-40GB; patched NCCL 2.19.3
+DGX job 79122 (2026-09-09),TP=2 PP=2 DP=2 · 8 mb,2,2,2,8,0.1 ms,11.2000,s,4 max-rank median,2,gated 0.1-ms state-transition delay; 8x A100-SXM4-40GB; patched NCCL 2.19.3
+DGX job 79122 (2026-09-09),TP=2 PP=2 DP=2 · 8 mb,2,2,2,8,8 ms,11.3994,s,4 max-rank median,2,gated 8-ms state-transition delay; 8x A100-SXM4-40GB; patched NCCL 2.19.3
+DGX job 79122 (2026-09-09),TP=4 PP=2 DP=1 · 8 mb,4,2,1,8,Vanilla,6.4950,s,4 max-rank median,2,8x A100-SXM4-40GB; patched NCCL 2.19.3; static PyTorch transformer with Megatron-style TP
+DGX job 79122 (2026-09-09),TP=4 PP=2 DP=1 · 8 mb,4,2,1,8,0 ms,6.5200,s,4 max-rank median,2,gated state-transition baseline; 8x A100-SXM4-40GB; patched NCCL 2.19.3
+DGX job 79122 (2026-09-09),TP=4 PP=2 DP=1 · 8 mb,4,2,1,8,0.1 ms,6.5223,s,4 max-rank median,2,gated 0.1-ms state-transition delay; 8x A100-SXM4-40GB; patched NCCL 2.19.3
+DGX job 79122 (2026-09-09),TP=4 PP=2 DP=1 · 8 mb,4,2,1,8,8 ms,6.7185,s,4 max-rank median,2,gated 8-ms state-transition delay; 8x A100-SXM4-40GB; patched NCCL 2.19.3
+DGX job 79122 (2026-09-09),TP=2 PP=2 DP=2 · 16 mb,2,2,2,16,Vanilla,22.5784,s,4 max-rank median,2,8x A100-SXM4-40GB; patched NCCL 2.19.3; static PyTorch transformer with Megatron-style TP
+DGX job 79122 (2026-09-09),TP=2 PP=2 DP=2 · 16 mb,2,2,2,16,0 ms,22.3864,s,4 max-rank median,2,gated state-transition baseline; 8x A100-SXM4-40GB; patched NCCL 2.19.3
+DGX job 79122 (2026-09-09),TP=2 PP=2 DP=2 · 16 mb,2,2,2,16,0.1 ms,22.3921,s,4 max-rank median,2,gated 0.1-ms state-transition delay; 8x A100-SXM4-40GB; patched NCCL 2.19.3
+DGX job 79122 (2026-09-09),TP=2 PP=2 DP=2 · 16 mb,2,2,2,16,8 ms,22.7918,s,4 max-rank median,2,gated 8-ms state-transition delay; 8x A100-SXM4-40GB; patched NCCL 2.19.3
+DGX job 79122 (2026-09-09),TP=4 PP=2 DP=1 · 16 mb,4,2,1,16,Vanilla,12.9976,s,4 max-rank median,2,8x A100-SXM4-40GB; patched NCCL 2.19.3; static PyTorch transformer with Megatron-style TP
+DGX job 79122 (2026-09-09),TP=4 PP=2 DP=1 · 16 mb,4,2,1,16,0 ms,13.0431,s,4 max-rank median,2,gated state-transition baseline; 8x A100-SXM4-40GB; patched NCCL 2.19.3
+DGX job 79122 (2026-09-09),TP=4 PP=2 DP=1 · 16 mb,4,2,1,16,0.1 ms,13.0432,s,4 max-rank median,2,gated 0.1-ms state-transition delay; 8x A100-SXM4-40GB; patched NCCL 2.19.3
+DGX job 79122 (2026-09-09),TP=4 PP=2 DP=1 · 16 mb,4,2,1,16,8 ms,13.4376,s,4 max-rank median,2,gated 8-ms state-transition delay; 8x A100-SXM4-40GB; patched NCCL 2.19.3

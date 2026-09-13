@@ -21,7 +21,7 @@ Notation:
 | 1E | DeepSeek exact full-packet validation | Partial: corrected exact result missing |
 | 2 | DeepSeek EP microbenchmark including splittable BATON | Complete |
 | 3 | DeepSeek expander resilience | Partial: healthy comparison and bounded one-seed fault probes pass; exhaustive grid pending |
-| 4 | Physical Megatron/NCCL emulation | Complete from supplied measurements |
+| 4 | Physical NCCL reconfiguration gate | Complete |
 
 ## Experiment 1 — training iteration time
 
@@ -201,11 +201,17 @@ The former 519-row splittable-topology sweep is preserved as
 `experiment3/superseded_splittable_results.csv` for provenance only. It is
 not a current TLOS2 result.
 
-## Experiment 4 — physical Megatron/NCCL emulation
+## Experiment 4 — physical NCCL reconfiguration gate
 
-These are the supplied physical-emulation measurements. Their time unit,
-repetition count, warm-up policy, hardware, and NCCL version were not supplied
-and remain unspecified rather than inferred.
+These measurements use the NCCL reconfiguration-gate prototype on one DGX
+node with 8x NVIDIA A100-SXM4-40GB GPUs. The runtime is patched NCCL~2.19.3
+built for sm_80 with `NCCL_ALGO=Ring`. It trains a static PyTorch transformer
+with Megatron-style TP, PP=2, and optional DP; it is not an integration with
+the Megatron framework. Each row reports the maximum-rank median of four
+measured steps after two warm-up steps. The 0-ms, 0.1-ms, and 8-ms variants
+are gated runs; delay is applied only when the required TP, DP, or PP state
+changes. Consequently, delayed runs should be compared to the 0-ms gated
+baseline, not to vanilla, which permits overlapping DDP reduction.
 
 | Parallelism / microbatches | Vanilla | 0 ms | 0.1 ms | 8 ms |
 |---|---:|---:|---:|---:|
