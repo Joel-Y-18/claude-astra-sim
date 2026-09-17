@@ -8,8 +8,10 @@ PY="$ROOT/extern/MLSynth/mlsynth_venv/bin/python"
 GEN="$ROOT/oric/microbench/generalized_expander/gen_microbench_generalized.py"
 TRAIN="$ROOT/oric/microbench/generalized_expander/train_weighted_lookahead_costs.py"
 PROFILE_TOOL="$WORK/tools/make_wait_profile_from_logs.py"
+MATERIALIZE_DIST="$WORK/tools/materialize_expert_distribution.py"
 ROUTES="$ROOT/oric/expander_switch_graph/expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json"
-DIST="$WORK/mlsynth/distribution_files/traffic_matrix_64experts_per_iteration.json"
+DIST_SOURCE="$WORK/mlsynth/distribution_files/traffic_matrix_64experts_per_iteration.json"
+DIST="$WORK/qwen3_coder_480b/distributions/traffic_matrix_160experts_from_64.json"
 WEIGHTS="$WORK/weights/baton_v5_5_qwen3_coder_480b_filex160_seed315_16d8_e160_k8.json"
 SEED="${2:-0xdeadbeef}"
 SEED_TAG="seed${SEED}"
@@ -26,6 +28,8 @@ CONFIGS="$BASE/configs"
 LOGS="$RESULTS/logs"
 
 mkdir -p "$TRACES" "$RESULTS" "$CONFIGS" "$LOGS" "$(dirname "$WEIGHTS")"
+PYTHONPYCACHEPREFIX=/private/tmp/tlos_baton_pycache "$PY" "$MATERIALIZE_DIST" \
+  --input "$DIST_SOURCE" --output "$DIST" --num-experts 160
 if [[ ! -f "$WEIGHTS" ]]; then
   PYTHONPYCACHEPREFIX=/private/tmp/tlos_baton_pycache "$PY" "$TRAIN" \
     --routes-file "$ROUTES" --distribution file --distribution-file "$DIST" --output "$WEIGHTS" \
@@ -42,7 +46,7 @@ for phase in dispatch combine; do
       --phase "$phase" --experts-compute none --ep-size 16 --num-experts 160 --top-k 8 \
       --tokens-per-rank "$SAMPLES_PER_RANK" --token-coalescing-factor "$TOKEN_COALESCING" \
       --hidden-size 6144 --intermediate-size 2560 --bytes-per-val 2 \
-      --token-distribution file --distribution-file "$DIST" --extrapolate-file-distribution \
+      --token-distribution file --distribution-file "$DIST" \
       --routes-file "$ROUTES" \
       --exp-dispatch-mode piggyback_generalized \
       --staged-path-policy source_local_weighted_edge_balance_lookahead \

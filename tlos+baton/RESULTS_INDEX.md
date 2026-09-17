@@ -14,11 +14,11 @@ The only authoritative human-readable TLOS2 result table is
   27 empirical wait profiles are additionally verified against all 270
   referenced 16-rank microbenchmark logs.
 - [`tlos2/e2e_five_seed_summary.csv`](tlos2/e2e_five_seed_summary.csv): the
-  current five-realization Qwen2-57B-A14B (S=8192),
+  current five-run Qwen2-57B-A14B (S=8192),
   Qwen3-Coder-480B-A35B (S=8192), and DeepSeek-V3 (S=4096) comparison used
   for Figure 9 means and min/max whiskers. The older Qwen2/Qwen3.6 rows in
   `results.csv` are retained as superseded provenance. Reproduce and verify
-  it with `bash tlos+baton/tlos2/reproduce_e2e_five_seed.sh all`. Qwen3-Coder
+  it with `bash tlos+baton/tlos2/reproduce.sh e2e-five-seed all`. Qwen3-Coder
   uses the same measured 64-expert demand profile as Qwen2, repeated and
   truncated to its 160-expert namespace; it is not a uniform proxy.
 - [`tlos2/llama4_results.csv`](tlos2/llama4_results.csv): three supplied

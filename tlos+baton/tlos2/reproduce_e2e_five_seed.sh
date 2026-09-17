@@ -78,7 +78,7 @@ summarize() {
 case "$ACTION" in
   check) check_inputs; "$PY" "$WORK/tlos2/summarize_e2e_five_seed.py" check ;;
   run) check_inputs; run_qwen_models; run_deepseek ;;
-  run-coder) check_inputs; run_qwen_coder ;;
+  run-coder) check_inputs; run_qwen_coder; summarize ;;
   summarize) check_inputs; summarize ;;
   all) check_inputs; run_qwen_models; run_deepseek; summarize ;;
   *) echo "usage: $0 [check|run|run-coder|summarize|all]" >&2; exit 2 ;;

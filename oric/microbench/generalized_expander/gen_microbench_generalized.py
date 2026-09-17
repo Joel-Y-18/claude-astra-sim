@@ -618,7 +618,8 @@ def _per_source_distribution(
         matrix_src_idx = src_idx % external_matrix.shape[0]
         original = external_matrix[matrix_src_idx].astype(np.float64)
         if original.size != num_experts:
-            if not extrapolate_external_experts:
+            if (not extrapolate_external_experts
+                    or num_experts % original.size != 0):
                 raise ValueError(
                     f"cannot map {original.size} file experts to {num_experts}"
                 )
@@ -626,8 +627,7 @@ def _per_source_distribution(
             # namespace, matching MLSynth's established tile/truncate
             # extrapolation. The seeded permutation below prevents each
             # repeated 64-expert block from mapping to one contiguous server.
-            repeats = (num_experts + original.size - 1) // original.size
-            original = np.tile(original, repeats)[:num_experts]
+            original = np.tile(original, num_experts // original.size)
         shuffled = original[dist_permutation]
         return shuffled / shuffled.sum()
     if distribution == "uniform":
@@ -3718,6 +3718,7 @@ def load_external_matrix(
         allow_expert_extrapolation
         and isinstance(nexp, int)
         and nexp > 0
+        and num_experts % nexp == 0
     ):
         print(f"[warn] distribution file has {nexp} experts, microbench wants {num_experts}; "
               f"ignoring (using uniform fallback)", file=sys.stderr)

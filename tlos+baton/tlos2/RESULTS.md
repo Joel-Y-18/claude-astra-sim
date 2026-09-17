@@ -16,7 +16,7 @@ Notation:
 |---|---|---|
 | 1A | Llama3 dense-model E2E | Complete |
 | 1B | Mixtral E2E | Complete |
-| 1C | Qwen2/Qwen3-Coder/DeepSeek routed-MoE E2E | Complete (five realizations) |
+| 1C | Qwen2/Qwen3-Coder/DeepSeek routed-MoE E2E | Complete (five runs) |
 | 1D | Llama4 E2E | Partial: Switch and Torus missing |
 | 1E | DeepSeek exact full-packet validation | Partial: corrected exact result missing |
 | 2 | DeepSeek EP microbenchmark including splittable BATON | Complete |
@@ -69,7 +69,7 @@ Qwen2, Qwen3-Coder, and DeepSeek-V3 use 64 GPUs, global batch 1024,
 DP16/PP4/TP1/EP16, and 1,000-KiB EP packets. Qwen2 and Qwen3-Coder use
 sequence length 8192; DeepSeek-V3 retains sequence length 4096. Switch and
 Torus have no reconfiguration, while TLOS uses uniform 8-ms reconfiguration.
-Each value below is the mean of five end-to-end realizations; the associated
+Each value below is the mean of five end-to-end runs; the associated
 minimum, maximum, sample standard deviation, and seed set are recorded in
 `e2e_five_seed_summary.csv`. Torus is packet-level E2E on the physical 4x4x4
 torus. Qwen3-Coder uses the same recorded expert-demand profile as Qwen2,
@@ -90,8 +90,9 @@ permutation.
 
 The superseded single-run Qwen2/Qwen3.6 rows remain in `results.csv` only for
 provenance. Reproduce all 135 end-to-end runs and rebuild this table with
-`bash tlos+baton/tlos2/reproduce_e2e_five_seed.sh all`; use the `check` action
-to verify an existing output tree against `e2e_five_seed_summary.csv`.
+`bash tlos+baton/tlos2/reproduce.sh e2e-five-seed all`; use
+`e2e-five-seed check` to verify an existing output tree against
+`e2e_five_seed_summary.csv`.
 
 ### 1D. Llama4 Maverick — partial
 

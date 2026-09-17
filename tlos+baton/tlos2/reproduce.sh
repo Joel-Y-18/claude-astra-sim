@@ -16,6 +16,7 @@ Usage:
   bash tlos+baton/tlos2/reproduce.sh validate
   bash tlos+baton/tlos2/reproduce.sh build
   bash tlos+baton/tlos2/reproduce.sh figures
+  bash tlos+baton/tlos2/reproduce.sh e2e-five-seed [check|run|run-coder|summarize|all]
   bash tlos+baton/tlos2/reproduce.sh main [all|qwen2|qwen36|deepseek] [all|100|200|400]
   bash tlos+baton/tlos2/reproduce.sh experiment2-split [check|train|run|summarize|all]
   bash tlos+baton/tlos2/reproduce.sh experiment2-torus [check|run|summarize|all]
@@ -25,6 +26,11 @@ Usage:
 `main` recreates five-seed Switch/BATON/Min-Hop microbenchmarks, their
 wait-time E2E runs, and the packet-level 3D-torus baseline. Existing complete
 logs are reused. Set TLOS2_FORCE=1 only in a clean output tree.
+
+`e2e-five-seed` is the current Figure 9 workflow for Qwen2-57B-A14B,
+Qwen3-Coder-480B-A35B, and DeepSeek-V3. The Coder run repeats and truncates
+the recorded 64-expert Qwen2 demand profile to 160 experts. `run-coder`
+reruns only Coder and then refreshes the five-seed summary.
 
 `dsv3-exact-800` recreates the required B1024/S4080/C48 validation run and
 requires a host with about 450 GiB usable memory.
@@ -55,9 +61,12 @@ check() {
     tlos+baton/mlsynth/distribution_files/traffic_matrix_64experts_per_iteration.json \
     tlos+baton/mlsynth/distribution_files/traffic_matrix_256experts_per_iteration.json \
     tlos+baton/weights/baton_v5_5_qwen_seed315_16d8_k8.json \
+    tlos+baton/weights/baton_v5_5_qwen3_coder_480b_filex160_seed315_16d8_e160_k8.json \
     tlos+baton/weights/baton_v5_5_qwen36_seed315_16d8_k8.json \
     tlos+baton/weights/baton_v5_5_deepseek_seed315_16d8_k8.json \
     tlos+baton/run_qwen_baton.sh \
+    tlos+baton/run_qwen2_s8k_fast.sh \
+    tlos+baton/run_qwen3_coder_480b_fast.sh \
     tlos+baton/run_qwen_switch_microbench.sh \
     tlos+baton/run_qwen36_baton.sh \
     tlos+baton/run_deepseek_baton.sh \
@@ -68,6 +77,9 @@ check() {
     tlos+baton/results/tlos_legacy_iteration_times.csv \
     tlos+baton/tools/build_figure1_revision.py \
     tlos+baton/tlos2/results.csv \
+    tlos+baton/tlos2/e2e_five_seed_summary.csv \
+    tlos+baton/tlos2/reproduce_e2e_five_seed.sh \
+    tlos+baton/tlos2/summarize_e2e_five_seed.py \
     tlos+baton/tlos2/full_packet_validation.csv \
     tlos+baton/tlos2/llama4_results.csv \
     tlos+baton/tlos2/experiment2/results.csv \
@@ -90,6 +102,8 @@ check() {
     tlos+baton/tlos2/experiment3/weights/baton_16n_d8_active16_uniform_mc1_t1000.json \
     tlos+baton/tlos2/experiment3/weights/fault_sanity/baton_18n_f0_active16_uniform_mc4_t1000.json \
     tlos+baton/tlos2/experiment3/weights/fault_sanity/baton_18n_f0-1_active16_uniform_mc4_t1000.json \
+    tlos+baton/tools/render_qwen3_coder_480b_config.py \
+    tlos+baton/tools/materialize_expert_distribution.py \
     tlos+baton/tlos2/validate_results.py; do
     need "$path"
   done
@@ -102,6 +116,9 @@ check() {
   for runner in "$ROOT"/tlos+baton/run_{qwen_baton,qwen_switch_microbench,qwen36_baton,deepseek_baton,legacy_minhop_microbench,threeway_wait_e2e,torus_e2e,deepseek_full_e2e}.sh "$HERE/reproduce.sh"; do
     bash -n "$runner"
   done
+  bash -n "$ROOT/tlos+baton/run_qwen2_s8k_fast.sh"
+  bash -n "$ROOT/tlos+baton/run_qwen3_coder_480b_fast.sh"
+  bash -n "$HERE/reproduce_e2e_five_seed.sh"
   PYTHONPYCACHEPREFIX=/private/tmp/tlos2_pycache "$PY" -m py_compile \
     "$HERE/validate_results.py" \
     "$HERE/experiment2/run_splittable_baton.py" \
@@ -112,7 +129,10 @@ check() {
     "$HERE/experiment3/run_resilience.py" \
     "$ROOT/oric/microbench/generalized_expander/test_forwarding_only_routing.py" \
     "$ROOT/tlos+baton/tools/make_wait_profile_from_logs.py" \
-    "$ROOT/tlos+baton/tools/render_deepseek_full_e2e_config.py"
+    "$ROOT/tlos+baton/tools/render_deepseek_full_e2e_config.py" \
+    "$ROOT/tlos+baton/tools/render_qwen3_coder_480b_config.py" \
+    "$ROOT/tlos+baton/tools/materialize_expert_distribution.py" \
+    "$HERE/summarize_e2e_five_seed.py"
   "$PY" "$ROOT/oric/microbench/generalized_expander/test_forwarding_only_routing.py"
   XDG_CACHE_HOME="$TLOS2_CACHE_DIR" MPLCONFIGDIR="$TLOS2_MPL_DIR" \
     PYTHONPYCACHEPREFIX=/private/tmp/tlos2_pycache "$PLOT_PY" -c \
@@ -123,6 +143,11 @@ check() {
 build() {
   docker run --rm --shm-size=8g -v "$ROOT:/workspace" -w /workspace astra-sim:latest \
     bash -lc 'cd tlos+baton/build/astra_analytical && ./build.sh -t congestion_aware'
+}
+
+validate() {
+  "$PY" "$HERE/validate_results.py"
+  "$PY" "$HERE/summarize_e2e_five_seed.py" check
 }
 
 run_one() {
@@ -168,7 +193,7 @@ action="${1:-check}"
 shift || true
 case "$action" in
   check) check ;;
-  validate) "$PY" "$HERE/validate_results.py" ;;
+  validate) validate ;;
   build) check; build ;;
   figures)
     check
@@ -177,6 +202,10 @@ case "$action" in
       "$ROOT/tlos+baton/tools/build_figure1_revision.py"
     ;;
   main) check; run_main "$@" ;;
+  e2e-five-seed)
+    check
+    bash "$HERE/reproduce_e2e_five_seed.sh" "${1:-check}"
+    ;;
   experiment2-split)
     check
     "$PY" "$HERE/experiment2/run_splittable_baton.py" "${1:-all}"
