@@ -72,17 +72,18 @@ Torus have no reconfiguration, while TLOS uses uniform 8-ms reconfiguration.
 Each value below is the mean of five end-to-end realizations; the associated
 minimum, maximum, sample standard deviation, and seed set are recorded in
 `e2e_five_seed_summary.csv`. Torus is packet-level E2E on the physical 4x4x4
-torus. Qwen3-Coder uses a uniform 160-expert routing proxy because no model
-router trace is available.
+torus. Qwen3-Coder uses the same recorded expert-demand profile as Qwen2,
+repeated and truncated from 64 to 160 experts before each seed's routing
+permutation.
 
 | Model | Bandwidth | Switch | 3D Torus | TLOS |
 |---|---:|---:|---:|---:|
 | Qwen2 | 800 Gb/s | 29.697 | 47.266 | 31.575 |
 | Qwen2 | 1600 Gb/s | 23.362 | 29.794 | 24.458 |
 | Qwen2 | 3200 Gb/s | 20.294 | 22.677 | 20.899 |
-| Qwen3-Coder | 800 Gb/s | 74.668 | 151.841 | 78.244 |
-| Qwen3-Coder | 1600 Gb/s | 56.740 | 96.718 | 59.045 |
-| Qwen3-Coder | 3200 Gb/s | 48.098 | 67.953 | 49.445 |
+| Qwen3-Coder | 800 Gb/s | 75.712 | 152.135 | 79.495 |
+| Qwen3-Coder | 1600 Gb/s | 57.478 | 96.879 | 59.671 |
+| Qwen3-Coder | 3200 Gb/s | 48.378 | 68.037 | 49.758 |
 | DeepSeek-V3 | 800 Gb/s | 49.488 | 105.917 | 52.010 |
 | DeepSeek-V3 | 1600 Gb/s | 35.689 | 63.979 | 37.178 |
 | DeepSeek-V3 | 3200 Gb/s | 28.767 | 42.095 | 29.762 |

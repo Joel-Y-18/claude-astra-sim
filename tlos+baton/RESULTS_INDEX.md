@@ -18,7 +18,9 @@ The only authoritative human-readable TLOS2 result table is
   Qwen3-Coder-480B-A35B (S=8192), and DeepSeek-V3 (S=4096) comparison used
   for Figure 9 means and min/max whiskers. The older Qwen2/Qwen3.6 rows in
   `results.csv` are retained as superseded provenance. Reproduce and verify
-  it with `bash tlos+baton/tlos2/reproduce_e2e_five_seed.sh all`.
+  it with `bash tlos+baton/tlos2/reproduce_e2e_five_seed.sh all`. Qwen3-Coder
+  uses the same measured 64-expert demand profile as Qwen2, repeated and
+  truncated to its 160-expert namespace; it is not a uniform proxy.
 - [`tlos2/llama4_results.csv`](tlos2/llama4_results.csv): three supplied
   max-over-ranks Llama4 iteration times.
 - [`tlos2/full_packet_validation.csv`](tlos2/full_packet_validation.csv):
