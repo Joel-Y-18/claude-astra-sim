@@ -56,12 +56,12 @@ def log_path(model: Model, system: str, bandwidth: int, seed: str) -> Path:
         if system == "3D Torus":
             return ROOT / (
                 "tlos+baton/torus/results/"
-                f"qwen3_coder_480b_s8k_torus_{bandwidth}gbps-rseed0x{seed}_e2e.log"
+                f"qwen3_coder_480b_filex160_s8k_torus_{bandwidth}gbps-rseed0x{seed}_e2e.log"
             )
         variant = "baton" if system == "TLOS" else "switch"
         return ROOT / (
             "tlos+baton/qwen3_coder_480b/results/logs/"
-            f"qwen3_coder_480b_b1024_s8k_{variant}_wait_{bandwidth}gbps_"
+            f"qwen3_coder_480b_filex160_b1024_s8k_{variant}_wait_{bandwidth}gbps_"
             f"seed0x{seed}_e2e.log"
         )
 

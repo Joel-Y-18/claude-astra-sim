@@ -43,6 +43,16 @@ run_qwen_models() {
   done
 }
 
+run_qwen_coder() {
+  local bw seed
+  for bw in "${BWS[@]}"; do
+    for seed in "${QWEN_SEEDS[@]}"; do
+      bash "$WORK/run_qwen3_coder_480b_fast.sh" "$bw" "$seed"
+      bash "$WORK/run_torus_e2e.sh" qwen3-coder "$bw" "$seed"
+    done
+  done
+}
+
 run_deepseek() {
   local bw seed suffix
   for bw in "${BWS[@]}"; do
@@ -68,7 +78,8 @@ summarize() {
 case "$ACTION" in
   check) check_inputs; "$PY" "$WORK/tlos2/summarize_e2e_five_seed.py" check ;;
   run) check_inputs; run_qwen_models; run_deepseek ;;
+  run-coder) check_inputs; run_qwen_coder ;;
   summarize) check_inputs; summarize ;;
   all) check_inputs; run_qwen_models; run_deepseek; summarize ;;
-  *) echo "usage: $0 [check|run|summarize|all]" >&2; exit 2 ;;
+  *) echo "usage: $0 [check|run|run-coder|summarize|all]" >&2; exit 2 ;;
 esac

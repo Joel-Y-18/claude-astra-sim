@@ -36,7 +36,8 @@ def main() -> int:
         "num_shared_experts": 0,
         "moe_intermediate_size": 2560,
         "capacity_factor": 1.0,
-        "token_distribution": "uniform",
+        "token_distribution": "file",
+        "token_distribution_file": "distribution_files/traffic_matrix_64experts_per_iteration.json",
         "token_distribution_alpha": 100.0,
         "ep_comm_type": "p2p" if args.mode == "direct" else "baton_wait",
         "routing_seed": args.routing_seed,
@@ -51,7 +52,7 @@ def main() -> int:
 
     config = {
         "model": {
-            "name": f"qwen3-coder-480b-{args.mode}-b1024-s8k{args.name_suffix}",
+            "name": f"qwen3-coder-480b-filex160-{args.mode}-b1024-s8k{args.name_suffix}",
             "num_layers": 62,
             "sequence_len": 8192,
             "vocab_size": 151936,

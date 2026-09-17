@@ -44,7 +44,7 @@ case "$MODEL" in
     PACKET_KIB=1000
     ;;
   qwen3-coder)
-    TRACE_NAME="qwen3-coder-480b-direct-b1024-s8k${SEED_SUFFIX}_16dp_4pp_1tp_16ep_1024B_8192S_151936V_6144d_2b_100scale"
+    TRACE_NAME="qwen3-coder-480b-filex160-direct-b1024-s8k${SEED_SUFFIX}_16dp_4pp_1tp_16ep_1024B_8192S_151936V_6144d_2b_100scale"
     TRACE_BASE="$WORK/mlsynth/output/$TRACE_NAME"
     PACKET_KIB=1000
     ;;
@@ -81,7 +81,7 @@ if [[ ! -d "$TRACE_BASE/$STAGE" || ! -f "$COMM_GROUPS" ]]; then
         SYNTH_DIR="$WORK/mlsynth"
         ;;
       qwen3-coder)
-        CONFIG="$WORK/qwen3_coder_480b/configs/qwen3_coder_480b_b1024_s8k_direct${SEED_SUFFIX}.yaml"
+        CONFIG="$WORK/qwen3_coder_480b/configs/qwen3_coder_480b_filex160_b1024_s8k_direct${SEED_SUFFIX}.yaml"
         "$PY" "$WORK/tools/render_qwen3_coder_480b_config.py" --mode direct --name-suffix="$SEED_SUFFIX" --routing-seed "$SEED" --output "$CONFIG"
         SYNTH_DIR="$WORK/mlsynth"
         ;;
@@ -118,7 +118,7 @@ if [[ "$MODEL" == deepseek ]]; then
 elif [[ "$MODEL" == qwen2-s8k ]]; then
   LOG="$OUT_DIR/qwen2_s8k_torus_${BW_GBPS}gbps${SEED_SUFFIX}_e2e.log"
 elif [[ "$MODEL" == qwen3-coder ]]; then
-  LOG="$OUT_DIR/qwen3_coder_480b_s8k_torus_${BW_GBPS}gbps${SEED_SUFFIX}_e2e.log"
+  LOG="$OUT_DIR/qwen3_coder_480b_filex160_s8k_torus_${BW_GBPS}gbps${SEED_SUFFIX}_e2e.log"
 else
   LOG="$OUT_DIR/${MODEL}_s4k_torus_${BW_GBPS}gbps_e2e.log"
 fi

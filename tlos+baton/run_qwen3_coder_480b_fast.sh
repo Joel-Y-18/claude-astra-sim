@@ -9,7 +9,8 @@ GEN="$ROOT/oric/microbench/generalized_expander/gen_microbench_generalized.py"
 TRAIN="$ROOT/oric/microbench/generalized_expander/train_weighted_lookahead_costs.py"
 PROFILE_TOOL="$WORK/tools/make_wait_profile_from_logs.py"
 ROUTES="$ROOT/oric/expander_switch_graph/expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json"
-WEIGHTS="$WORK/weights/baton_v5_5_qwen3_coder_480b_seed315_16d8_e160_k8.json"
+DIST="$WORK/mlsynth/distribution_files/traffic_matrix_64experts_per_iteration.json"
+WEIGHTS="$WORK/weights/baton_v5_5_qwen3_coder_480b_filex160_seed315_16d8_e160_k8.json"
 SEED="${2:-0xdeadbeef}"
 SEED_TAG="seed${SEED}"
 SEQ=8192
@@ -27,21 +28,22 @@ LOGS="$RESULTS/logs"
 mkdir -p "$TRACES" "$RESULTS" "$CONFIGS" "$LOGS" "$(dirname "$WEIGHTS")"
 if [[ ! -f "$WEIGHTS" ]]; then
   PYTHONPYCACHEPREFIX=/private/tmp/tlos_baton_pycache "$PY" "$TRAIN" \
-    --routes-file "$ROUTES" --distribution uniform --output "$WEIGHTS" \
+    --routes-file "$ROUTES" --distribution file --distribution-file "$DIST" --output "$WEIGHTS" \
     --ep-size 16 --num-experts 160 --tokens-per-rank 1000 --top-k 8 \
     --staged-path-policy source_local_weighted_edge_balance_lookahead \
     --seed 0x0badf00d --monte-carlo-samples 1 --iterations 3 --learning-rate 0.05
 fi
 
 for phase in dispatch combine; do
-  name="qwen3_coder_480b_s8k_seed${SEED}_${phase}"
+  name="qwen3_coder_480b_filex160_s8k_seed${SEED}_${phase}"
   if [[ ! -f "$TRACES/$name/meta.json" ]]; then
     PYTHONPYCACHEPREFIX=/private/tmp/tlos_baton_pycache "$PY" "$GEN" \
       --out-dir "$TRACES" --name "$name" --emit-variants switch expander \
       --phase "$phase" --experts-compute none --ep-size 16 --num-experts 160 --top-k 8 \
       --tokens-per-rank "$SAMPLES_PER_RANK" --token-coalescing-factor "$TOKEN_COALESCING" \
       --hidden-size 6144 --intermediate-size 2560 --bytes-per-val 2 \
-      --token-distribution uniform --routes-file "$ROUTES" \
+      --token-distribution file --distribution-file "$DIST" --extrapolate-file-distribution \
+      --routes-file "$ROUTES" \
       --exp-dispatch-mode piggyback_generalized \
       --staged-path-policy source_local_weighted_edge_balance_lookahead \
       --link-costs-file "$WEIGHTS" --exp-combine-mode pbfr --seed "$SEED"
@@ -85,17 +87,17 @@ for phase in dispatch combine; do
 done
 
 for variant in switch baton; do
-  profile="$RESULTS/qwen3_coder_480b_b1024_s8k_${variant}_wait_${BW}gbps_${SEED_TAG}.json"
+  profile="$RESULTS/qwen3_coder_480b_filex160_b1024_s8k_${variant}_wait_${BW}gbps_${SEED_TAG}.json"
   "$PY" "$PROFILE_TOOL" --output "$profile" --model "Qwen3-Coder-480B-A35B" \
     --variant "$variant" --expected-samples 1 \
-    --dispatch-glob "$TRACES/qwen3_coder_480b_s8k_seed${SEED}_dispatch/log/run_${variant}_${BW}gbps_pkt${PACKET_KIB}kib.log" \
-    --combine-glob "$TRACES/qwen3_coder_480b_s8k_seed${SEED}_combine/log/run_${variant}_${BW}gbps_pkt${PACKET_KIB}kib.log"
+    --dispatch-glob "$TRACES/qwen3_coder_480b_filex160_s8k_seed${SEED}_dispatch/log/run_${variant}_${BW}gbps_pkt${PACKET_KIB}kib.log" \
+    --combine-glob "$TRACES/qwen3_coder_480b_filex160_s8k_seed${SEED}_combine/log/run_${variant}_${BW}gbps_pkt${PACKET_KIB}kib.log"
 
   mode="${variant}_wait"
-  config="$CONFIGS/qwen3_coder_480b_b1024_s8k_${mode}_${BW}gbps_${SEED_TAG}.yaml"
+  config="$CONFIGS/qwen3_coder_480b_filex160_b1024_s8k_${mode}_${BW}gbps_${SEED_TAG}.yaml"
   "$PY" "$WORK/tools/render_qwen3_coder_480b_config.py" --mode "$mode" \
     --profile "$profile" --wait-seed "$SEED" --name-suffix="-${SEED_TAG}" --output "$config"
-  trace_name="qwen3-coder-480b-${mode}-b1024-s8k-${SEED_TAG}_16dp_4pp_1tp_16ep_1024B_8192S_151936V_6144d_2b_100scale"
+  trace_name="qwen3-coder-480b-filex160-${mode}-b1024-s8k-${SEED_TAG}_16dp_4pp_1tp_16ep_1024B_8192S_151936V_6144d_2b_100scale"
   trace_base="$WORK/mlsynth/output/$trace_name"
   (cd "$WORK/mlsynth" && "$PY" synthesise_workload.py -c "$config")
   PYTHON_BIN="$PY" bash "$WORK/preprocess/mlsynth_preprocess/process_moe_mlsynth_traces.sh" "$trace_base"
@@ -115,7 +117,7 @@ for variant in switch baton; do
     network="examples/network/analytical/3D_dims_1_4_16_fc_${BW}gbps.yml"
     flags="--enable-reconfiguration=true --reconfiguration-config=examples/reconfiguration/uniform_8ms.json"
   fi
-  log="$LOGS/qwen3_coder_480b_b1024_s8k_${mode}_${BW}gbps_seed${SEED}_e2e.log"
+  log="$LOGS/qwen3_coder_480b_filex160_b1024_s8k_${mode}_${BW}gbps_seed${SEED}_e2e.log"
   if [[ -f "$log" && "$(rg -c 'Wall time:' "$log" || true)" == 64 ]]; then
     continue
   fi
