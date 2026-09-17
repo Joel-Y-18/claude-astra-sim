@@ -25,12 +25,13 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--wait-stat", choices=("sample", "median", "mean", "max"), default="sample")
     parser.add_argument("--wait-seed", type=lambda value: int(value, 0), default=0xBA70)
+    parser.add_argument("--name-suffix", default="")
     args = parser.parse_args()
 
     seq_tag = {4096: "s4k", 8192: "s8k", 16384: "s16k"}.get(args.sequence, f"s{args.sequence}")
     cfg = {
         "model": {
-            "name": f"qwen2-moe-{args.label.replace('_', '-')}-b1024-{seq_tag}",
+            "name": f"qwen2-moe-{args.label.replace('_', '-')}-b1024-{seq_tag}{args.name_suffix}",
             "num_layers": 28,
             "sequence_len": args.sequence,
             "vocab_size": 151936,

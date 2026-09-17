@@ -194,6 +194,7 @@ def main(argv: list[str] | None = None) -> int:
         token_distribution = moe_cfg.get("token_distribution", "uniform")  # "uniform" or "file"
         token_distribution_file = moe_cfg.get("token_distribution_file", None)
         token_distribution_alpha = moe_cfg.get("token_distribution_alpha", 100.0)
+        routing_seed = moe_cfg.get("routing_seed", 0)
         
         # Extract EP routing parameters
         ep_routing = moe_cfg.get("ep_routing", "direct")  # "direct", "multi_hop", or "direct_piggyback"
@@ -232,6 +233,7 @@ def main(argv: list[str] | None = None) -> int:
             token_distribution=token_distribution,
             token_distribution_file=token_distribution_file,
             token_distribution_alpha=token_distribution_alpha,
+            routing_seed=routing_seed,
             # EP routing parameters
             ep_routing=ep_routing,
             ep_routes_file=ep_routes_file,
@@ -262,6 +264,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - token_distribution=file ({token_distribution_file})")
         else:
             print(f"  - token_distribution=uniform (alpha={token_distribution_alpha})")
+        print(f"  - routing_seed={routing_seed}")
         print(f"  - ep_routing={ep_routing}")
         if ep_routing == "multi_hop":
             print(f"    routes_file={ep_routes_file}")

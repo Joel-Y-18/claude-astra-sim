@@ -23,6 +23,8 @@ def main() -> int:
     parser.add_argument("--profile", type=Path)
     parser.add_argument("--routes", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--wait-stat", choices=("sample", "median", "mean", "max"), default="sample")
+    parser.add_argument("--wait-seed", type=lambda value: int(value, 0), default=0xBA70)
     args = parser.parse_args()
     if args.mode in ("baton_wait", "switch_wait", "legacy_minhop_wait") and args.profile is None:
         parser.error("--profile is required for a wait mode")
@@ -38,7 +40,7 @@ def main() -> int:
     }
     if args.mode in ("baton_wait", "switch_wait", "legacy_minhop_wait"):
         moe.update({"ep_comm_type": "baton_wait", "baton_wait_profile": mlsynth_path(args.profile),
-                    "baton_wait_stat": "sample", "baton_wait_seed": 0xBA70,
+                    "baton_wait_stat": args.wait_stat, "baton_wait_seed": args.wait_seed,
                     "baton_wait_peak_tflops": 800.0})
     else:
         moe.update({"ep_comm_type": "p2p", "ep_routing": "direct"})

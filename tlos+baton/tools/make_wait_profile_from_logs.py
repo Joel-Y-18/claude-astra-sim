@@ -20,10 +20,12 @@ def wall_ns(path: Path) -> int:
     return max(values)
 
 
-def samples(pattern: str) -> tuple[list[int], list[str]]:
+def samples(pattern: str, expected_count: int) -> tuple[list[int], list[str]]:
     paths = [Path(path) for path in sorted(glob.glob(pattern))]
-    if len(paths) != 5:
-        raise ValueError(f"expected five logs for {pattern}, found {len(paths)}")
+    if len(paths) != expected_count:
+        raise ValueError(
+            f"expected {expected_count} logs for {pattern}, found {len(paths)}"
+        )
     relative = [str(path.resolve().relative_to(REPO)) for path in paths]
     return [wall_ns(path) for path in paths], relative
 
@@ -36,11 +38,12 @@ def main() -> int:
     parser.add_argument("--dispatch-glob", required=True)
     parser.add_argument("--combine-glob", required=True)
     parser.add_argument("--packet-size-kib", type=int, default=1000)
+    parser.add_argument("--expected-samples", type=int, default=5)
     args = parser.parse_args()
 
     collectives: dict[str, dict[str, object]] = {}
     for phase, pattern in (("dispatch", args.dispatch_glob), ("combine", args.combine_glob)):
-        values, logs = samples(pattern)
+        values, logs = samples(pattern, args.expected_samples)
         collectives[phase] = {
             "samples_ns": values,
             "min_ns": min(values),
@@ -53,7 +56,7 @@ def main() -> int:
         "model": args.model,
         "wait_source": args.variant,
         "microbenchmark_packet_size_kib": args.packet_size_kib,
-        "sample_count": 5,
+        "sample_count": args.expected_samples,
         "collectives": collectives,
         "backward_mapping": {"grad_combine": "dispatch", "grad_dispatch": "combine"},
     }

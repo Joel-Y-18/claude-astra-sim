@@ -64,6 +64,7 @@ class TransformerMoeLayer(Layer):
         token_distribution: str = "uniform",      # "uniform" or "file"
         token_distribution_file: str = None,      # Path to traffic_matrix.json
         token_distribution_alpha: float = 100.0,  # Dirichlet alpha for "uniform" (higher = less variance)
+        routing_seed: int = 0,                    # Reproducible cross-run routing realization
         # EP routing parameters
         ep_routing: str = "direct",               # "direct" (default), "multi_hop", or "direct_piggyback"
         ep_routes_file: str = None,               # Path to pre-computed routes JSON (required if ep_routing!="direct")
@@ -121,6 +122,7 @@ class TransformerMoeLayer(Layer):
         # Token distribution parameters
         self.token_distribution = token_distribution
         self.token_distribution_alpha = token_distribution_alpha
+        self.routing_seed = int(routing_seed)
         self.external_matrix = None
         
         # Load external distribution file if specified
@@ -1565,7 +1567,10 @@ class TransformerMoeLayer(Layer):
                 # using it here made regenerated full traces sample different
                 # EP traffic for identical model configurations.  Keep the
                 # per-(microbatch, layer) variation, but derive it stably.
-                seed_input = f"{name}:{layer}".encode("utf-8")
+                seed_input = (
+                    f"{name}:{layer}" if self.routing_seed == 0
+                    else f"{self.routing_seed}:{name}:{layer}"
+                ).encode("utf-8")
                 layer_seed = int.from_bytes(
                     hashlib.blake2s(seed_input, digest_size=4).digest(),
                     byteorder="little",
@@ -1771,7 +1776,10 @@ class TransformerMoeLayer(Layer):
         piggyback_forwards = None
         exact_baton_routing = None
         if self.ep_comm_type == "p2p" and self.ep_size > 1:
-            seed_input = f"{name}:{layer}".encode("utf-8")
+            seed_input = (
+                f"{name}:{layer}" if self.routing_seed == 0
+                else f"{self.routing_seed}:{name}:{layer}"
+            ).encode("utf-8")
             layer_seed = int.from_bytes(
                 hashlib.blake2s(seed_input, digest_size=4).digest(),
                 byteorder="little",

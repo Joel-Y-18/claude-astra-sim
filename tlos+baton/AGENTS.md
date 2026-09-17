@@ -3,7 +3,8 @@
 Before reading or changing experiment results, read `RESULTS_INDEX.md` and
 `tlos2/RESULTS.md`.
 
-- Treat `tlos2/results.csv`, `tlos2/llama4_results.csv`,
+- Treat `tlos2/results.csv`, `tlos2/e2e_five_seed_summary.csv`,
+  `tlos2/llama4_results.csv`,
   `tlos2/full_packet_validation.csv`, `tlos2/experiment2/results.csv`, and
   `tlos2/experiment3/healthy_results.csv` (healthy resilience), plus a future
   complete validated `tlos2/experiment3/results.csv` (fault grid), as

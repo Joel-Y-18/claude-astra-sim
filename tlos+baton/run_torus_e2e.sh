@@ -9,14 +9,16 @@ WORK="$ROOT/tlos+baton"
 PY="$ROOT/extern/MLSynth/mlsynth_venv/bin/python"
 ROUTES="$ROOT/oric/expander_switch_graph/expander_32n_8d_seed315/routes_16n_8d_min_hops_seed315_b.json"
 
-[[ $# -eq 2 ]] || {
-  echo "usage: $0 <qwen2|qwen36|deepseek> <100|200|400>" >&2
+[[ $# -eq 2 || $# -eq 3 ]] || {
+  echo "usage: $0 <qwen2|qwen2-s8k|qwen3-coder|qwen36|deepseek> <100|200|400> [seed]" >&2
   exit 2
 }
 
 MODEL="$1"
 BW_GBPS="$2"
-case "$MODEL" in qwen2|qwen36|deepseek) ;; *) exit 2 ;; esac
+SEED="${3:-}"
+SEED_SUFFIX="${SEED:+-rseed${SEED}}"
+case "$MODEL" in qwen2|qwen2-s8k|qwen3-coder|qwen36|deepseek) ;; *) exit 2 ;; esac
 case "$BW_GBPS" in 100|200|400) ;; *) exit 2 ;; esac
 
 case "$BW_GBPS" in
@@ -31,13 +33,28 @@ case "$MODEL" in
     TRACE_BASE="$ROOT/extern/MLSynth/output/$TRACE_NAME"
     PACKET_KIB=1000
     ;;
+  qwen2-s8k)
+    if [[ -n "$SEED" ]]; then
+      TRACE_NAME="qwen2-moe-direct-b1024-s8k${SEED_SUFFIX}_16dp_4pp_1tp_16ep_1024B_8192S_151936V_3584d_2b_100scale"
+      TRACE_BASE="$WORK/mlsynth/output/$TRACE_NAME"
+    else
+      TRACE_NAME="qwen2-moe-ep16-p2p-file-dist-b1024-s8k_16dp_4pp_1tp_16ep_1024B_8192S_151936V_3584d_2b_100scale"
+      TRACE_BASE="$ROOT/extern/MLSynth/output/$TRACE_NAME"
+    fi
+    PACKET_KIB=1000
+    ;;
+  qwen3-coder)
+    TRACE_NAME="qwen3-coder-480b-direct-b1024-s8k${SEED_SUFFIX}_16dp_4pp_1tp_16ep_1024B_8192S_151936V_6144d_2b_100scale"
+    TRACE_BASE="$WORK/mlsynth/output/$TRACE_NAME"
+    PACKET_KIB=1000
+    ;;
   qwen36)
     TRACE_NAME="qwen36-switch-b1024-s4k_16dp_4pp_1tp_16ep_1024B_4096S_248320V_2048d_2b_100scale"
     TRACE_BASE="$WORK/mlsynth/output/$TRACE_NAME"
     PACKET_KIB=1000
     ;;
   deepseek)
-    TRACE_NAME="deepseek-v3-full-switch-b1024-s4k_16dp_4pp_1tp_16ep_1024B_4096S_129280V_7168d_2b_100scale"
+    TRACE_NAME="deepseek-v3-full-switch-b1024-s4k${SEED_SUFFIX}_16dp_4pp_1tp_16ep_1024B_4096S_129280V_7168d_2b_100scale"
     TRACE_BASE="$WORK/mlsynth/output/$TRACE_NAME"
     PACKET_KIB=1000
     ;;
@@ -54,14 +71,32 @@ if [[ ! -d "$TRACE_BASE/$STAGE" || ! -f "$COMM_GROUPS" ]]; then
         CONFIG="$ROOT/extern/MLSynth/configs/qwen2_57b_moe_64gpu_ep16_p2p_file_dist_b1024_s4k.yaml"
         SYNTH_DIR="$ROOT/extern/MLSynth"
         ;;
+      qwen2-s8k)
+        if [[ -n "$SEED" ]]; then
+          CONFIG="$WORK/qwen2_s8k_fast/configs/qwen2_b1024_s8k_direct_seed${SEED}.yaml"
+          "$PY" "$WORK/tools/render_qwen2_direct_config.py" --name-suffix="$SEED_SUFFIX" --routing-seed "$SEED" --output "$CONFIG"
+        else
+          CONFIG="$WORK/mlsynth/configs/qwen2_57b_moe_64gpu_ep16_p2p_file_dist_b1024_s8k.yaml"
+        fi
+        SYNTH_DIR="$WORK/mlsynth"
+        ;;
+      qwen3-coder)
+        CONFIG="$WORK/qwen3_coder_480b/configs/qwen3_coder_480b_b1024_s8k_direct${SEED_SUFFIX}.yaml"
+        "$PY" "$WORK/tools/render_qwen3_coder_480b_config.py" --mode direct --name-suffix="$SEED_SUFFIX" --routing-seed "$SEED" --output "$CONFIG"
+        SYNTH_DIR="$WORK/mlsynth"
+        ;;
       qwen36)
         CONFIG="$WORK/qwen36/configs/qwen36_b1024_s4k_switch_${BW_GBPS}gbps.yaml"
         "$PY" "$WORK/tools/render_qwen36_config.py" --mode switch --routes "$ROUTES" --output "$CONFIG"
         SYNTH_DIR="$WORK/mlsynth"
         ;;
       deepseek)
-        CONFIG="$WORK/deepseek/full_e2e/configs/deepseek_v3_full_switch_b1024_s4k.yaml"
-        "$PY" "$WORK/tools/render_deepseek_full_e2e_config.py" --batch 1024 --variant switch --routes "$ROUTES" --output "$CONFIG"
+        CONFIG="$WORK/deepseek/full_e2e/configs/deepseek_v3_full_switch_b1024_s4k${SEED_SUFFIX}.yaml"
+        if [[ -n "$SEED" ]]; then
+          "$PY" "$WORK/tools/render_deepseek_full_e2e_config.py" --batch 1024 --variant switch --routes "$ROUTES" --name-suffix="$SEED_SUFFIX" --routing-seed "$SEED" --output "$CONFIG"
+        else
+          "$PY" "$WORK/tools/render_deepseek_full_e2e_config.py" --batch 1024 --variant switch --routes "$ROUTES" --output "$CONFIG"
+        fi
         SYNTH_DIR="$WORK/mlsynth"
         ;;
     esac
@@ -79,7 +114,11 @@ fi
 OUT_DIR="$WORK/torus/results"
 mkdir -p "$OUT_DIR"
 if [[ "$MODEL" == deepseek ]]; then
-  LOG="$OUT_DIR/${MODEL}_b1024_s4k_torus_${BW_GBPS}gbps_e2e.log"
+  LOG="$OUT_DIR/${MODEL}_b1024_s4k_torus_${BW_GBPS}gbps${SEED_SUFFIX}_e2e.log"
+elif [[ "$MODEL" == qwen2-s8k ]]; then
+  LOG="$OUT_DIR/qwen2_s8k_torus_${BW_GBPS}gbps${SEED_SUFFIX}_e2e.log"
+elif [[ "$MODEL" == qwen3-coder ]]; then
+  LOG="$OUT_DIR/qwen3_coder_480b_s8k_torus_${BW_GBPS}gbps${SEED_SUFFIX}_e2e.log"
 else
   LOG="$OUT_DIR/${MODEL}_s4k_torus_${BW_GBPS}gbps_e2e.log"
 fi

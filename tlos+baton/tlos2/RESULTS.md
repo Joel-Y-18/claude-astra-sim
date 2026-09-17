@@ -16,7 +16,7 @@ Notation:
 |---|---|---|
 | 1A | Llama3 dense-model E2E | Complete |
 | 1B | Mixtral E2E | Complete |
-| 1C | Qwen2/Qwen3.6/DeepSeek routed-MoE E2E | Complete |
+| 1C | Qwen2/Qwen3-Coder/DeepSeek routed-MoE E2E | Complete (five realizations) |
 | 1D | Llama4 E2E | Partial: Switch and Torus missing |
 | 1E | DeepSeek exact full-packet validation | Partial: corrected exact result missing |
 | 2 | DeepSeek EP microbenchmark including splittable BATON | Complete |
@@ -65,27 +65,32 @@ unrounded values are in `../results/tlos_legacy_iteration_times.csv`.
 
 ### 1C. Routed MoE models — complete
 
-Qwen2, Qwen3.6, and DeepSeek-V3 use 64 GPUs, global batch 1024, sequence
-length 4096, DP16/PP4/TP1/EP16, and 1,000-KiB EP packets. Switch and Torus
-have no reconfiguration; Min-Hop and BATON use uniform 8-ms reconfiguration.
-Switch, Min-Hop, and BATON use five-seed microbenchmark waits for EP
-collectives; Torus is packet-level E2E on the physical 4x4x4 torus.
+Qwen2, Qwen3-Coder, and DeepSeek-V3 use 64 GPUs, global batch 1024,
+DP16/PP4/TP1/EP16, and 1,000-KiB EP packets. Qwen2 and Qwen3-Coder use
+sequence length 8192; DeepSeek-V3 retains sequence length 4096. Switch and
+Torus have no reconfiguration, while TLOS uses uniform 8-ms reconfiguration.
+Each value below is the mean of five end-to-end realizations; the associated
+minimum, maximum, sample standard deviation, and seed set are recorded in
+`e2e_five_seed_summary.csv`. Torus is packet-level E2E on the physical 4x4x4
+torus. Qwen3-Coder uses a uniform 160-expert routing proxy because no model
+router trace is available.
 
-| Model | Bandwidth | Switch | 3D Torus | TLOS + Min-Hop | TLOS + BATON |
-|---|---:|---:|---:|---:|---:|
-| Qwen2 | 800 Gb/s | 15.814 | 24.004 | 20.544 | 15.924 |
-| Qwen2 | 1600 Gb/s | 12.153 | 14.852 | 14.517 | 12.207 |
-| Qwen2 | 3200 Gb/s | 10.322 | 11.091 | 11.503 | 10.349 |
-| Qwen3.6 | 800 Gb/s | 5.964 | 13.661 | 8.935 | 5.991 |
-| Qwen3.6 | 1600 Gb/s | 3.753 | 7.290 | 5.242 | 3.770 |
-| Qwen3.6 | 3200 Gb/s | 2.653 | 4.085 | 3.396 | 2.661 |
-| DeepSeek-V3 | 800 Gb/s | 49.252 | 105.935 | 69.953 | 52.012 |
-| DeepSeek-V3 | 1600 Gb/s | 35.581 | 63.980 | 46.149 | 37.179 |
-| DeepSeek-V3 | 3200 Gb/s | 28.689 | 42.093 | 34.246 | 29.763 |
+| Model | Bandwidth | Switch | 3D Torus | TLOS |
+|---|---:|---:|---:|---:|
+| Qwen2 | 800 Gb/s | 29.697 | 47.266 | 31.575 |
+| Qwen2 | 1600 Gb/s | 23.362 | 29.794 | 24.458 |
+| Qwen2 | 3200 Gb/s | 20.294 | 22.677 | 20.899 |
+| Qwen3-Coder | 800 Gb/s | 74.668 | 151.841 | 78.244 |
+| Qwen3-Coder | 1600 Gb/s | 56.740 | 96.718 | 59.045 |
+| Qwen3-Coder | 3200 Gb/s | 48.098 | 67.953 | 49.445 |
+| DeepSeek-V3 | 800 Gb/s | 49.488 | 105.917 | 52.010 |
+| DeepSeek-V3 | 1600 Gb/s | 35.689 | 63.979 | 37.178 |
+| DeepSeek-V3 | 3200 Gb/s | 28.767 | 42.095 | 29.762 |
 
-Unrounded values and exact raw-log paths are in `results.csv`. Qwen3.6 uses
-the shared DeepSeek 256-expert file distribution because no Qwen3.6 router
-trace is available.
+The superseded single-run Qwen2/Qwen3.6 rows remain in `results.csv` only for
+provenance. Reproduce all 135 end-to-end runs and rebuild this table with
+`bash tlos+baton/tlos2/reproduce_e2e_five_seed.sh all`; use the `check` action
+to verify an existing output tree against `e2e_five_seed_summary.csv`.
 
 ### 1D. Llama4 Maverick — partial
 

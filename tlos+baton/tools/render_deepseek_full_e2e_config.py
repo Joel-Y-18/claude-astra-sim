@@ -26,6 +26,8 @@ def main() -> int:
     parser.add_argument("--routes", type=Path, required=True)
     parser.add_argument("--weights", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--name-suffix", default="")
+    parser.add_argument("--routing-seed", type=lambda value: int(value, 0), default=0)
     args = parser.parse_args()
 
     moe = {
@@ -37,6 +39,7 @@ def main() -> int:
         "ep_comm_type": "p2p",
         "token_distribution": "file",
         "token_distribution_file": "distribution_files/traffic_matrix_256experts_per_iteration.json",
+        "routing_seed": args.routing_seed,
     }
     if args.variant == "legacy-minhop":
         # Independent per-destination shortest paths: no relay reuse, no
@@ -75,7 +78,7 @@ def main() -> int:
             f"-c{args.baton_exact_token_coalescing}"
         )
     else:
-        model_name = f"deepseek-v3-full-{args.variant}-b{args.batch}-s4k"
+        model_name = f"deepseek-v3-full-{args.variant}-b{args.batch}-s4k{args.name_suffix}"
 
     config = {
         "model": {

@@ -53,6 +53,7 @@ class TransformerMoe(Model):
         token_distribution: str = "uniform",      # "uniform" or "file"
         token_distribution_file: str = None,      # Path to traffic_matrix.json
         token_distribution_alpha: float = 100.0,  # Dirichlet alpha for "uniform"
+        routing_seed: int = 0,
         # EP routing parameters
         ep_routing: str = "direct",               # "direct" (default), "multi_hop", or "direct_piggyback"
         ep_routes_file: str = None,               # Path to pre-computed routes JSON
@@ -95,6 +96,7 @@ class TransformerMoe(Model):
         self.token_distribution = token_distribution
         self.token_distribution_file = token_distribution_file
         self.token_distribution_alpha = token_distribution_alpha
+        self.routing_seed = int(routing_seed)
         
         # EP routing parameters
         self.ep_routing = ep_routing
@@ -148,6 +150,7 @@ class TransformerMoe(Model):
                     token_distribution=token_distribution,
                     token_distribution_file=token_distribution_file,
                     token_distribution_alpha=token_distribution_alpha,
+                    routing_seed=routing_seed,
                     # EP routing parameters
                     ep_routing=ep_routing,
                     ep_routes_file=ep_routes_file,
