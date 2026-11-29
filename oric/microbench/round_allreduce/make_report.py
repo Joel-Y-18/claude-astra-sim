@@ -575,11 +575,13 @@ def write_numbers(groups, ar_by_size, add, tuning, path: Path) -> None:
         sml = mean([c["analytic"]["ra_steiner_max"][str(Smax)] / c["analytic"]["v55_max"] for c in g.cases])
         sfr = mean([c["analytic"]["ra_steiner_fractional"][str(Smax)] / c["analytic"]["v55_max"]
                     for c in g.cases])
-        s0 = mean([c["analytic"]["ra_steiner_max"]["0"] / c["analytic"]["v55_max"] for c in g.cases])
+        s0 = mean([c["analytic"]["ra_steiner_max"]["0"] / c["analytic"]["v55_max"] for c in g.cases
+                   if "0" in c["analytic"]["ra_steiner_max"]])
         vals[f"stSmax-{tag}"] = str(Smax)
         vals[f"stload-{tag}"] = f"{100 * (sml - 1):+.1f}\\%"
         vals[f"stfrac-{tag}"] = f"{100 * (sfr - 1):+.1f}\\%"
-        vals[f"stloadzero-{tag}"] = f"{100 * (s0 - 1):+.1f}\\%"
+        if s0 is not None:
+            vals[f"stloadzero-{tag}"] = f"{100 * (s0 - 1):+.1f}\\%"
         stmoe = mean([g.steiner_moe(c, Smax) for c in g.cases])
         vals[f"stmoe-{tag}"] = pct(stmoe, v5)
         v55_edges = mean([c["v55_records"][0]["total_edges"] for c in g.cases])

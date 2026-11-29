@@ -8,11 +8,11 @@
   "allreduce": true
  },
  "additivity": {
-  "checked": 90,
+  "checked": 108,
   "worst_rel_error": 0.004999516713384278
  },
  "cases": {
-  "main": 15,
+  "main": 21,
   "topk": 0,
   "uniform": 0
  },
