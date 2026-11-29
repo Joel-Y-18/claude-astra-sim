@@ -14,7 +14,8 @@ compute and combine) versus the number of all-reduce rounds $R$, top-$k=8$, reco
 traffic. Markers are means over three seeds, bands the min--max range. RA-V5.5 at $R$ uses
 the best of its first $R$ rounds; RA-Steiner at $R$ samples each token's tree from its
 $R{+}1$ rounds ($R=0$: one round with uniform prices, no all-reduce). Each panel has its own
-time axis.}
+time axis, focused on the switch, V5.5 and RA-V5.5; RA-Steiner points above it are clipped
+(its $R=0$ routing is 14--44\,\% slower than V5.5). The dotted line is the port-bandwidth bound.}
 \label{fig:total}
 \end{figure}
 

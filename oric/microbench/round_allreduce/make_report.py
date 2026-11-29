@@ -202,6 +202,7 @@ def fig_total_vs_rounds(groups: Dict[tuple, Agg], traffic: str, top_k: int, path
             allr = sorted(set(rr) | set(sr))
             ax.axhline(sw, color=C_SWITCH, lw=1.0, ls=(0, (4, 2)), zorder=1)
             ax.axhline(v5, color=C_V55, lw=1.2, zorder=2)
+            plotted = {"rav55": [], "steiner": []}
             for variant, color, rounds, marker in (("rav55", C_RAV55, rr, "o"),
                                                    ("steiner", C_STEINER, sr, "s")):
                 xs, ys, lo, hi = [], [], [], []
@@ -216,9 +217,16 @@ def fig_total_vs_rounds(groups: Dict[tuple, Agg], traffic: str, top_k: int, path
                         continue
                     a, b = spread(vals)
                     xs.append(R), ys.append(m), lo.append(a), hi.append(b)
+                plotted[variant] = ys
                 ax.fill_between(xs, lo, hi, color=color, alpha=0.15, lw=0, zorder=3)
                 ax.plot(xs, ys, color=color, lw=1.3, marker=marker, ms=3.2,
                         mec="white", mew=0.6, zorder=4)
+            # Focus each panel on the switch / V5.5 / RA-V5.5 region; RA-Steiner points far
+            # above it are clipped (stated in the caption).
+            low = min([pb, sw] + plotted["rav55"])
+            top = max([v5] + plotted["rav55"] + ([min(plotted["steiner"])] if plotted["steiner"] else []))
+            pad = 0.12 * (top - low)
+            ax.set_ylim(low - pad, top + 2 * pad)
             style_axis(ax, [r for r in allr if r in (0, 1, 2, 4, 8, 16, 32)])
             ax.set_title(f"{size} ranks, T={T}", pad=3)
             if i == len(sizes) - 1:
