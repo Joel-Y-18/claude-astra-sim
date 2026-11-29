@@ -5,9 +5,15 @@ rank exactly that missing global information, and re-running V5.5's own cost upd
 steers the next round's trees away from this call's hot links. Selecting the best round
 makes the method safe: the bottleneck load never exceeds V5.5's, and in practice it drops by
 \val{raload-16-1024} (16 ranks) and \val{raload-32-1024} (32 ranks) at $T=1024$ after 16
-rounds. Most of that arrives in the first 2--4 rounds, so $R\approx 2$--4 is the sweet spot
-for training-size batches. For small inference batches the rounds should be skipped, or
-amortised across calls by warm-starting the costs.
+rounds. Most of that arrives in the first 2--4 rounds, so $R\approx 2$--4 is the sweet spot.
+For small inference batches the relative routing gain is larger, but so is the relative cost
+of every round; once planning is charged (\S\ref{sec:planning}) the gain survives there only on
+32 ranks and only with GPU-speed planning. The natural way to avoid per-call rounds altogether
+is to run the rounds \emph{across} calls: each call routes with the costs updated from the
+previous call's all-reduced loads, which the count exchange of an online implementation can
+carry at no extra cost. This keeps V5.5's single planning pass and single all-reduce per call
+and should retain most of RA-V5.5's gain whenever the expert popularity is stable between
+iterations, as the paper reports; we have not simulated it.
 
 \paragraph{Why RA-Steiner lags.} Three effects compound. First, its first round uses uniform
 prices and ignores load altogether, while V5.5 already balances within a single pass with

@@ -155,6 +155,11 @@ the cost is exactly linear in $R$ because rounds are separated by the release ba
 
 \input{sections/results.tex}
 
+\section{Planning overhead and further analysis}
+\label{sec:planning}
+
+\input{sections/planning.tex}
+
 \section{Discussion}
 \label{sec:discussion}
 
@@ -179,10 +184,15 @@ identical cost per round and exact linearity in $R$ (Fig.~\ref{fig:arcost}).
 
 \paragraph{Caveats.}
 \begin{itemize}
-  \item \emph{Planning time is free.} The rounds' tree construction is charged zero time,
-        as V5.5's single planning pass is in the paper. An online implementation pays the
-        planning of every round on the critical path (about 0.1\,ms per round for 5{,}120
-        tokens at 1\,$\mu$s per token tree), which this study does not model.
+  \item \emph{Planning time is free in the simulations.} The rounds' tree construction is
+        charged zero time, as V5.5's single planning pass is in the paper. An online
+        implementation pays every round's planning on the critical path; \S\ref{sec:planning}
+        projects its effect (about 2.6\,ms per pass for 5{,}120 tokens in sequential C++,
+        about 8\,$\mu$s on a GPU).
+  \item \emph{V5.5 is simulated without an all-reduce.} Online V5.5 also needs one count
+        all-reduce, so the simulated comparison charges RA-V5.5 one all-reduce more than an
+        online comparison would; the projection of \S\ref{sec:planning} uses the online
+        accounting.
   \item \emph{Traffic provenance.} The expert popularity comes from the closest matrices
         in the repository, a measured 64-expert (Qwen2) profile and its 128-expert
         extrapolation, used one source row per rank. The paper's DeepSeek-V3 per-rank files
@@ -201,14 +211,16 @@ All code is in \code{oric/microbench/round\_allreduce/} on the local branch
 modified. \code{ra\_core.py} holds both RA variants, \code{ra\_traces.py} the all-reduce
 emission, trace writing and the ASTRA-sim runner, \code{run\_ra\_eval.py} the resumable
 driver, \code{run\_all.sh} the experiment matrix, \code{tune.py} the held-out tuning and
-\code{make\_report.py} the figures, tables and numbers of this report.
+\code{make\_report.py} the figures, tables and numbers of this report, and
+\code{extra\_analysis.py} the planner-only analyses of \S\ref{sec:planning}.
 
 \begin{verbatim}
 build/astra_analytical/build.sh -t congestion_aware
 cd oric/microbench/round_allreduce
 python tune.py --rounds 32 --etas 0.5 1.0 2.0 4.0 --eps 0.3 1.0 3.0 --sigmas 0.1 0.25
 WORK=/tmp/ra_work ./run_all.sh
-python make_report.py && (cd report && latexmk -pdf round_allreduce_report.tex)
+python extra_analysis.py && python make_report.py
+(cd report && latexmk -pdf round_allreduce_report.tex)
 \end{verbatim}
 
 \appendix

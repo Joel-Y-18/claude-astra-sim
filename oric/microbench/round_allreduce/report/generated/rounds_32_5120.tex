@@ -1,1 +1,14 @@
-% missing
+\begin{tabular}{@{}r r rrr rrr@{}}
+\toprule
+$R$ & all-reduce & \multicolumn{3}{c}{RA-V5.5} & \multicolumn{3}{c}{RA-Steiner} \\
+\cmidrule(lr){3-5}\cmidrule(l){6-8}
+ & ($\mu$s) & max load & MoE (ms) & total/switch & max load & MoE (ms) & total/switch \\
+\midrule
+0 & 0.0 & 5405 & 17.526 & 1.033 & & & \\
+1 & 4.3 & 5405 & 17.526 & 1.033 & & & \\
+2 & 8.7 & 5291 & 17.265 & 1.018 & & & \\
+4 & 17.3 & 5247 & 17.164 & 1.012 & 5823 & 18.484 & 1.090 \\
+8 & 34.6 & 5240 & 17.148 & 1.012 & & & \\
+16 & 69.3 & & & & 5524 & 17.723 & 1.048 \\
+\bottomrule
+\end{tabular}
