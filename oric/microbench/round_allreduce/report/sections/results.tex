@@ -1,0 +1,93 @@
+\subsection{Total completion time versus the number of rounds}
+
+Figure~\ref{fig:total} is the headline result: the completion time of one MoE block
+including all its all-reduce rounds, as a function of the number of rounds $R$, with V5.5
+(no rounds) and the ideal switch as horizontal references. Figure~\ref{fig:totalnorm} shows
+the same data normalised per seed to the switch. Table~\ref{tab:main} lists, for every
+configuration, the best $R$ of each variant and its gain over V5.5.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/total_vs_rounds.pdf}
+\caption{Total completion time (the $R$ four-phase all-reduces plus dispatch, expert
+compute and combine) versus the number of all-reduce rounds $R$, top-$k=8$, recorded
+traffic. Markers are means over three seeds, bands the min--max range. RA-V5.5 at $R$ uses
+the best of its first $R$ rounds; RA-Steiner at $R$ samples each token's tree from its
+$R{+}1$ rounds ($R=0$: one round with uniform prices, no all-reduce). Each panel has its own
+time axis.}
+\label{fig:total}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/total_vs_rounds_norm.pdf}
+\caption{The data of Fig.~\ref{fig:total} normalised per seed to the ideal switch.}
+\label{fig:totalnorm}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\input{generated/main_table.tex}
+\caption{Mean completion time over three seeds (top-$k=8$, recorded traffic). ``Best
+total'' is the minimum over the evaluated $R$ of the all-reduce time plus MoE-block time;
+the last two columns compare it with V5.5, which needs no rounds.}
+\label{tab:main}
+\end{table}
+
+\input{sections/results_text.tex}
+
+\subsection{Routing quality without the all-reduce cost}
+
+Figure~\ref{fig:moe} isolates the routing gain of RA-V5.5 from its communication cost: the
+MoE-block time of the routing chosen after $R$ rounds, as if the rounds were free.
+Figure~\ref{fig:load} shows the mechanism, the maximum directed-link load, for both
+variants.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/moe_vs_rounds.pdf}
+\caption{MoE-block time (no all-reduce cost) of RA-V5.5's routing after $R$ rounds,
+normalised per seed to the switch.}
+\label{fig:moe}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/link_load_vs_rounds.pdf}
+\caption{Maximum directed-link load (token copies on the busiest link) normalised to V5.5,
+versus the tree-building round. Thin dotted lines: the round's own routing. RA-V5.5 keeps
+the best round so far; RA-Steiner's per-round routings oscillate (every token best-responds
+to the same prices), while the sampled routing follows the time average (dashed).}
+\label{fig:load}
+\end{figure}
+
+\subsection{Where the time goes: all-reduces versus the main communication}
+
+Figure~\ref{fig:breakdown} splits the critical path into the all-reduce rounds, dispatch,
+expert compute and combine for the switch, V5.5, RA-V5.5 at $R=4$ and RA-Steiner at
+$R=16$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/breakdown.pdf}
+\caption{Critical-path breakdown (means over three seeds). Dispatch is simulated alone;
+expert compute is the busiest rank's FLOPs at 800\,TFLOP/s; combine is the remainder of the
+simulated MoE block; the all-reduce segment is the simulated time of the rounds.}
+\label{fig:breakdown}
+\end{figure}
+
+\input{sections/breakdown_text.tex}
+
+\subsection{Larger top-$k$ and the uniform-traffic control}
+\label{sec:secondary}
+
+\input{sections/secondary_text.tex}
+
+\begin{table}[H]
+\centering\small
+\input{generated/secondary_tables.tex}
+\caption{Completion time normalised to the switch (means over three seeds) for top-$k$ 10
+and 12 on recorded traffic and for top-$k$ 8 on uniform traffic, at fixed $R=4$ for RA-V5.5
+and $R=16$ for RA-Steiner.}
+\label{tab:secondary}
+\end{table}

@@ -1,0 +1,32 @@
+{
+ "figures": {
+  "total_vs_rounds": true,
+  "total_vs_rounds_norm": true,
+  "moe_vs_rounds": true,
+  "breakdown": true,
+  "link_load": true,
+  "allreduce": true
+ },
+ "additivity": {
+  "checked": 36,
+  "worst_rel_error": 0.0045541068426845355
+ },
+ "cases": {
+  "main": 6,
+  "topk": 0,
+  "uniform": 0
+ },
+ "ar_only_ms": {
+  "16": {
+   "1": 0.004174,
+   "2": 0.008338,
+   "3": 0.012502,
+   "4": 0.016666,
+   "6": 0.024994,
+   "8": 0.033322,
+   "12": 0.049978,
+   "16": 0.066634,
+   "32": 0.133258
+  }
+ }
+}
