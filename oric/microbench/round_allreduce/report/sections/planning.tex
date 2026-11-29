@@ -39,9 +39,9 @@ all-reduce.}
 \label{tab:plan}
 \end{table}
 
-With sequential planning (about 15\,\% of the MoE block per pass) no extra round ever pays
+With sequential planning (12--17\,\% of the MoE block per pass) no extra round ever pays
 off. With parallel CPU planning RA-V5.5 keeps a small gain mainly on 32 ranks. With GPU
-planning it keeps most of its advantage at training-size batches (about 1--2\,\%) but loses
+planning it keeps most of its advantage at training-size batches (0.6--1.9\,\%) but loses
 it for small 16-rank inference batches. Planning speed, not the all-reduce, decides whether
 round-allreduce is worth deploying.
 
@@ -56,8 +56,8 @@ for up to 64 all-reduces (16 and 32 ranks, $T=1024$, seed \code{0xdeadbeef}).
 \centering
 \includegraphics[width=\linewidth]{figures/steiner_long_horizon.pdf}
 \caption{Maximum link load relative to V5.5 over many rounds (planner only, no simulation).
-Individual RA-Steiner rounds stay 30--70\,\% above V5.5 (mostly above the plotted range)
-because every token best-responds to the same prices.}
+Individual RA-Steiner rounds are not shown: they stay 31--135\,\% above V5.5 because every
+token best-responds to the same prices.}
 \label{fig:steinerlong}
 \end{figure}
 
@@ -70,8 +70,9 @@ time average of its routings and the sampled routing actually used.}
 \end{table}
 
 The time average does fall below V5.5, but only after about 32 all-reduces and by less than
-1\,\%. The sampled routing that would actually be used stays 1--5\,\% above V5.5 even after
-64, because of the rounding noise at about a thousand copies per link. RA-V5.5 reaches
+1\,\%. The sampled routing that would actually be used is still 4.1\,\% (16 ranks) and 1.6\,\%
+(32 ranks) above V5.5 after 64, because of the rounding noise at about a thousand copies per
+link. RA-V5.5 reaches
 3--4\,\% below V5.5 within 8 rounds. RA-Steiner's trees also carry 4--6\,\% more token copies
 than V5.5's, since the perturbed, load-avoiding prices trade relaying overhead for balance
 while V5.5 minimises relaying first.

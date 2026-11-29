@@ -22,6 +22,7 @@ Each all-reduce is simulated as four phases on a BFS tree from rank 0
 | `run_all.sh` | the experiment matrix of the report |
 | `tune.py` | held-out tuning of the step parameters |
 | `make_report.py` | figures, tables and numbers for the LaTeX report |
+| `extra_analysis.py` | planner-only analyses: planning-overhead projection, long-horizon RA-Steiner, 64-rank projection |
 | `smoke_test.py`, `time_probe.py` | quick pipeline and timing checks |
 | `report/` | LaTeX source and the compiled report |
 
@@ -35,6 +36,7 @@ build/astra_analytical/build.sh -t congestion_aware      # once
 cd oric/microbench/round_allreduce
 python tune.py --rounds 32 --etas 0.5 1.0 2.0 4.0 --eps 0.3 1.0 3.0 --sigmas 0.1 0.25
 WORK=/tmp/ra_work ./run_all.sh                          # resumable
+python extra_analysis.py
 python make_report.py
 cd report && latexmk -pdf round_allreduce_report.tex
 ```

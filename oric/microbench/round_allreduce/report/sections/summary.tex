@@ -27,15 +27,15 @@ simulated as reduce, broadcast, ack and release messages on a BFS tree from rank
         relative to V5.5, and up to \val{stv55-16-64} for small batches on 16 ranks (on 32 ranks
         at $T=64$ it ties V5.5, \val{stv55-32-64}). Every token best-responds to the same
         prices, so individual rounds herd; only the average over rounds improves, at the slow rate
-        the theory predicts. Even after 64 rounds the routing actually used stays 1--5\,\% above
-        V5.5.
+        the theory predicts. Even after 64 rounds (planner only) the routing actually used stays
+        2--4\,\% above V5.5.
   \item \textbf{The ideal switch is a model, not a bound.} Against the strict port-bandwidth
         bound (no network with 100\,GB/s per rank can do better), the switch model is 0.2--2.2\,\%
         above, V5.5 1--20\,\% and RA-V5.5 0.3--16\,\%. RA-V5.5 is even faster than the switch
-        model on 16 ranks at $T=1024$.
+        model on 16 ranks at $T=1024$ and $T=5120$.
   \item \textbf{Planning cost decides deployment.} The simulations charge no planning time. With
         every round also paying a planning pass (and online V5.5 paying one), RA-V5.5 keeps
         0.6--1.9\,\% at training-size batches if planning runs on the GPU (about 8\,$\mu$s per
-        pass), a gain only where a pass is short with parallel CPU planning, and nothing with
-        sequential planning (about 15\,\% of the block per pass).
+        pass), at most 0.5\,\% there with 16-core CPU planning, and nothing with sequential
+        planning (12--17\,\% of the block per pass).
 \end{itemize}

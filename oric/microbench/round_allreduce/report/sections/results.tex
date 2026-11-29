@@ -11,11 +11,11 @@ configuration, the best $R$ of each variant and its gain over V5.5.
 \includegraphics[width=\linewidth]{figures/total_vs_rounds.pdf}
 \caption{Total completion time (the $R$ four-phase all-reduces plus dispatch, expert
 compute and combine) versus the number of all-reduce rounds $R$, top-$k=8$, recorded
-traffic. Markers are means over three seeds, bands the min--max range. RA-V5.5 at $R$ uses
+traffic. Markers are means over three seeds (one for 32 ranks at $T=5120$), bands the min--max range. RA-V5.5 at $R$ uses
 the best of its first $R$ rounds; RA-Steiner at $R$ samples each token's tree from its
 $R{+}1$ rounds ($R=0$: one round with uniform prices, no all-reduce). Each panel has its own
 time axis, focused on the switch, V5.5 and RA-V5.5; RA-Steiner points above it are clipped
-(its $R=0$ routing is 14--44\,\% slower than V5.5). The dotted line is the port-bandwidth bound.}
+(its $R=0$ routing is \val{st0-lo}--\val{st0-hi}\,\% slower than V5.5). The dotted line is the port-bandwidth bound.}
 \label{fig:total}
 \end{figure}
 
@@ -29,7 +29,8 @@ time axis, focused on the switch, V5.5 and RA-V5.5; RA-Steiner points above it a
 \begin{table}[H]
 \centering\small
 \input{generated/main_table.tex}
-\caption{Mean completion time over three seeds (top-$k=8$, recorded traffic). ``Best
+\caption{Mean completion time over three seeds (one for 32 ranks at $T=5120$; top-$k=8$,
+recorded traffic). ``Best
 total'' is the minimum over the evaluated $R$ of the all-reduce time plus MoE-block time;
 the last two columns compare it with V5.5, which needs no rounds.}
 \label{tab:main}
@@ -71,7 +72,7 @@ $R=16$.
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{figures/breakdown.pdf}
-\caption{Critical-path breakdown (means over three seeds). Dispatch is simulated alone;
+\caption{Critical-path breakdown (means over three seeds; one for 32 ranks at $T=5120$). Dispatch is simulated alone;
 expert compute is the busiest rank's FLOPs at 800\,TFLOP/s; combine is the remainder of the
 simulated MoE block; the all-reduce segment is the simulated time of the rounds.}
 \label{fig:breakdown}
@@ -87,8 +88,9 @@ simulated MoE block; the all-reduce segment is the simulated time of the rounds.
 \begin{table}[H]
 \centering\small
 \input{generated/secondary_tables.tex}
-\caption{Completion time normalised to the switch (means over three seeds) for top-$k$ 10
-and 12 on recorded traffic and for top-$k$ 8 on uniform traffic, at fixed $R=4$ for RA-V5.5
-and $R=16$ for RA-Steiner.}
+\caption{Top-$k$ 10 and 12 on recorded traffic and top-$k=8$ on synthetic uniform traffic
+(means over the listed seeds). Bound and V5.5 are relative to the switch; the last columns
+give each variant's best total over the evaluated rounds (RA-V5.5: $R\in\{1,2,4,8\}$,
+RA-Steiner: $R\in\{4,16\}$), all-reduces included, relative to V5.5.}
 \label{tab:secondary}
 \end{table}

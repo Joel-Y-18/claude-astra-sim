@@ -133,6 +133,9 @@ def scale_projection() -> dict:
     return out
 
 
+from make_report import spct  # noqa: E402
+
+
 def write_tables(data: dict) -> None:
     GEN.mkdir(parents=True, exist_ok=True)
     plan = data["planning"]
@@ -148,7 +151,7 @@ def write_tables(data: dict) -> None:
             if s["best_R"] == 1:
                 cells.append(r"$\pm0$ ($R{=}1$)")
             else:
-                cells.append(f"{s['net_pct']:+.1f}\\% ($R{{=}}{s['best_R']}$)")
+                cells.append(spct(s['net_pct']) + f" ($R{{=}}{s['best_R']}$)")
         lines.append(f"{size} & {T} & " + " & ".join(cells) + r" \\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     (GEN / "extra_planning.tex").write_text("\n".join(lines))
@@ -169,7 +172,7 @@ def write_tables(data: dict) -> None:
              "V5.5 max / mean link load & " + " & ".join(f"{sc[s]['v55_imbalance']:.3f}" for s in ("16", "32", "64")) + r" \\"]
     for R in ("2", "4", "8"):
         lines.append(f"RA-V5.5 max load, $R={R}$ & " + " & ".join(
-            f"{100*sc[s]['ra_reduction'][R]:+.1f}\\%" for s in ("16", "32", "64")) + r" \\")
+            spct(100*sc[s]['ra_reduction'][R]) for s in ("16", "32", "64")) + r" \\")
     lines.append("RA-V5.5 max / mean, $R=8$ & " + " & ".join(
         f"{sc[s]['ra_imbalance_R8']:.3f}" for s in ("16", "32", "64")) + r" \\")
     lines += [r"\bottomrule", r"\end{tabular}"]
@@ -184,11 +187,11 @@ def write_tables(data: dict) -> None:
         cells = []
         for s in ("16", "32"):
             row = st[s]["rows"][R]
-            cells += [f"{100*row['time_average']:+.1f}\\%", f"{100*row['sampled']:+.1f}\\%"]
+            cells += [spct(100*row['time_average']), spct(100*row['sampled'])]
         lines.append(f"{R} & " + " & ".join(cells) + r" \\")
     lines.append(r"\midrule")
-    lines.append("RA-V5.5, $R=8$ & \\multicolumn{2}{c}{" + f"{100*st['16']['ra_v55_best'][7]:+.1f}\\%" + "} & "
-                 "\\multicolumn{2}{c}{" + f"{100*st['32']['ra_v55_best'][7]:+.1f}\\%" + r"} \\")
+    lines.append("RA-V5.5, $R=8$ & \\multicolumn{2}{c}{" + spct(100*st['16']['ra_v55_best'][7]) + "} & "
+                 "\\multicolumn{2}{c}{" + spct(100*st['32']['ra_v55_best'][7]) + r"} \\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     (GEN / "extra_steiner.tex").write_text("\n".join(lines))
 
@@ -202,8 +205,6 @@ def plot_steiner(data: dict) -> None:
     for ax, size in zip(axes, ("16", "32")):
         rows = data["steiner"][size]["rows"]
         R = [r["R"] + 1 for r in rows]
-        ax.plot(R, [100 * r["round"] for r in rows], color=mr.C_STEINER, lw=0.7, alpha=0.5,
-                ls=(0, (2, 1.5)), label="RA-Steiner (per round)")
         ax.plot(R, [100 * r["sampled"] for r in rows], color=mr.C_STEINER, lw=1.3, label="RA-Steiner (sampled)")
         ax.plot(R, [100 * r["time_average"] for r in rows], color=mr.C_STEINER, lw=1.0,
                 ls=(0, (5, 2)), label="RA-Steiner (average)")
@@ -220,7 +221,7 @@ def plot_steiner(data: dict) -> None:
         ax.set_ylabel("max link load vs V5.5 (%)")
         ax.set_title(f"{size} ranks, T=1024", pad=3)
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=5, frameon=False)
+    fig.legend(handles, labels, loc="lower center", ncol=4, frameon=False)
     fig.tight_layout(rect=(0, 0.1, 1, 1))
     FIG.mkdir(parents=True, exist_ok=True)
     fig.savefig(FIG / "steiner_long_horizon.pdf")

@@ -431,8 +431,15 @@ def fmt(v, digits=3):
     return "--" if v is None else f"{v:.{digits}f}"
 
 
+def spct(v: float) -> str:
+    """Signed percentage with a typographic minus sign (valid in text mode and tables)."""
+    r = round(v, 1)
+    sign = "$-$" if r < 0 else ("$\\pm$" if r == 0 else "+")
+    return f"{sign}{abs(r):.1f}\\%"
+
+
 def pct(a, b):
-    return "--" if a is None or b is None else f"{100 * (a / b - 1):+.1f}\\%"
+    return "--" if a is None or b is None else spct(100 * (a / b - 1))
 
 
 def best_total(g: Agg, variant: str):
@@ -501,21 +508,30 @@ def rounds_table(groups, traffic, top_k, size, T) -> str:
     return "\n".join(rows)
 
 
-def secondary_table(groups, traffic, r_ra=4, r_st=16) -> str:
-    rows = [r"\begin{tabular}{@{}l rrr rrrr@{}}", r"\toprule",
-            r"Traffic & Ranks & $k$ & $T$ & Switch (ms) & V5.5 & RA-V5.5 & RA-Steiner \\",
-            r"\midrule"]
-    for key in sorted(k for k in groups if k[0] == traffic):
-        g = groups[key]
-        sw = mean([g.switch(c) for c in g.cases])
-        v5 = mean([g.v55(c) for c in g.cases])
-        ra = mean([g.total(c, "rav55", r_ra) for c in g.cases])
-        st = mean([g.total(c, "steiner", r_st) for c in g.cases])
-        rows.append(f"{traffic} & {key[1]} & {key[2]} & {key[3]} & {fmt(sw)} & "
-                    f"{fmt(v5 / sw if v5 else None)} & {fmt(ra / sw if ra else None)} & "
-                    f"{fmt(st / sw if st else None)} \\\\")
-    rows += [r"\bottomrule", r"\end{tabular}"]
-    return "\n".join(rows)
+def secondary_table(blocks) -> str:
+    """Best-R comparison for the top-k and uniform-traffic runs, one block per group."""
+    lines = [r"\begin{tabular}{@{}rrrr rrr rr rr@{}}", r"\toprule",
+             r"$k$ & Ranks & $T$ & Seeds & Switch & Bound & V5.5 & "
+             r"\multicolumn{2}{c}{RA-V5.5 best} & \multicolumn{2}{c}{RA-Steiner best} \\",
+             r"\cmidrule(lr){8-9}\cmidrule(l){10-11}",
+             r" & & & & (ms) & \multicolumn{2}{c}{(rel.\ switch)} & $R$ & vs.\ V5.5 & $R$ & vs.\ V5.5 \\"]
+    for title, groups in blocks:
+        if not groups:
+            continue
+        lines += [r"\midrule", rf"\multicolumn{{11}}{{@{{}}l}}{{\emph{{{title}}}}} \\"]
+        for key in sorted(groups, key=lambda k: (k[2], k[1], k[3])):
+            g = groups[key]
+            sw = mean([g.switch(c) for c in g.cases])
+            v5 = mean([g.v55(c) for c in g.cases])
+            pb = mean([port_bound_ms(c) for c in g.cases])
+            ra = best_total(g, "rav55")
+            st = best_total(g, "steiner")
+            lines.append(
+                f"{key[2]} & {key[1]} & {key[3]} & {g.seeds} & {fmt(sw)} & {pb / sw:.3f} & {v5 / sw:.3f} & "
+                f"{ra[0] if ra else '--'} & {pct(ra[1] if ra else None, v5)} & "
+                f"{st[0] if st else '--'} & {pct(st[1] if st else None, v5)} \\\\")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    return "\n".join(lines)
 
 
 def additivity(groups) -> dict:
@@ -537,7 +553,15 @@ def additivity(groups) -> dict:
     return {"checked": n, "worst_rel_error": worst}
 
 
-def write_numbers(groups, ar_by_size, add, tuning, path: Path) -> None:
+def v55_imbalance(g: "Agg") -> float:
+    return mean([c["v55_records"][0]["max_load"] / c["v55_records"][0]["mean_load"] for c in g.cases])
+
+
+def ra_load_change(g: "Agg", R: int) -> float:
+    return mean([c["analytic"]["ra_v55_max"][str(R)] / c["analytic"]["v55_max"] for c in g.cases]) - 1
+
+
+def write_numbers(groups, ar_by_size, add, tuning, path: Path, secondary=()) -> None:
     """Key numbers as \\val{key} macros used by the report text."""
     vals = {}
     for size, d in ar_by_size.items():
@@ -574,10 +598,13 @@ def write_numbers(groups, ar_by_size, add, tuning, path: Path) -> None:
         Rmax = max(rr)
         moe = mean([g.rav55_moe(c, Rmax) for c in g.cases])
         vals[f"raRmax-{tag}"] = str(Rmax)
+        vals[f"imb-{tag}"] = f"{v55_imbalance(g):.2f}"
+        if "8" in g.cases[0]["analytic"]["ra_v55_max"]:
+            vals[f"raload8-{tag}"] = spct(100 * ra_load_change(g, 8))
         vals[f"ramoe-{tag}"] = pct(moe, v5)
         vals[f"ramoesw-{tag}"] = pct(moe, sw)
         ml = mean([c["analytic"]["ra_v55_max"][str(Rmax)] / c["analytic"]["v55_max"] for c in g.cases])
-        vals[f"raload-{tag}"] = f"{100 * (ml - 1):+.1f}\\%"
+        vals[f"raload-{tag}"] = spct(100 * (ml - 1))
         sr = g.steiner_rounds(g.cases[0])
         Smax = max(sr)
         sml = mean([c["analytic"]["ra_steiner_max"][str(Smax)] / c["analytic"]["v55_max"] for c in g.cases])
@@ -586,10 +613,10 @@ def write_numbers(groups, ar_by_size, add, tuning, path: Path) -> None:
         s0 = mean([c["analytic"]["ra_steiner_max"]["0"] / c["analytic"]["v55_max"] for c in g.cases
                    if "0" in c["analytic"]["ra_steiner_max"]])
         vals[f"stSmax-{tag}"] = str(Smax)
-        vals[f"stload-{tag}"] = f"{100 * (sml - 1):+.1f}\\%"
-        vals[f"stfrac-{tag}"] = f"{100 * (sfr - 1):+.1f}\\%"
+        vals[f"stload-{tag}"] = spct(100 * (sml - 1))
+        vals[f"stfrac-{tag}"] = spct(100 * (sfr - 1))
         if s0 is not None:
-            vals[f"stloadzero-{tag}"] = f"{100 * (s0 - 1):+.1f}\\%"
+            vals[f"stloadzero-{tag}"] = spct(100 * (s0 - 1))
         stmoe = mean([g.steiner_moe(c, Smax) for c in g.cases])
         vals[f"stmoe-{tag}"] = pct(stmoe, v5)
         v55_edges = mean([c["v55_records"][0]["total_edges"] for c in g.cases])
@@ -608,14 +635,35 @@ def write_numbers(groups, ar_by_size, add, tuning, path: Path) -> None:
         for size, entry in tuning.get("sizes", {}).items():
             r = entry["ra_v55"].get("1.0")
             if r:
-                vals[f"tune-ra-{size}"] = f"{100 * (r['best_so_far'][7] / r['best_so_far'][0] - 1):+.1f}\\%"
+                vals[f"tune-ra-{size}"] = spct(100 * (r['best_so_far'][7] / r['best_so_far'][0] - 1))
             st = entry["ra_steiner"].get("eps=1.0,sigma=0.25")
             if st and r:
                 base = r["best_so_far"][0]
-                vals[f"tune-st8-{size}"] = f"{100 * (st['realized'][8] / base - 1):+.1f}\\%"
-                vals[f"tune-st32-{size}"] = f"{100 * (st['realized'][32] / base - 1):+.1f}\\%"
-                vals[f"tune-stfrac32-{size}"] = f"{100 * (st['fractional'][32] / base - 1):+.1f}\\%"
-                vals[f"tune-st0-{size}"] = f"{100 * (st['realized'][0] / base - 1):+.1f}\\%"
+                vals[f"tune-st8-{size}"] = spct(100 * (st['realized'][8] / base - 1))
+                vals[f"tune-st32-{size}"] = spct(100 * (st['realized'][32] / base - 1))
+                vals[f"tune-stfrac32-{size}"] = spct(100 * (st['fractional'][32] / base - 1))
+                vals[f"tune-st0-{size}"] = spct(100 * (st['realized'][0] / base - 1))
+    st0 = [mean([g.total(c, "steiner", 0) for c in g.cases]) / mean([g.v55(c) for c in g.cases]) - 1
+           for key, g in groups.items()
+           if key[0] == "file" and key[2] == 8 and 0 in g.steiner_rounds(g.cases[0])]
+    if st0:
+        vals["st0-lo"] = f"{100 * min(st0):.0f}"
+        vals["st0-hi"] = f"{100 * max(st0):.0f}"
+    for tag, sec_groups in secondary:
+        for (traffic, size, k, T), g in sec_groups.items():
+            name = f"{tag}-{k}-{size}-{T}"
+            sw = mean([g.switch(c) for c in g.cases])
+            v5 = mean([g.v55(c) for c in g.cases])
+            pb = mean([port_bound_ms(c) for c in g.cases])
+            vals[f"{name}-v5sw"] = pct(v5, sw)
+            vals[f"{name}-v5pb"] = pct(v5, pb)
+            vals[f"{name}-imb"] = f"{v55_imbalance(g):.2f}"
+            vals[f"{name}-raload8"] = spct(100 * ra_load_change(g, max(g.v55_rounds(g.cases[0]))))
+            for variant, short in (("rav55", "ra"), ("steiner", "st")):
+                best = best_total(g, variant)
+                if best:
+                    vals[f"{name}-{short}"] = pct(best[1], v5)
+                    vals[f"{name}-{short}R"] = str(best[0])
     lines = ["% generated by make_report.py"]
     for key, value in sorted(vals.items()):
         lines.append(f"\\expandafter\\def\\csname val@{key}\\endcsname{{{value}}}")
@@ -646,16 +694,13 @@ def main() -> int:
     for size in (16, 32):
         for T in (64, 256, 1024, 5120):
             (GEN / f"rounds_{size}_{T}.tex").write_text(rounds_table(groups, "file", 8, size, T))
-    sec = []
-    if topk:
-        sec.append(secondary_table(topk, "file"))
-    if uniform:
-        sec.append(secondary_table(uniform, "uniform"))
-    (GEN / "secondary_tables.tex").write_text("\n\n\\medskip\n\n".join(sec) if sec else "% none")
+    sec_blocks = [("Recorded traffic, larger top-$k$", topk), ("Uniform traffic, top-$k=8$", uniform)]
+    (GEN / "secondary_tables.tex").write_text(secondary_table(sec_blocks) if (topk or uniform) else "% none")
     add = additivity({**groups, **topk, **uniform})
     tuning_path = RESULTS / "tuning.json"
     tuning = json.loads(tuning_path.read_text()) if tuning_path.exists() else None
-    write_numbers(groups, ar_by_size, add, tuning, GEN / "numbers.tex")
+    write_numbers(groups, ar_by_size, add, tuning, GEN / "numbers.tex",
+                  secondary=[("topk", topk), ("unif", uniform)])
     summary = {"figures": made, "additivity": add,
                "cases": {"main": len(main_cases), "topk": sum(g.seeds for g in topk.values()),
                          "uniform": sum(g.seeds for g in uniform.values())},
