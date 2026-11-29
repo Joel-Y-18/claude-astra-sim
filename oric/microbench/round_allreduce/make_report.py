@@ -112,6 +112,40 @@ class Agg:
         return self._sim(c, f"steiner{R}_dispatch")
 
 
+_PORT_CACHE_FILE = RESULTS / "port_bounds.json"
+_PORT_CACHE: Dict[str, float] = (json.loads(_PORT_CACHE_FILE.read_text())
+                                 if _PORT_CACHE_FILE.exists() else {})
+
+
+def port_bound_ms(c: dict) -> float:
+    """Lower bound for any network with 100 GB/s per rank: a rank must receive all
+    its dispatch copies before its experts run and send the same number of combine
+    copies afterwards, so wall >= max_v (2 * in_v * B / 100 GB/s + compute_v)."""
+    name = c["case"]["name"]
+    if name in _PORT_CACHE:
+        return _PORT_CACHE[name]
+    import sys
+    sys.path.insert(0, str(HERE))
+    import numpy as np
+    import ra_core as rc
+    k = c["case"]
+    case = rc.Case(k["ep_size"], k["top_k"], k["tokens_per_rank"], k["seed"], traffic=k["traffic"])
+    picks = rc.sample_expert_picks(case)
+    dests = rc.destination_sets(case, picks)
+    apps = rc.expert_apps_per_rank(case, picks)
+    incoming = np.zeros(case.ep_size)
+    for src in range(case.ep_size):
+        for dset in dests[src]:
+            for v in dset:
+                incoming[v] += 1
+    per_app = 6 * case.hidden_size * case.intermediate_size / 800e12
+    bound = max(2 * incoming[v] * case.bytes_per_token / 100e9 + apps[v] * per_app
+                for v in range(case.ep_size)) * 1e3
+    _PORT_CACHE[name] = float(bound)
+    _PORT_CACHE_FILE.write_text(json.dumps(_PORT_CACHE, indent=1, sort_keys=True))
+    return float(bound)
+
+
 def mean(values):
     values = [v for v in values if v is not None]
     return statistics.fmean(values) if values else None
@@ -161,6 +195,8 @@ def fig_total_vs_rounds(groups: Dict[tuple, Agg], traffic: str, top_k: int, path
             norm = (lambda c, v: v / g.switch(c)) if normalized else (lambda c, v: v)
             sw = mean([norm(c, g.switch(c)) for c in g.cases])
             v5 = mean([norm(c, g.v55(c)) for c in g.cases])
+            pb = mean([norm(c, port_bound_ms(c)) for c in g.cases])
+            ax.axhline(pb, color=C_SWITCH, lw=0.9, ls=(0, (1, 1.5)), zorder=1)
             rr = sorted(set(g.v55_rounds(g.cases[0])) | {0})
             sr = g.steiner_rounds(g.cases[0])
             allr = sorted(set(rr) | set(sr))
@@ -190,10 +226,11 @@ def fig_total_vs_rounds(groups: Dict[tuple, Agg], traffic: str, top_k: int, path
             if j == 0:
                 ax.set_ylabel("time / switch" if normalized else "completion time (ms)")
     handles = [Line2D([], [], color=C_SWITCH, lw=1.0, ls=(0, (4, 2)), label="Ideal switch"),
+               Line2D([], [], color=C_SWITCH, lw=0.9, ls=(0, (1, 1.5)), label="Port-bandwidth bound"),
                Line2D([], [], color=C_V55, lw=1.2, label="V5.5 (no rounds)"),
                Line2D([], [], color=C_RAV55, lw=1.3, marker="o", ms=3.2, label="RA-V5.5"),
                Line2D([], [], color=C_STEINER, lw=1.3, marker="s", ms=3.2, label="RA-Steiner")]
-    fig.legend(handles=handles, loc="upper center", ncol=4, frameon=False,
+    fig.legend(handles=handles, loc="upper center", ncol=5, frameon=False,
                bbox_to_anchor=(0.5, 1.0))
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     fig.savefig(path)
@@ -401,19 +438,20 @@ def best_total(g: Agg, variant: str):
 
 
 def main_table(groups, traffic, top_k) -> str:
-    lines = [r"\begin{tabular}{@{}rr r r rr rr rr@{}}", r"\toprule",
-             r"Ranks & $T$ & Switch & V5.5 & \multicolumn{2}{c}{RA-V5.5 best total} & "
+    lines = [r"\begin{tabular}{@{}rr r r r rr rr rr@{}}", r"\toprule",
+             r"Ranks & $T$ & Bound & Switch & V5.5 & \multicolumn{2}{c}{RA-V5.5 best total} & "
              r"\multicolumn{2}{c}{RA-Steiner best total} & \multicolumn{2}{c}{vs.\ V5.5} \\",
-             r"\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(l){9-10}",
-             r" & & (ms) & (ms) & $R$ & (ms) & $R$ & (ms) & RA-V5.5 & RA-Steiner \\", r"\midrule"]
+             r"\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(l){10-11}",
+             r" & & (ms) & (ms) & (ms) & $R$ & (ms) & $R$ & (ms) & RA-V5.5 & RA-Steiner \\", r"\midrule"]
     for key in sorted(k for k in groups if k[0] == traffic and k[2] == top_k):
         g = groups[key]
         sw = mean([g.switch(c) for c in g.cases])
         v5 = mean([g.v55(c) for c in g.cases])
         ra = best_total(g, "rav55")
         st = best_total(g, "steiner")
+        pb = mean([port_bound_ms(c) for c in g.cases])
         lines.append(
-            f"{key[1]} & {key[3]} & {fmt(sw)} & {fmt(v5)} & {ra[0] if ra else '--'} & "
+            f"{key[1]} & {key[3]} & {fmt(pb)} & {fmt(sw)} & {fmt(v5)} & {ra[0] if ra else '--'} & "
             f"{fmt(ra[1] if ra else None)} & {st[0] if st else '--'} & {fmt(st[1] if st else None)} & "
             f"{pct(ra[1] if ra else None, v5)} & {pct(st[1] if st else None, v5)} \\\\")
     lines += [r"\bottomrule", r"\end{tabular}"]
@@ -512,6 +550,10 @@ def write_numbers(groups, ar_by_size, add, tuning, path: Path) -> None:
         vals[f"switch-{tag}"] = fmt(sw)
         vals[f"v55-{tag}"] = fmt(v5)
         vals[f"v55sw-{tag}"] = pct(v5, sw)
+        pb = mean([port_bound_ms(c) for c in g.cases])
+        vals[f"bound-{tag}"] = fmt(pb)
+        vals[f"swbound-{tag}"] = pct(sw, pb)
+        vals[f"v55bound-{tag}"] = pct(v5, pb)
         for name, variant in (("ra", "rav55"), ("st", "steiner")):
             best = best_total(g, variant)
             if best:
@@ -519,6 +561,7 @@ def write_numbers(groups, ar_by_size, add, tuning, path: Path) -> None:
                 vals[f"{name}-{tag}"] = fmt(best[1])
                 vals[f"{name}v55-{tag}"] = pct(best[1], v5)
                 vals[f"{name}sw-{tag}"] = pct(best[1], sw)
+                vals[f"{name}bound-{tag}"] = pct(best[1], pb)
         rr = g.v55_rounds(g.cases[0])
         Rmax = max(rr)
         moe = mean([g.rav55_moe(c, Rmax) for c in g.cases])

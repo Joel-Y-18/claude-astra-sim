@@ -23,8 +23,19 @@ lookahead trees (\val{sttax-16-1024} more token copies), which costs bandwidth d
 theory variant does converge, but it needs either many more rounds than are affordable per
 call, or the within-round, per-source load awareness that V5.5's counters provide.
 
-\paragraph{The ideal switch is a model, not a bound.} The switch baseline sends each
-source's tokens for a destination as aggregated 1{,}000\,KiB packets with random queue order
-(the paper's model). At training-size batches a well-balanced expander routing with
-per-token messages can finish slightly earlier than it, which is why RA-V5.5 is below the
-switch line at $T=1024$ on 16 ranks.
+\paragraph{The ideal switch is a model, not a bound.} The switch baseline is ideal in
+capacity (full bisection, no bandwidth tax) but it is simulated at packet level: each
+source's tokens for a destination form one aggregated message, cut into 1{,}000\,KiB packets
+(14\,KiB at $T\le256$) that are queued in random order at every link and stored and
+forwarded by the switch. Its dispatch therefore finishes several per cent above its own
+port limit (5--9\,\% on 16 ranks at $T=1024$), while the expander's per-token messages,
+queued first-in-first-out on eight independent links per rank, finish within 0.05\,\% of the
+busiest link's load divided by its bandwidth. A strict reference is the port-bandwidth bound
+(dotted line in Fig.~\ref{fig:total}, ``Bound'' column in Table~\ref{tab:main}): every rank
+must receive all its dispatch copies before its experts run and send as many combine copies
+afterwards through 100\,GB/s, so no network with 100\,GB/s per rank can finish the block
+faster than $\max_v(2\,\mathit{in}_v B/100\,\mathrm{GB/s}+\mathit{compute}_v)$. The switch
+model sits \val{swbound-16-1024} above that bound on 16 ranks at $T=1024$, and RA-V5.5 only
+\val{rabound-16-1024}, which is why it finishes before the switch there. With small batches
+the bound is far out of the expanders' reach (V5.5 is \val{v55bound-32-64} above it on 32
+ranks at $T=64$).

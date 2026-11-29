@@ -46,11 +46,14 @@ per token copy), expert intermediate size 2{,}048, four experts per rank (64 and
 experts), top-$k=8$ (top-$k$ 10 and 12 in \S\ref{sec:secondary}), and $T\in\{64,256,1024,5120\}$
 tokens per rank (64 and 256 are inference batches, 1{,}024 and 5{,}120 training-size
 batches; 5{,}120 is the paper's training size). Expert choices are sampled with the
-generator's own sampler from a recorded traffic matrix: the closest files available in
-this repository, \code{tlos+baton/mlsynth/distribution\_files/traffic\_matrix\_64experts\_per\_iteration.json}
-(16 ranks) and \code{traffic\_matrix\_128experts.json} (32 ranks), used as-is (popularity
-row $s \bmod$ rows, one random permutation of the expert columns per call). They are not the
-paper's exact per-rank files, which live in the private MLSynth repository. Every policy
+generator's own sampler from the closest traffic matrices available in this repository,
+used as-is (popularity row $s \bmod$ rows, one random permutation of the expert columns per
+call): \code{traffic\_matrix\_64experts\_per\_iteration.json} for 16 ranks, the measured
+64-expert demand profile that the repository's TLOS2 notes attribute to Qwen2, and
+\code{traffic\_matrix\_128experts.json} for 32 ranks, its extrapolation to 128 experts (both
+under \code{tlos+baton/mlsynth/distribution\_files/}). The paper's 32-rank file is built
+from the same 128-expert matrix by summing groups of four source rows; the paper's exact
+per-rank files live in the private MLSynth repository and were not used. Every policy
 routes \emph{identical tokens}: the expert choices are sampled once per case and passed to
 all routers. Three seeds per configuration (the paper's \code{0xdeadbeef},
 \code{0xcafebabe}, \code{0x12345678}).
@@ -180,9 +183,10 @@ identical cost per round and exact linearity in $R$ (Fig.~\ref{fig:arcost}).
         as V5.5's single planning pass is in the paper. An online implementation pays the
         planning of every round on the critical path (about 0.1\,ms per round for 5{,}120
         tokens at 1\,$\mu$s per token tree), which this study does not model.
-  \item \emph{Traffic provenance.} The recorded matrices are the closest available
-        (same family as the paper's DeepSeek-V3 traffic) but not the paper's per-rank
-        files; absolute V5.5-versus-switch gaps therefore differ slightly from the paper.
+  \item \emph{Traffic provenance.} The expert popularity comes from the closest matrices
+        in the repository, a measured 64-expert (Qwen2) profile and its 128-expert
+        extrapolation, used one source row per rank. The paper's DeepSeek-V3 per-rank files
+        were not available, so absolute V5.5-versus-switch gaps differ from the paper's.
   \item \emph{The all-reduce is uncontended.} It runs before the dispatch, so it never
         competes with token traffic; its cost is latency-dominated (eight 500\,ns hops
         per round).

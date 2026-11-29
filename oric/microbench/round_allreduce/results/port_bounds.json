@@ -1,0 +1,17 @@
+{
+ "ep16_file_K8_T1024_seed12345678": 3.0163723878399997,
+ "ep16_file_K8_T1024_seedcafebabe": 3.09387395072,
+ "ep16_file_K8_T1024_seeddeadbeef": 2.9926617907199997,
+ "ep16_file_K8_T256_seed12345678": 0.75475255296,
+ "ep16_file_K8_T256_seedcafebabe": 0.7675838464,
+ "ep16_file_K8_T256_seeddeadbeef": 0.75854184448,
+ "ep16_file_K8_T64_seed12345678": 0.19091881983999998,
+ "ep16_file_K8_T64_seedcafebabe": 0.19557285887999998,
+ "ep16_file_K8_T64_seeddeadbeef": 0.19248545792,
+ "ep32_file_K8_T256_seed12345678": 0.8685551616,
+ "ep32_file_K8_T256_seedcafebabe": 0.8706126643200001,
+ "ep32_file_K8_T256_seeddeadbeef": 0.8292102963200001,
+ "ep32_file_K8_T64_seed12345678": 0.21630156800000003,
+ "ep32_file_K8_T64_seedcafebabe": 0.22503391232,
+ "ep32_file_K8_T64_seeddeadbeef": 0.21394358272
+}
