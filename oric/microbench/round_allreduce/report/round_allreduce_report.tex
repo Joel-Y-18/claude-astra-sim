@@ -18,6 +18,13 @@
 
 \input{generated/numbers.tex}
 \newcommand{\val}[1]{\ifcsname val@#1\endcsname\csname val@#1\endcsname\else\textbf{??}\fi}
+% \uval: the same number without a leading "+", for "X above ..." phrasing
+\makeatletter
+\def\uval@strip#1#2\relax{\ifx+#1\else#1\fi#2}
+\newcommand{\uval}[1]{\ifcsname val@#1\endcsname
+  \expandafter\expandafter\expandafter\uval@strip\csname val@#1\endcsname\relax
+  \else\textbf{??}\fi}
+\makeatother
 \newcommand{\code}[1]{\texttt{#1}}
 
 \title{Round-allreduce routing for MoE dispatch on direct-connect expanders:\\

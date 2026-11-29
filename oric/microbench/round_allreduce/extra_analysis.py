@@ -150,6 +150,8 @@ def write_tables(data: dict) -> None:
             s = row[scenario]
             if s["best_R"] == 1:
                 cells.append(r"$\pm0$ ($R{=}1$)")
+            elif abs(s["net_pct"]) < 0.05:   # break-even: the extra rounds just pay for themselves
+                cells.append(f"$\\approx0$ ($R{{=}}{s['best_R']}$)")
             else:
                 cells.append(spct(s['net_pct']) + f" ($R{{=}}{s['best_R']}$)")
         lines.append(f"{size} & {T} & " + " & ".join(cells) + r" \\")

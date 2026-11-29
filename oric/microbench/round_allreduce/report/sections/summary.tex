@@ -21,7 +21,9 @@ simulated as reduce, broadcast, ack and release messages on a BFS tree from rank
         $T=64$, 256, 1{,}024 and 5{,}120). Completion time is U-shaped in the number of rounds,
         with the optimum at 2--4 rounds (8 on 16 ranks at $T=5120$): the busiest link gets lighter
         quickly (by 2--5\,\% at training-size batches, up to 18\,\% for 64-token batches) and
-        then flattens, while the all-reduce cost keeps growing linearly.
+        then flattens, while the all-reduce cost keeps growing linearly. On 16 ranks the
+        busiest link ends within 0.3--0.6\,\% of the floor that no routing can beat
+        ($T\ge256$).
   \item \textbf{RA-Steiner never beats V5.5.} Its best totals are \val{stv55-16-1024} and
         \val{stv55-32-1024} at $T=1024$ and \val{stv55-16-5120}/\val{stv55-32-5120} at $T=5120$
         relative to V5.5, and up to \val{stv55-16-64} for small batches on 16 ranks (on 32 ranks
@@ -29,6 +31,11 @@ simulated as reduce, broadcast, ack and release messages on a BFS tree from rank
         prices, so individual rounds herd; only the average over rounds improves, at the slow rate
         the theory predicts. Even after 64 rounds (planner only) the routing actually used stays
         2--4\,\% above V5.5.
+  \item \textbf{The ranking holds for larger top-$k$ and for uniform traffic.} With top-$k$
+        10 and 12 the trees reach more ranks and the loads are more even, so RA-V5.5's gain
+        shrinks to 0.2--1.6\,\%. On uniform traffic, which V5.5's costs were trained on, it is
+        0.6--2.4\,\%, about as large as on the recorded traffic. RA-Steiner is 3--12\,\% slower
+        than V5.5 in all twelve of these configurations.
   \item \textbf{The ideal switch is a model, not a bound.} Against the strict port-bandwidth
         bound (no network with 100\,GB/s per rank can do better), the switch model is 0.2--2.2\,\%
         above, V5.5 1--20\,\% and RA-V5.5 0.3--16\,\%. RA-V5.5 is even faster than the switch

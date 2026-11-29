@@ -146,6 +146,42 @@ def port_bound_ms(c: dict) -> float:
     return float(bound)
 
 
+_FLOOR_CACHE_FILE = RESULTS / "link_floors.json"
+_FLOOR_CACHE: Dict[str, float] = (json.loads(_FLOOR_CACHE_FILE.read_text())
+                                  if _FLOOR_CACHE_FILE.exists() else {})
+
+
+def link_floor(c: dict, degree: int = 8) -> float:
+    """Lower bound on the busiest directed link's load (token copies) for any routing:
+    every copy destined to rank v enters v through one of its `degree` incoming links."""
+    name = c["case"]["name"]
+    if name in _FLOOR_CACHE:
+        return _FLOOR_CACHE[name]
+    import sys
+    sys.path.insert(0, str(HERE))
+    import numpy as np
+    import ra_core as rc
+    k = c["case"]
+    case = rc.Case(k["ep_size"], k["top_k"], k["tokens_per_rank"], k["seed"], traffic=k["traffic"])
+    dests = rc.destination_sets(case, rc.sample_expert_picks(case))
+    incoming = np.zeros(case.ep_size)
+    for src in range(case.ep_size):
+        for dset in dests[src]:
+            for v in dset:
+                incoming[v] += 1
+    _FLOOR_CACHE[name] = float(incoming.max() / degree)
+    _FLOOR_CACHE_FILE.write_text(json.dumps(_FLOOR_CACHE, indent=1, sort_keys=True))
+    return _FLOOR_CACHE[name]
+
+
+def floor_gaps(g: "Agg", R: int = 8):
+    """(V5.5, RA-V5.5 after min(R, max evaluated) rounds) busiest link relative to the floor."""
+    R = min(R, max(g.v55_rounds(g.cases[0])))
+    v5 = mean([c["analytic"]["v55_max"] / link_floor(c) for c in g.cases]) - 1
+    ra = mean([c["analytic"]["ra_v55_max"][str(R)] / link_floor(c) for c in g.cases]) - 1
+    return v5, ra
+
+
 def mean(values):
     values = [v for v in values if v is not None]
     return statistics.fmean(values) if values else None
@@ -433,9 +469,10 @@ def fmt(v, digits=3):
 
 def spct(v: float) -> str:
     """Signed percentage with a typographic minus sign (valid in text mode and tables)."""
-    r = round(v, 1)
+    digits = 2 if round(v, 1) == 0 else 1   # keep the sign of small non-zero changes visible
+    r = round(v, digits)
     sign = "$-$" if r < 0 else ("$\\pm$" if r == 0 else "+")
-    return f"{sign}{abs(r):.1f}\\%"
+    return f"{sign}{abs(r):.{digits}f}\\%"
 
 
 def pct(a, b):
@@ -599,6 +636,10 @@ def write_numbers(groups, ar_by_size, add, tuning, path: Path, secondary=()) -> 
         moe = mean([g.rav55_moe(c, Rmax) for c in g.cases])
         vals[f"raRmax-{tag}"] = str(Rmax)
         vals[f"imb-{tag}"] = f"{v55_imbalance(g):.2f}"
+        if T <= 1024:
+            fv, fr = floor_gaps(g)
+            vals[f"floorv5-{tag}"] = spct(100 * fv)
+            vals[f"floorra-{tag}"] = spct(100 * fr)
         if "8" in g.cases[0]["analytic"]["ra_v55_max"]:
             vals[f"raload8-{tag}"] = spct(100 * ra_load_change(g, 8))
         vals[f"ramoe-{tag}"] = pct(moe, v5)
@@ -623,6 +664,7 @@ def write_numbers(groups, ar_by_size, add, tuning, path: Path, secondary=()) -> 
         st_edges = mean([statistics.fmean(r["total_edges"] for r in c["steiner_records"]) for c in g.cases])
         st0_edges = mean([c["steiner_records"][0]["total_edges"] for c in g.cases])
         vals[f"sttax-{tag}"] = pct(st_edges, v55_edges)
+        vals[f"sttaxabs-{tag}"] = f"{abs(100 * (st_edges / v55_edges - 1)):.1f}\\%"
         vals[f"sttaxzero-{tag}"] = pct(st0_edges, v55_edges)
         ra_moe_best = mean([min(g.rav55_moe(c, R) for R in rr) for c in g.cases])
         ar_share = mean([g.ar[4] / (g.ar[4] + g.rav55_moe(c, 4)) for c in g.cases]) if 4 in g.ar and 4 in rr else None
@@ -657,7 +699,11 @@ def write_numbers(groups, ar_by_size, add, tuning, path: Path, secondary=()) -> 
             pb = mean([port_bound_ms(c) for c in g.cases])
             vals[f"{name}-v5sw"] = pct(v5, sw)
             vals[f"{name}-v5pb"] = pct(v5, pb)
+            vals[f"{name}-swpb"] = pct(sw, pb)
             vals[f"{name}-imb"] = f"{v55_imbalance(g):.2f}"
+            fv, fr = floor_gaps(g)
+            vals[f"{name}-floorv5"] = spct(100 * fv)
+            vals[f"{name}-floorra"] = spct(100 * fr)
             vals[f"{name}-raload8"] = spct(100 * ra_load_change(g, max(g.v55_rounds(g.cases[0]))))
             for variant, short in (("rav55", "ra"), ("steiner", "st")):
                 best = best_total(g, variant)

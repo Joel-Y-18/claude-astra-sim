@@ -1,4 +1,28 @@
-Table~\ref{tab:secondary} repeats the comparison at fixed round counts for top-$k$ 10 and
-12 on the recorded traffic, and for top-$k=8$ on synthetic uniform traffic, the
-distribution V5.5's offline costs were trained on. With uniform traffic V5.5's offline
-table is already matched to the workload, so RA-V5.5 has less to correct.
+Table~\ref{tab:secondary} repeats the comparison for top-$k$ 10 and 12 on the recorded
+traffic and for top-$k=8$ on synthetic uniform traffic, the distribution V5.5's offline
+costs were trained on (three seeds at $T=256$, one at $T=1024$).
+
+\paragraph{Larger top-$k$.} With more experts per token every multicast tree reaches more
+ranks and the link loads even out: on 32 ranks at $T=256$ V5.5's busiest link carries
+\val{imb-32-256}, \val{topk-10-32-256-imb} and \val{topk-12-32-256-imb} times the mean link
+load at top-$k$ 8, 10 and 12, and V5.5's distance to the port bound shrinks from
+\uval{v55bound-32-256} to \uval{topk-10-32-256-v5pb} and \uval{topk-12-32-256-v5pb}. With less
+imbalance left, eight RA-V5.5 rounds lower the bottleneck by less (\val{raload8-32-256},
+\val{topk-10-32-256-raload8} and \val{topk-12-32-256-raload8}), and RA-V5.5's best total is
+0.2--1.6\,\% below V5.5 instead of 0.7--2.7\,\% at top-$k=8$ (same batch sizes). It still
+beats V5.5 in all eight configurations. RA-Steiner stays 3.1--12.0\,\% slower than V5.5,
+most for 16-rank inference batches.
+
+\paragraph{Uniform traffic.} The control rules out that RA-V5.5 merely corrects a mismatch
+between V5.5's training traffic and the recorded traffic. On uniform traffic, the
+distribution V5.5's offline costs were trained on, its gain is of the same size:
+\val{unif-8-16-256-ra} and \val{unif-8-32-256-ra} at $T=256$, \val{unif-8-16-1024-ra} and
+\val{unif-8-32-1024-ra} at $T=1024$ (16 and 32 ranks), against 0.7--2.7\,\% on recorded
+traffic. Every call is a random sample whose busiest links differ from the average that the
+offline table encodes, and without hot ranks the link floor is low, so V5.5's busiest link
+sits further above it (\uval{unif-8-16-256-floorv5} and \uval{unif-8-32-256-floorv5} at
+$T=256$). Eight rounds bring it to \uval{unif-8-16-256-floorra} on 16 ranks but only
+\uval{unif-8-32-256-floorra} on 32 ranks, where relaying again limits the gain. RA-Steiner is
+again 4.7--7.7\,\% slower than V5.5. On 16 ranks at $T=1024$ even V5.5 beats the switch
+model (\val{unif-8-16-1024-v5sw}), which is \uval{unif-8-16-1024-swpb} above the port bound
+there.

@@ -3,9 +3,17 @@ frozen. A real call has its own hot destinations, and the source-private counter
 the load that other sources put on a link. One all-reduce of the per-link loads gives every
 rank exactly that missing global information, and re-running V5.5's own cost update on it
 steers the next round's trees away from this call's hot links. Selecting the best round
-makes the method safe: the bottleneck load never exceeds V5.5's, and in practice it drops by
+makes the method safe: the bottleneck load never exceeds V5.5's, and in practice it changes by
 \val{raload-16-1024} (16 ranks) and \val{raload-32-1024} (32 ranks) at $T=1024$ after 16
 rounds. Most of that arrives in the first 2--4 rounds, so $R\approx 2$--4 is the sweet spot.
+How much room there is can be measured against a floor that no routing can beat: every copy
+destined to rank $v$ enters $v$ through one of its eight incoming links, so the busiest link
+carries at least $\max_v \mathit{in}_v/8$ copies. At $T=1024$ V5.5's busiest link is
+\uval{floorv5-16-1024} (16 ranks) and \uval{floorv5-32-1024} (32 ranks) above this floor;
+after eight RA-V5.5 rounds it is \uval{floorra-16-1024} and \uval{floorra-32-1024}. On 16 ranks
+RA-V5.5 is thus essentially optimal for the bottleneck link, which also caps its gain at a
+few per cent; on 32 ranks, where the trees need about 8\,\% extra relayed copies
+(Table~\ref{tab:scale}), a gap remains.
 For small inference batches the relative routing gain is larger, but so is the relative cost
 of every round; once planning is charged (\S\ref{sec:planning}) the gain survives there only on
 32 ranks and only with GPU-speed planning. The natural way to avoid per-call rounds altogether
@@ -17,15 +25,15 @@ iterations, as the paper reports; we have not simulated it.
 
 \paragraph{Why RA-Steiner lags.} Three effects compound. First, its first round uses uniform
 prices and ignores load altogether, while V5.5 already balances within a single pass with
-its counters: the first-round bottleneck is \val{stloadzero-16-1024} above V5.5's
+its counters: the first-round bottleneck is \uval{stloadzero-16-1024} above V5.5's
 (16 ranks, $T=1024$). Second, every token best-responds to the same prices, so the per-round
 routings herd onto the links that were cheap in the previous round (Fig.~\ref{fig:load}).
 Only the time average improves, at the $O(\omega\ln m/\varepsilon^2)$ rate the feasibility
 study derived, and Klein and Young's lower bound says no black-box price method can do
 fundamentally better. Third, randomised rounding adds noise that matters at small batches
-(the sampled routing at $T=64$ is \val{stload-16-64} above V5.5 while its time average is
+(the sampled routing at $T=64$ is \uval{stload-16-64} above V5.5 while its time average is
 \val{stfrac-16-64}). The perturbed and load-avoiding Steiner trees are also larger than V5.5's
-lookahead trees (\val{sttax-16-1024} more token copies), which costs bandwidth directly. The
+lookahead trees (\val{sttaxabs-16-1024} more token copies), which costs bandwidth directly. The
 theory variant does converge, but it needs either many more rounds than are affordable per
 call, or the within-round, per-source load awareness that V5.5's counters provide.
 
@@ -41,7 +49,7 @@ busiest link's load divided by its bandwidth at $T\ge1024$. A strict reference i
 must receive all its dispatch copies before its experts run and send as many combine copies
 afterwards through 100\,GB/s, so no network with 100\,GB/s per rank can finish the block
 faster than $\max_v(2\,\mathit{in}_v B/100\,\mathrm{GB/s}+\mathit{compute}_v)$. The switch
-model sits \val{swbound-16-1024} above that bound on 16 ranks at $T=1024$, and RA-V5.5 only
-\val{rabound-16-1024}, which is why it finishes before the switch there. With small batches
-the bound is far out of the expanders' reach (V5.5 is \val{v55bound-32-64} above it on 32
+model sits \uval{swbound-16-1024} above that bound on 16 ranks at $T=1024$, and RA-V5.5 only
+\uval{rabound-16-1024}, which is why it finishes before the switch there. With small batches
+the bound is far out of the expanders' reach (V5.5 is \uval{v55bound-32-64} above it on 32
 ranks at $T=64$).

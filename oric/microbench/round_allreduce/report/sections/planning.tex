@@ -33,7 +33,8 @@ gains, choosing the best $R$ for every implementation.
 \input{generated/extra_planning.tex}
 \caption{Projected completion-time change of RA-V5.5 relative to online V5.5 (both charged
 their planning passes and all-reduces), at the best number of rounds. ``$\pm0$ ($R{=}1$)''
-means no extra round pays off, so RA-V5.5 degenerates to V5.5. ``Free planning'' charges only
+means no extra round pays off, so RA-V5.5 degenerates to V5.5; ``$\approx0$'' marks a
+break-even. ``Free planning'' charges only
 the all-reduces; it differs from Table~\ref{tab:main} because online V5.5 also pays one
 all-reduce.}
 \label{tab:plan}
@@ -72,10 +73,11 @@ time average of its routings and the sampled routing actually used.}
 The time average does fall below V5.5, but only after about 32 all-reduces and by less than
 1\,\%. The sampled routing that would actually be used is still 4.1\,\% (16 ranks) and 1.6\,\%
 (32 ranks) above V5.5 after 64, because of the rounding noise at about a thousand copies per
-link. RA-V5.5 reaches
-3--4\,\% below V5.5 within 8 rounds. RA-Steiner's trees also carry 4--6\,\% more token copies
-than V5.5's, since the perturbed, load-avoiding prices trade relaying overhead for balance
-while V5.5 minimises relaying first.
+link. RA-V5.5 reaches 3--4\,\% below V5.5 within 8 rounds. Averaged over these 65 rounds,
+RA-Steiner's trees also carry 4.7\,\% (16 ranks) and 5.7\,\% (32 ranks) more token copies
+than V5.5's, more than over the first 17 rounds (\S\ref{sec:results}): the perturbed,
+load-avoiding prices increasingly trade relaying overhead for balance, while V5.5 minimises
+relaying first.
 
 \subsection{What to expect at 64 ranks}
 
