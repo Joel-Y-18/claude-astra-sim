@@ -539,6 +539,16 @@ def write_numbers(groups, ar_by_size, add, tuning, path: Path) -> None:
         vals[f"stloadzero-{tag}"] = f"{100 * (s0 - 1):+.1f}\\%"
         stmoe = mean([g.steiner_moe(c, Smax) for c in g.cases])
         vals[f"stmoe-{tag}"] = pct(stmoe, v5)
+        v55_edges = mean([c["v55_records"][0]["total_edges"] for c in g.cases])
+        st_edges = mean([statistics.fmean(r["total_edges"] for r in c["steiner_records"]) for c in g.cases])
+        st0_edges = mean([c["steiner_records"][0]["total_edges"] for c in g.cases])
+        vals[f"sttax-{tag}"] = pct(st_edges, v55_edges)
+        vals[f"sttaxzero-{tag}"] = pct(st0_edges, v55_edges)
+        ra_moe_best = mean([min(g.rav55_moe(c, R) for R in rr) for c in g.cases])
+        ar_share = mean([g.ar[4] / (g.ar[4] + g.rav55_moe(c, 4)) for c in g.cases]) if 4 in g.ar and 4 in rr else None
+        if ar_share is not None:
+            vals[f"arshare4-{tag}"] = f"{100 * ar_share:.1f}\\%"
+        del ra_moe_best
     vals["additivity"] = f"{100 * add['worst_rel_error']:.2f}"
     vals["additivity-n"] = str(add["checked"])
     if tuning:

@@ -1,1 +1,30 @@
-(placeholder)
+\paragraph{Why RA-V5.5 helps.} V5.5's link costs are trained offline on uniform traffic and
+frozen. A real call has its own hot destinations, and the source-private counters cannot see
+the load that other sources put on a link. One all-reduce of the per-link loads gives every
+rank exactly that missing global information, and re-running V5.5's own cost update on it
+steers the next round's trees away from this call's hot links. Selecting the best round
+makes the method safe: the bottleneck load never exceeds V5.5's, and in practice it drops by
+\val{raload-16-1024} (16 ranks) and \val{raload-32-1024} (32 ranks) at $T=1024$ after 16
+rounds. Most of that arrives in the first 2--4 rounds, so $R\approx 2$--4 is the sweet spot
+for training-size batches. For small inference batches the rounds should be skipped, or
+amortised across calls by warm-starting the costs.
+
+\paragraph{Why RA-Steiner lags.} Three effects compound. First, its first round uses uniform
+prices and ignores load altogether, while V5.5 already balances within a single pass with
+its counters: the first-round bottleneck is \val{stloadzero-16-1024} above V5.5's
+(16 ranks, $T=1024$). Second, every token best-responds to the same prices, so the per-round
+routings herd onto the links that were cheap in the previous round (Fig.~\ref{fig:load}).
+Only the time average improves, at the $O(\omega\ln m/\varepsilon^2)$ rate the feasibility
+study derived, and Klein and Young's lower bound says no black-box price method can do
+fundamentally better. Third, randomised rounding adds noise that matters at small batches
+(the sampled routing at $T=64$ is \val{stload-16-64} above V5.5 while its time average is
+\val{stfrac-16-64}). The perturbed and load-avoiding Steiner trees are also larger than V5.5's
+lookahead trees (\val{sttax-16-1024} more token copies), which costs bandwidth directly. The
+theory variant does converge, but it needs either many more rounds than are affordable per
+call, or the within-round, per-source load awareness that V5.5's counters provide.
+
+\paragraph{The ideal switch is a model, not a bound.} The switch baseline sends each
+source's tokens for a destination as aggregated 1{,}000\,KiB packets with random queue order
+(the paper's model). At training-size batches a well-balanced expander routing with
+per-token messages can finish slightly earlier than it, which is why RA-V5.5 is below the
+switch line at $T=1024$ on 16 ranks.

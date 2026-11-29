@@ -1,2 +1,32 @@
 \section*{Summary}
-(placeholder; written after the final results)
+\IfFileExists{sections/preliminary.tex}{\input{sections/preliminary.tex}}{}
+
+This report compares two \emph{round-allreduce} (RA) routing algorithms for MoE expert-parallel
+dispatch with the canonical V5.5 policy (MoX) and an ideal switch, in ASTRA-sim, on the paper's
+16- and 32-rank degree-8 random expanders. RA-V5.5 keeps V5.5's tree builder and, after every
+round, all-reduces the global per-link loads so that every rank can re-weight V5.5's link costs
+on the real traffic of the call; it then uses the best round. RA-Steiner is the pure
+multiplicative-weights algorithm of the feasibility study with a Steiner-tree oracle and
+randomised rounding. Each all-reduce is simulated as a reduce, broadcast, ack and release on a
+BFS tree from rank 0.
+
+\begin{itemize}
+  \item \textbf{An all-reduce round is cheap but not free:} \val{ar-16}\,$\mu$s on 16 ranks and
+        \val{ar-32}\,$\mu$s on 32 ranks, independent of the batch size (latency of eight
+        500\,ns hops). This is 2\,\% of a 64-token MoE block per round but only 0.1\,\% of a
+        1{,}024-token block.
+  \item \textbf{RA-V5.5 improves on V5.5, and the gain grows with the batch.} Its best total
+        (including the all-reduces) is \val{rav55-16-64} (\val{raR-16-64} rounds),
+        \val{rav55-16-256} (\val{raR-16-256}) and \val{rav55-16-1024} (\val{raR-16-1024})
+        relative to V5.5 at $T=64$, 256 and 1{,}024 on 16 ranks; at 32 ranks
+        \val{rav55-32-64}, \val{rav55-32-256} and \val{rav55-32-1024}, and \val{rav55-16-5120}
+        / \val{rav55-32-5120} at the paper's 5{,}120 tokens. Completion time is U-shaped in
+        $R$: most of the routing gain arrives within 2--4 rounds, after which each further
+        all-reduce costs more than it recovers.
+  \item \textbf{RA-Steiner does not beat V5.5 within 32 rounds.} Its best totals are
+        \val{stv55-16-64}, \val{stv55-16-256} and \val{stv55-16-1024} (16 ranks) relative to
+        V5.5. With uniform prices its trees put \val{stloadzero-16-1024} more load on the
+        busiest link than V5.5; the time average converges (to \val{stfrac-16-1024} at $R=32$),
+        but slowly, exactly as the theory's $O(\omega\ln m/\varepsilon^2)$ round bound
+        predicts, and rounding adds noise at small batches.
+\end{itemize}

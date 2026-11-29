@@ -1,1 +1,9 @@
-% filled in after the final results
+The main communication dominates every configuration. Dispatch and combine each take a
+third to a half of the block, expert compute the rest, and the all-reduce rounds of RA-V5.5
+at $R=4$ are a thin sliver: \val{arshare4-16-256} of the total at $T=256$ and
+\val{arshare4-16-1024} at $T=1024$ on 16 ranks (\val{arshare4-32-256} and
+\val{arshare4-32-1024} on 32 ranks). RA-V5.5 shortens both dispatch and combine because
+the combine reverses the dispatch trees, so a better-balanced tree set helps twice.
+RA-Steiner's 16 rounds cost \val{ar16-16}\,$\mu$s on 16 ranks and its trees are both less
+balanced and larger: they carry \val{sttax-16-1024} more token copies than V5.5's on average
+over the rounds at $T=1024$ (\val{sttaxzero-16-1024} in its first, uniform-price round).

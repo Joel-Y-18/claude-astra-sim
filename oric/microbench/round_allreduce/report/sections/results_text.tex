@@ -1,1 +1,15 @@
-% filled in after the final results
+Three regimes are visible in Fig.~\ref{fig:total}. For small inference batches ($T=64$) a
+handful of rounds removes most of V5.5's gap to the switch in the MoE block itself
+(\val{ramoe-16-64} MoE-block time after 16 rounds on 16 ranks), but every round costs
+\val{ar-16}\,$\mu$s, about 2\,\% of the block, so the best total is only \val{rav55-16-64}
+relative to V5.5 and it is reached at $R=\val{raR-16-64}$. At $T=256$ the best total is
+\val{rav55-16-256} (16 ranks) and \val{rav55-32-256} (32 ranks). For training-size batches
+($T=1024$ and the paper's $T=5120$) the all-reduces are negligible (\val{arshare4-16-1024}
+of the total at $R=4$ on 16 ranks) and the routing gain carries through: \val{rav55-16-1024}
+and \val{rav55-32-1024} at $T=1024$, \val{rav55-16-5120} and \val{rav55-32-5120} at $T=5120$.
+In every case the curve is U-shaped: the bottleneck load improves quickly in the first 2--4
+rounds and then flattens, while the all-reduce cost keeps growing linearly.
+
+RA-Steiner is the slowest of the four policies at every batch size: its best totals are
+\val{stv55-16-64}, \val{stv55-16-256} and \val{stv55-16-1024} relative to V5.5 on 16 ranks
+(\val{stv55-32-64}, \val{stv55-32-256}, \val{stv55-32-1024} on 32 ranks).

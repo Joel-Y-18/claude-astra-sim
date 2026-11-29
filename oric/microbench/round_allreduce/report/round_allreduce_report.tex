@@ -11,6 +11,7 @@
 \usepackage{caption}
 \usepackage{float}
 \usepackage{hyperref}
+\emergencystretch=2em
 \hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black}
 \setlist{itemsep=2pt,topsep=3pt}
 \captionsetup{font=small,labelfont=bf}
@@ -34,11 +35,11 @@ an ASTRA-sim comparison with V5.5 (MoX) and an ideal switch}
 
 \paragraph{Topologies and network.} The paper's 16- and 32-rank degree-8 random expanders
 (circulant graphs followed by $10^6$ degree-preserving edge swaps that keep diameter 2;
-\code{oric/expander\_switch\_graph/expander\_\{16n,32n\}\_8d\_diam2\_\ldots\_seed20260621}).
+the \code{\ldots swap1000000\_seed20260621} graphs under \code{oric/expander\_switch\_graph/}).
 Every rank's 100\,GB/s is split into eight 12.5\,GB/s directed links with 500\,ns latency;
 the ideal switch gives every rank one 100\,GB/s port to a single non-blocking switch. Both
 are the unchanged network configurations of the paper harness
-(\code{oric/microbench/configs/network/1D\_\{16,32\}npus\_\{fc,shared\_switch\}.yml}).
+(\code{1D\_\{16,32\}npus\_\{fc,shared\_switch\}.yml} under \code{oric/microbench/configs/network/}).
 
 \paragraph{Workload.} One DeepSeek-V3-like MoE block: hidden size 7{,}168 in BF16 (14{,}336\,B
 per token copy), expert intermediate size 2{,}048, four experts per rank (64 and 128

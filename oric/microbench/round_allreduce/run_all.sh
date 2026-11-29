@@ -11,18 +11,27 @@ COMMON=(--eta 1.0 --eps 1.0 --sigma 0.25 --jobs "${JOBS:-3}" --workdir "$WORK")
   --v55-rounds 1 2 3 4 6 8 12 16 --steiner-rounds 0 1 2 4 8 16 32 \
   --total-rounds 1 4 16 --dispatch-rounds 0 4 16 --output results/main
 
-# B. Full training batch (5,120 tokens/GPU), reduced round grid.
+# B. Full training batch (5,120 tokens/GPU), reduced round grid; totals use the
+#    validated additivity (no separate full-trace runs at this size).
 "$PY" run_ra_eval.py "${COMMON[@]}" --sizes 16 32 --tokens 5120 --top-k 8 \
   --v55-rounds 1 2 4 8 --steiner-rounds 0 4 16 \
-  --total-rounds 4 --dispatch-rounds 0 --output results/main
+  --total-rounds --dispatch-rounds 0 4 16 --output results/main
 
-# C. Larger top-k on recorded traffic.
-"$PY" run_ra_eval.py "${COMMON[@]}" --sizes 16 32 --tokens 256 1024 --top-k 10 12 \
-  --v55-rounds 1 2 4 8 --steiner-rounds 0 4 16 \
-  --total-rounds 4 --dispatch-rounds 0 --output results/topk
+# C. Larger top-k on recorded traffic (three seeds at T=256, one at T=1024).
+for K in 10 12; do
+  "$PY" run_ra_eval.py "${COMMON[@]}" --sizes 16 32 --tokens 256 --top-k "$K" \
+    --v55-rounds 1 2 4 8 --steiner-rounds 0 4 16 \
+    --total-rounds 4 --dispatch-rounds 0 --output results/topk
+  "$PY" run_ra_eval.py "${COMMON[@]}" --sizes 16 32 --tokens 1024 --top-k "$K" --seeds 0xdeadbeef \
+    --v55-rounds 1 2 4 8 --steiner-rounds 0 4 16 \
+    --total-rounds --dispatch-rounds 0 --output results/topk
+done
 
 # D. Uniform-traffic control (the distribution V5.5's costs were trained on).
-"$PY" run_ra_eval.py "${COMMON[@]}" --sizes 16 32 --tokens 256 1024 --top-k 8 --traffic uniform \
+"$PY" run_ra_eval.py "${COMMON[@]}" --sizes 16 32 --tokens 256 --top-k 8 --traffic uniform \
   --v55-rounds 1 2 4 8 --steiner-rounds 0 4 16 \
   --total-rounds 4 --dispatch-rounds 0 --output results/uniform
+"$PY" run_ra_eval.py "${COMMON[@]}" --sizes 16 32 --tokens 1024 --top-k 8 --traffic uniform \
+  --seeds 0xdeadbeef --v55-rounds 1 2 4 8 --steiner-rounds 0 4 16 \
+  --total-rounds --dispatch-rounds 0 --output results/uniform
 echo ALL_DONE

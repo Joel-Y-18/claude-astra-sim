@@ -189,7 +189,7 @@ def main() -> int:
     ap.add_argument("--traffic", default="file", choices=["file", "uniform"])
     ap.add_argument("--v55-rounds", type=int, nargs="+", default=[1, 2, 3, 4, 6, 8])
     ap.add_argument("--steiner-rounds", type=int, nargs="+", default=[0, 1, 2, 4, 8, 16])
-    ap.add_argument("--total-rounds", type=int, nargs="+", default=[1, 2, 4, 8, 16],
+    ap.add_argument("--total-rounds", type=int, nargs="*", default=[1, 2, 4, 8, 16],
                     help="R values that also get a single full (all-reduce + MoE) trace")
     ap.add_argument("--eta", type=float, required=True)
     ap.add_argument("--eps", type=float, required=True)
