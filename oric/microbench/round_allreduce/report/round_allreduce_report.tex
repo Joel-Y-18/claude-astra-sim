@@ -1,0 +1,213 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black}
+\setlist{itemsep=2pt,topsep=3pt}
+\captionsetup{font=small,labelfont=bf}
+
+\input{generated/numbers.tex}
+\newcommand{\val}[1]{\ifcsname val@#1\endcsname\csname val@#1\endcsname\else\textbf{??}\fi}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{Round-allreduce routing for MoE dispatch on direct-connect expanders:\\
+an ASTRA-sim comparison with V5.5 (MoX) and an ideal switch}
+\author{Simulation study on branch \texttt{round-allreduce} of \texttt{claude-astra-sim}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\input{sections/summary.tex}
+
+\section{Setup}
+\label{sec:setup}
+
+\paragraph{Topologies and network.} The paper's 16- and 32-rank degree-8 random expanders
+(circulant graphs followed by $10^6$ degree-preserving edge swaps that keep diameter 2;
+\code{oric/expander\_switch\_graph/expander\_\{16n,32n\}\_8d\_diam2\_\ldots\_seed20260621}).
+Every rank's 100\,GB/s is split into eight 12.5\,GB/s directed links with 500\,ns latency;
+the ideal switch gives every rank one 100\,GB/s port to a single non-blocking switch. Both
+are the unchanged network configurations of the paper harness
+(\code{oric/microbench/configs/network/1D\_\{16,32\}npus\_\{fc,shared\_switch\}.yml}).
+
+\paragraph{Workload.} One DeepSeek-V3-like MoE block: hidden size 7{,}168 in BF16 (14{,}336\,B
+per token copy), expert intermediate size 2{,}048, four experts per rank (64 and 128
+experts), top-$k=8$ (top-$k$ 10 and 12 in \S\ref{sec:secondary}), and $T\in\{64,256,1024,5120\}$
+tokens per rank (64 and 256 are inference batches, 1{,}024 and 5{,}120 training-size
+batches; 5{,}120 is the paper's training size). Expert choices are sampled with the
+generator's own sampler from a recorded traffic matrix: the closest files available in
+this repository, \code{tlos+baton/mlsynth/distribution\_files/traffic\_matrix\_64experts\_per\_iteration.json}
+(16 ranks) and \code{traffic\_matrix\_128experts.json} (32 ranks), used as-is (popularity
+row $s \bmod$ rows, one random permutation of the expert columns per call). They are not the
+paper's exact per-rank files, which live in the private MLSynth repository. Every policy
+routes \emph{identical tokens}: the expert choices are sampled once per case and passed to
+all routers. Three seeds per configuration (the paper's \code{0xdeadbeef},
+\code{0xcafebabe}, \code{0x12345678}).
+
+\paragraph{Simulator.} ASTRA-sim~2 with the branch's analytical congestion-aware backend,
+built natively. MoE blocks are emitted with the unchanged trace generator
+(\code{gen\_microbench\_generalized.py}): exact per-token dispatch messages along every tree
+edge, one expert-compute node per rank sized at $6hI$ FLOPs per (token, expert) application
+under an 800\,TFLOP/s roofline, and a combine that reverses each tree with token-local joins.
+The reported time is the wall time of the slowest rank, as in the paper. Packets are
+14\,KiB for $T\le 256$ and 1{,}000\,KiB otherwise (the paper's inference and training
+settings; they only affect the switch's aggregated messages).
+
+\section{Policies}
+\label{sec:policies}
+
+\paragraph{Ideal switch.} Flat dispatch of each source's tokens to every destination rank
+through the shared switch (paper category \code{switch}).
+
+\paragraph{V5.5 (MoX).} The canonical policy \code{source\_local\_weighted\_edge\_balance\_lookahead}
+with the selected offline cost table \code{weights/v5\_5\_mc1\_t1000/selected/} for the
+topology and $k$: greedy per-token multicast trees with lookahead, ties broken by
+source-private counters multiplied by static link costs trained offline on uniform traffic.
+It needs no communication before dispatch.
+
+\paragraph{RA-V5.5 (round-allreduce on top of V5.5).} Round $r$ builds every token tree with
+the unchanged V5.5 builder using cost table $c^{r}$, where $c^{1}$ is V5.5's offline table,
+so round 1 \emph{is} V5.5. After each round one all-reduce gives every rank the global
+number of tree edges on every directed link, $L^{r}$, and therefore its maximum. Every rank
+then applies, identically and locally, the V5.5 trainer update to this call's \emph{real}
+loads: $\log c_\ell \mathrel{+}= \eta\,(L^{r}_\ell/\bar L^{r}-1)$, re-centred to geometric
+mean one and clamped to $[0.1,10]$. After $R$ all-reduces each rank uses its trees from the
+round with the smallest maximum link load (all ranks know these maxima). The bottleneck
+load can therefore never exceed V5.5's. We use $\eta=1$ (tuned, \S\ref{sec:tuning}).
+
+\paragraph{RA-Steiner (the multiplicative-weights algorithm of the feasibility study).}
+Round $r$ prices every directed link $y_\ell \propto \exp(\eta_r C_\ell)$, where $C$ is the
+cumulative all-reduced load of rounds $1,\dots,r-1$ and $\eta_r=\varepsilon/W$ with $W$ the
+largest per-round link load observed so far (uniform prices in round 1). Each token is
+routed by a Steiner oracle: the Kou--Markowsky--Berman 2-approximation on the symmetrised
+prices $z_{uv}=y_{u\to v}+y_{v\to u}$ (metric-closure MST, expanded into shortest paths,
+oriented away from the source and pruned), compared with the directed shortest-path tree,
+keeping the cheaper in directed prices. This oracle is $\rho$-good with $\rho\le 4$
+(Lemma~2 of the feasibility study). To avoid every token of a round picking the same
+argmin, each token uses one of 16 perturbed copies of the prices (log-normal noise with
+$\sigma=0.25$, a follow-the-perturbed-leader best response, $\rho\le 4e^{2\sigma}$). With $R$
+all-reduces the algorithm builds $R{+}1$ rounds of trees and every token finally samples one
+of its $R{+}1$ trees uniformly: randomised rounding of the time-averaged fractional solution.
+No per-source counters are used: this is the pure price-coordination algorithm.
+
+\paragraph{Tuning.}
+\label{sec:tuning}
+The step parameters were chosen once on a held-out seed (\code{0x0badf00d}, the V5.5
+training seed, $T=256$, $k=8$) by the maximum link load, never on evaluation seeds
+(\code{results/tuning.json}). For RA-V5.5, $\eta\in\{0.5,1,2\}$ behave alike and $\eta=4$
+oscillates; $\eta=1$ lowers the held-out bottleneck by \val{tune-ra-16} (16 ranks) and
+\val{tune-ra-32} (32 ranks) after 8 rounds. For RA-Steiner the grid was
+$\varepsilon\in\{0.3,1,3\}\times\sigma\in\{0.1,0.25\}$ (and $\sigma\in\{0,0.5\}$ in a first
+pass); $(\varepsilon,\sigma)=(1,0.25)$ was best on average. Even so, its held-out bottleneck
+relative to V5.5 is \val{tune-st0-16}/\val{tune-st0-32} with no all-reduce,
+\val{tune-st8-16}/\val{tune-st8-32} after 8 and \val{tune-st32-16}/\val{tune-st32-32}
+after 32 all-reduces (16/32 ranks), while its time average reaches
+\val{tune-stfrac32-16}/\val{tune-stfrac32-32}.
+
+\section{All-reduce model}
+\label{sec:allreduce}
+
+Each all-reduce runs on a BFS shortest-path tree rooted at rank 0 (parent of a rank: its
+smallest-id neighbour on the previous BFS level). Both expanders have diameter 2, so the
+tree has depth 2: rank 0 has eight children and every other rank is a grandchild. One
+all-reduce has four phases, each emitted as point-to-point Chakra send/receive pairs on the
+physical expander links, in the same congestion-aware network as the dispatch:
+\begin{enumerate}
+  \item \textbf{reduce} (transpose tree): a rank sends its partially reduced link-load
+        vector to its parent once all its children have reported;
+  \item \textbf{broadcast} (tree): rank 0 sends the reduced vector down; ranks forward it;
+  \item \textbf{ack} (transpose tree): a rank acknowledges once it holds the result and all
+        its children have acknowledged;
+  \item \textbf{release} (tree): once rank 0 holds every ack it releases the ranks.
+\end{enumerate}
+The reduce and broadcast messages carry one 32-bit load per directed link plus an 8-byte
+scalar (520\,B for 16 ranks, 1{,}032\,B for 32 ranks); acks and releases carry 8\,B. A rank
+starts the next round, and after the last round its dispatch, only once it is released, so
+rounds and dispatch are separated by a global barrier. As in the paper's evaluation of V5.5,
+the planning computation between rounds is charged zero time (the rounds are performed
+offline; only their communication is simulated).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.48\linewidth]{figures/allreduce_cost.pdf}
+\caption{Simulated time of $R$ consecutive four-phase all-reduces alone (no MoE traffic).
+One all-reduce costs \val{ar-16}\,$\mu$s on 16 ranks and \val{ar-32}\,$\mu$s on 32 ranks;
+the cost is exactly linear in $R$ because rounds are separated by the release barrier.}
+\label{fig:arcost}
+\end{figure}
+
+\section{Results}
+\label{sec:results}
+
+\input{sections/results.tex}
+
+\section{Discussion}
+\label{sec:discussion}
+
+\input{sections/discussion.tex}
+
+\section{Method details and validity checks}
+\label{sec:validity}
+
+\paragraph{Breakdown.} For every final routing we simulate (i) the full trace with $R$
+all-reduces followed by the MoE block for a validation subset of $R$, (ii) the MoE block
+alone, (iii) the dispatch alone for the routings shown in the breakdown figure, and (iv) the
+$R$ all-reduces alone. Expert compute on the critical path is the busiest rank's FLOPs at
+800\,TFLOP/s and the combine is the remainder of the MoE block. Because the release barrier
+separates the rounds from the dispatch, the full time equals the all-reduce time plus the
+MoE-block time: over \val{additivity-n} full simulations the largest deviation from that sum
+is \val{additivity}\,\%, so curves use the sum for every $R$.
+
+\paragraph{Correctness checks.} Every RA tree is validated as an out-arborescence from its
+source that reaches every destination of its token; the Steiner oracle's trees are built
+from shortest paths in the current prices; the all-reduce emission was checked to give
+identical cost per round and exact linearity in $R$ (Fig.~\ref{fig:arcost}).
+
+\paragraph{Caveats.}
+\begin{itemize}
+  \item \emph{Planning time is free.} The rounds' tree construction is charged zero time,
+        as V5.5's single planning pass is in the paper. An online implementation pays the
+        planning of every round on the critical path (about 0.1\,ms per round for 5{,}120
+        tokens at 1\,$\mu$s per token tree), which this study does not model.
+  \item \emph{Traffic provenance.} The recorded matrices are the closest available
+        (same family as the paper's DeepSeek-V3 traffic) but not the paper's per-rank
+        files; absolute V5.5-versus-switch gaps therefore differ slightly from the paper.
+  \item \emph{The all-reduce is uncontended.} It runs before the dispatch, so it never
+        competes with token traffic; its cost is latency-dominated (eight 500\,ns hops
+        per round).
+  \item \emph{One MoE call.} The rounds are re-run for every call; amortising them across
+        calls with similar traffic (warm starting $c$ or $C$) is not evaluated.
+\end{itemize}
+
+\section{Reproduction}
+
+All code is in \code{oric/microbench/round\_allreduce/} on the local branch
+\code{round-allreduce} (based on \code{mlsynth} at \code{addb750}); no existing file was
+modified. \code{ra\_core.py} holds both RA variants, \code{ra\_traces.py} the all-reduce
+emission, trace writing and the ASTRA-sim runner, \code{run\_ra\_eval.py} the resumable
+driver, \code{run\_all.sh} the experiment matrix, \code{tune.py} the held-out tuning and
+\code{make\_report.py} the figures, tables and numbers of this report.
+
+\begin{verbatim}
+build/astra_analytical/build.sh -t congestion_aware
+cd oric/microbench/round_allreduce
+python tune.py --rounds 32 --etas 0.5 1.0 2.0 4.0 --eps 0.3 1.0 3.0 --sigmas 0.1 0.25
+WORK=/tmp/ra_work ./run_all.sh
+python make_report.py && (cd report && latexmk -pdf round_allreduce_report.tex)
+\end{verbatim}
+
+\appendix
+\section{Per-round tables}
+\input{sections/appendix.tex}
+
+\end{document}
