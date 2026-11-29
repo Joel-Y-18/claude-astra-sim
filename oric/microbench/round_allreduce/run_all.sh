@@ -13,9 +13,15 @@ COMMON=(--eta 1.0 --eps 1.0 --sigma 0.25 --jobs "${JOBS:-3}" --workdir "$WORK")
 
 # B. Full training batch (5,120 tokens/GPU), reduced round grid; totals use the
 #    validated additivity (no separate full-trace runs at this size).
-"$PY" run_ra_eval.py "${COMMON[@]}" --sizes 16 32 --tokens 5120 --top-k 8 \
+"$PY" run_ra_eval.py "${COMMON[@]}" --sizes 16 --tokens 5120 --top-k 8 \
   --v55-rounds 1 2 4 8 --steiner-rounds 0 4 16 \
   --total-rounds --dispatch-rounds 0 4 16 --output results/main
+# 32 ranks at 5,120 tokens: one ASTRA-sim run peaks at ~7 GB, so run them one at
+# a time (three in parallel exceeded the 15 GB memory limit), with one seed and
+# a trimmed set of routings to keep the wall time near 45 minutes.
+"$PY" run_ra_eval.py "${COMMON[@]}" --jobs 1 --sizes 32 --tokens 5120 --top-k 8 \
+  --seeds 0xdeadbeef --v55-rounds 1 2 4 8 --steiner-rounds 4 16 \
+  --total-rounds --dispatch-rounds 4 --output results/main
 
 # C. Larger top-k on recorded traffic (three seeds at T=256, one at T=1024).
 for K in 10 12; do
