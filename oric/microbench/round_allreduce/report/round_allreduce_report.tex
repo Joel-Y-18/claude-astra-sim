@@ -17,6 +17,7 @@
 \captionsetup{font=small,labelfont=bf}
 
 \input{generated/numbers.tex}
+\IfFileExists{generated/analytic_numbers.tex}{\input{generated/analytic_numbers.tex}}{}
 \newcommand{\val}[1]{\ifcsname val@#1\endcsname\csname val@#1\endcsname\else\textbf{??}\fi}
 % \uval: the same number without a leading "+", for "X above ..." phrasing
 \makeatletter
@@ -27,9 +28,10 @@
 \makeatother
 \newcommand{\code}[1]{\texttt{#1}}
 
-\title{Round-allreduce routing for MoE dispatch on direct-connect expanders:\\
-an ASTRA-sim comparison with V5.5 (MoX) and an ideal switch}
-\author{Simulation study on branch \texttt{round-allreduce} of \texttt{claude-astra-sim}}
+\title{Round-allreduce: online, decentralised multicast packing for MoE dispatch\\
+\large A convergent price-coordination algorithm, the MoX heuristic moved online,
+and their evaluation against certified bounds and in ASTRA-sim}
+\author{Study on branch \texttt{round-allreduce} of \texttt{claude-astra-sim}}
 \date{\today}
 
 \begin{document}
@@ -37,10 +39,39 @@ an ASTRA-sim comparison with V5.5 (MoX) and an ideal switch}
 
 \input{sections/summary.tex}
 
-\section{Setup}
+\section{Introduction}
+\label{sec:intro}
+\input{sections/introduction.tex}
+
+\section{The multicast packing problem}
+\label{sec:lp}
+\input{sections/lp.tex}
+
+\section{RA-Steiner: a convergent decentralised algorithm}
+\label{sec:theory}
+\input{sections/theory.tex}
+
+\section{RA-V5.5: the MoX heuristic, online}
+\label{sec:heuristic}
+\input{sections/heuristic.tex}
+
+\section{Maximum link load over rounds: an analytical comparison}
+\label{sec:analytic}
+\input{sections/analytic.tex}
+
+\section{System-level evaluation in ASTRA-sim}
+\label{sec:system}
+
+The analytical comparison counts link loads. This section measures what they cost in time:
+the completion time of one MoE block (dispatch, expert compute and combine) including every
+all-reduce round, on the MoX paper's 16- and 32-rank expanders, against V5.5 and an ideal
+switch. RA-Steiner runs with the fast oracle here; the exact oracle is far too slow to run
+between dispatches.
+
+\subsection{Setup}
 \label{sec:setup}
 
-\paragraph{Topologies and network.} The paper's 16- and 32-rank degree-8 random expanders
+\paragraph{Topologies and network.} The MoX paper's 16- and 32-rank degree-8 random expanders
 (circulant graphs followed by $10^6$ degree-preserving edge swaps that keep diameter 2;
 the \code{\ldots swap1000000\_seed20260621} graphs under \code{oric/expander\_switch\_graph/}).
 Every rank's 100\,GB/s is split into eight 12.5\,GB/s directed links with 500\,ns latency;
@@ -76,42 +107,20 @@ The reported time is the wall time of the slowest rank, as in the paper. Packets
 14\,KiB for $T\le 256$ and 1{,}000\,KiB otherwise (the paper's inference and training
 settings; they only affect the switch's aggregated messages).
 
-\section{Policies}
+\subsection{Baselines and parameters}
 \label{sec:policies}
 
 \paragraph{Ideal switch.} Flat dispatch of each source's tokens to every destination rank
 through the shared switch (paper category \code{switch}).
 
-\paragraph{V5.5 (MoX).} The canonical policy \code{source\_local\_weighted\_edge\_balance\_lookahead}
-with the selected offline cost table \code{weights/v5\_5\_mc1\_t1000/selected/} for the
-topology and $k$: greedy per-token multicast trees with lookahead, ties broken by
-source-private counters multiplied by static link costs trained offline on uniform traffic.
-It needs no communication before dispatch.
+\paragraph{V5.5 (MoX).} The canonical policy with the selected offline cost table
+\code{weights/v5\_5\_mc1\_t1000/selected/} for the topology and $k$
+(\S\ref{sec:heuristic}). It needs no communication before dispatch.
 
-\paragraph{RA-V5.5 (round-allreduce on top of V5.5).} Round $r$ builds every token tree with
-the unchanged V5.5 builder using cost table $c^{r}$, where $c^{1}$ is V5.5's offline table,
-so round 1 \emph{is} V5.5. After each round one all-reduce gives every rank the global
-number of tree edges on every directed link, $L^{r}$, and therefore its maximum. Every rank
-then applies, identically and locally, the V5.5 trainer update to this call's \emph{real}
-loads: $\log c_\ell \mathrel{+}= \eta\,(L^{r}_\ell/\bar L^{r}-1)$, re-centred to geometric
-mean one and clamped to $[0.1,10]$. After $R$ all-reduces each rank uses its trees from the
-round with the smallest maximum link load (all ranks know these maxima). The bottleneck
-load can therefore never exceed V5.5's. We use $\eta=1$ (tuned, \S\ref{sec:tuning}).
-
-\paragraph{RA-Steiner (the multiplicative-weights algorithm of the feasibility study).}
-Round $r$ prices every directed link $y_\ell \propto \exp(\eta_r C_\ell)$, where $C$ is the
-cumulative all-reduced load of rounds $1,\dots,r-1$ and $\eta_r=\varepsilon/W$ with $W$ the
-largest per-round link load observed so far (uniform prices in round 1). Each token is
-routed by a Steiner oracle: the Kou--Markowsky--Berman 2-approximation on the symmetrised
-prices $z_{uv}=y_{u\to v}+y_{v\to u}$ (metric-closure MST, expanded into shortest paths,
-oriented away from the source and pruned), compared with the directed shortest-path tree,
-keeping the cheaper in directed prices. This oracle is $\rho$-good with $\rho\le 4$
-(Lemma~2 of the feasibility study). To avoid every token of a round picking the same
-argmin, each token uses one of 16 perturbed copies of the prices (log-normal noise with
-$\sigma=0.25$, a follow-the-perturbed-leader best response, $\rho\le 4e^{2\sigma}$). With $R$
-all-reduces the algorithm builds $R{+}1$ rounds of trees and every token finally samples one
-of its $R{+}1$ trees uniformly: randomised rounding of the time-averaged fractional solution.
-No per-source counters are used: this is the pure price-coordination algorithm.
+\paragraph{RA-V5.5 and RA-Steiner.} As defined in \S\ref{sec:heuristic} and
+\S\ref{sec:theory}: RA-V5.5 with $\eta=1$, using the best of its first $R$ rounds after $R$
+all-reduces; RA-Steiner with the fast oracle, $(\varepsilon,\sigma)=(1,0.25)$, each token
+sampling one of its $R{+}1$ trees.
 
 \paragraph{Tuning.}
 \label{sec:tuning}
@@ -127,7 +136,7 @@ relative to V5.5 is \val{tune-st0-16}/\val{tune-st0-32} with no all-reduce,
 after 32 all-reduces (16/32 ranks), while its time average reaches
 \val{tune-stfrac32-16}/\val{tune-stfrac32-32}.
 
-\section{All-reduce model}
+\subsection{All-reduce model}
 \label{sec:allreduce}
 
 Each all-reduce runs on a BFS shortest-path tree rooted at rank 0 (parent of a rank: its
@@ -159,12 +168,9 @@ the cost is exactly linear in $R$ because rounds are separated by the release ba
 \label{fig:arcost}
 \end{figure}
 
-\section{Results}
-\label{sec:results}
-
 \input{sections/results.tex}
 
-\section{Planning overhead and further analysis}
+\subsection{Planning overhead}
 \label{sec:planning}
 
 \input{sections/planning.tex}
@@ -217,20 +223,26 @@ identical cost per round and exact linearity in $R$ (Fig.~\ref{fig:arcost}).
 
 All code is in \code{oric/microbench/round\_allreduce/} on the local branch
 \code{round-allreduce} (based on \code{mlsynth} at \code{addb750}); no existing file was
-modified. \code{ra\_core.py} holds both RA variants, \code{ra\_traces.py} the all-reduce
-emission, trace writing and the ASTRA-sim runner, \code{run\_ra\_eval.py} the resumable
-driver, \code{run\_all.sh} the experiment matrix, \code{tune.py} the held-out tuning and
-\code{make\_report.py} the figures, tables and numbers of this report, and
-\code{extra\_analysis.py} the planner-only analyses of \S\ref{sec:planning}.
+modified. \code{ra\_core.py} holds both RA variants, \code{steiner\_exact.c} and
+\code{steiner\_exact.py} the exact oracle, \code{analytic\_eval.py} the planner-only
+evaluation of \S\ref{sec:analytic} (matrix in \code{run\_analytic.sh}, tuning in
+\code{tune\_exact.sh}, figures in \code{make\_analytic.py}), \code{ra\_traces.py} the
+all-reduce emission, trace writing and the ASTRA-sim runner, \code{run\_ra\_eval.py} the
+resumable driver of \S\ref{sec:system}, \code{run\_all.sh} its experiment matrix,
+\code{tune.py} the held-out tuning, \code{extra\_analysis.py} the planning projection and
+\code{make\_report.py} the remaining figures, tables and numbers.
 
 \begin{verbatim}
 build/astra_analytical/build.sh -t congestion_aware
 cd oric/microbench/round_allreduce
 python tune.py --rounds 32 --etas 0.5 1.0 2.0 4.0 --eps 0.3 1.0 3.0 --sigmas 0.1 0.25
-WORK=/tmp/ra_work ./run_all.sh
-python extra_analysis.py && python make_report.py
+./tune_exact.sh && ./run_analytic.sh            # analytical section
+WORK=/tmp/ra_work ./run_all.sh                  # ASTRA-sim section
+python extra_analysis.py && python make_report.py && python make_analytic.py
 (cd report && latexmk -pdf round_allreduce_report.tex)
 \end{verbatim}
+
+\input{sections/references.tex}
 
 \appendix
 \section{Per-round tables}

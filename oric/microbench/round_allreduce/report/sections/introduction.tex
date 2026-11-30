@@ -1,0 +1,65 @@
+MoE expert-parallel dispatch sends every token to the ranks that host its top-$k$ experts.
+On a direct-connect topology this is a multicast: MoX~\cite{mox} routes each token on a
+multicast tree whose relays are, where possible, ranks that need the token anyway, and it
+balances the remaining relay choices with one weight per directed link. The ideal version
+of this balancing problem is a linear program, the \emph{multicast packing} or
+\emph{multicast congestion} LP~\cite{cgy,baltz}: choose, for every token, a distribution
+over its multicast trees so that the most loaded link carries as little as possible
+(\S\ref{sec:lp}). MoX does not solve this LP. Its per-link weights are a compact surrogate
+for it, computed once, offline, by a multiplicative controller on Monte Carlo samples drawn
+from a uniform prior over expert choices. They are never adapted to the traffic of the
+call that is actually being routed. This report asks what changes if the LP itself is
+optimised \emph{online}, for the actual tokens of every call, and in a
+\emph{decentralised} way that fits the MoE dispatch.
+
+\paragraph{Round-allreduce.} The structure of the LP makes this possible. Given a price
+for every link, the best tree of a token depends only on that token, so every rank can
+plan its own tokens independently; tokens interact only through the link loads. A
+round-allreduce (RA) algorithm therefore alternates two steps: every rank builds trees for
+its own tokens with the current link prices, and one all-reduce of the per-link loads (a
+few hundred integers) gives every rank the same global picture, from which every rank
+computes the same new prices. After a few such rounds the dispatch starts. We study two
+ways to fill in this template.
+\begin{itemize}
+  \item \textbf{RA-Steiner}, a price-coordination (multiplicative-weights) algorithm with a
+        Steiner-tree oracle (\S\ref{sec:theory}). It is a decentralised descendant of the
+        algorithms of Baltz and Srivastav~\cite{baltz}, Garg and Könemann~\cite{gk} and
+        Grigoriadis and Khachiyan~\cite{gkcoord}, adapted to directed link loads. Its
+        time-averaged routing provably converges to within the oracle's factor of the LP
+        optimum, the number of rounds is bounded, and every round yields a certified lower
+        bound on the optimum.
+  \item \textbf{RA-V5.5}, the MoX heuristic moved online (\S\ref{sec:heuristic}). It keeps
+        MoX's tree builder and its weight update, but feeds the update with the all-reduced
+        loads of the actual call instead of samples from the uniform prior.
+\end{itemize}
+
+\paragraph{Why this matters.} The first and most important reason is theoretical. A
+decentralised algorithm that provably converges to the LP optimum puts the MoX design on a
+solid footing: the optimisation problem that the weights approximate can actually be
+solved online with the same communication pattern, and the solver's certificate measures
+how far any routing is from the optimum. Profiling the provable algorithm then answers the
+natural objection to a heuristic. We find, as Baltz and Srivastav did for the centralised
+problem twenty years ago~\cite{baltz}, that the heuristic performs better than the
+algorithm with the convergence proof: RA-V5.5 reaches a lower maximum link load in a few
+rounds than RA-Steiner does in dozens, and on the 16-rank expander it ends within a fraction
+of a per cent of the certified lower bound (\S\ref{sec:analytic}). The second reason is
+performance. Moving the heuristic online lowers the busiest link on real traffic, and in
+ASTRA-sim this shortens the full MoE block, all-reduces included, in every configuration
+we simulated (\S\ref{sec:system}).
+
+\paragraph{Contributions.}
+\begin{enumerate}
+  \item The round-allreduce formulation: decentralised, online optimisation of the
+        multicast packing LP with one all-reduce of the link-load vector per round
+        (\S\ref{sec:lp}--\ref{sec:heuristic}).
+  \item RA-Steiner, with its guarantees, its relation to the centralised algorithms of
+        Baltz and Srivastav, and the changes needed to prove convergence in the
+        decentralised, directed setting (\S\ref{sec:theory}).
+  \item An analytical comparison of RA-Steiner with a fast Steiner oracle, RA-Steiner with
+        an exact Steiner oracle (the best the price-coordination algorithm can do) and
+        RA-V5.5, against certified lower bounds, on expanders of 16 to 128 ranks and on a
+        256-board BoardFly (\S\ref{sec:analytic}).
+  \item A system-level evaluation of the online algorithms in ASTRA-sim, including the
+        cost of the all-reduce rounds and an estimate of the planning time
+        (\S\ref{sec:system}).
+\end{enumerate}

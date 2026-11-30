@@ -6,3 +6,5 @@ report/*.fls
 report/*.fdb_latexmk
 report/*.out
 report/*.toc
+build/
+results_*.log

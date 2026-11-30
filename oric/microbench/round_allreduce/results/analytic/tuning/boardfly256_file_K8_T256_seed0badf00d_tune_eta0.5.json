@@ -1,0 +1,64 @@
+{
+ "case": {
+  "topology": "boardfly256",
+  "label": "BoardFly, 256 boards in 32 groups",
+  "n": 256,
+  "links": 3072,
+  "diameter": 3,
+  "tokens": 256,
+  "top_k": 8,
+  "seed": 195948557,
+  "traffic": "file",
+  "requests": 65536,
+  "terminals_mean": 7.8877716064453125,
+  "v55_costs": "trained"
+ },
+ "floor": 157.75,
+ "ra_v55": {
+  "eta": 0.5,
+  "rows": [
+   {
+    "round": 1,
+    "max_rel": 494.0,
+    "copies": 892827.0,
+    "seconds": 34.751072813000064,
+    "best_rel": 494.0
+   },
+   {
+    "round": 2,
+    "max_rel": 509.0,
+    "copies": 892843.0,
+    "seconds": 33.778665727000316,
+    "best_rel": 494.0
+   },
+   {
+    "round": 3,
+    "max_rel": 482.0,
+    "copies": 892922.0,
+    "seconds": 33.67209125599993,
+    "best_rel": 482.0
+   },
+   {
+    "round": 4,
+    "max_rel": 491.0,
+    "copies": 892934.0,
+    "seconds": 34.00476641799969,
+    "best_rel": 482.0
+   },
+   {
+    "round": 5,
+    "max_rel": 514.0,
+    "copies": 892884.0,
+    "seconds": 33.43225766900014,
+    "best_rel": 482.0
+   },
+   {
+    "round": 6,
+    "max_rel": 488.0,
+    "copies": 892879.0,
+    "seconds": 33.350640030999784,
+    "best_rel": 482.0
+   }
+  ]
+ }
+}

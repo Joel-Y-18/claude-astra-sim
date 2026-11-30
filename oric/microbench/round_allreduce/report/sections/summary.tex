@@ -1,48 +1,51 @@
 \section*{Summary}
-\IfFileExists{sections/preliminary.tex}{\input{sections/preliminary.tex}}{}
 
-This report compares two \emph{round-allreduce} (RA) routing algorithms for MoE expert-parallel
-dispatch with the canonical V5.5 policy (MoX) and an ideal switch, in ASTRA-sim, on the paper's
-16- and 32-rank degree-8 random expanders, at 64 to 5{,}120 tokens per rank with top-$k=8$.
-\textbf{RA-V5.5} keeps V5.5's tree builder; after every round it all-reduces the global per-link
-loads so that every rank can re-weight V5.5's link costs on the call's real traffic, and it
-finally uses the best round. \textbf{RA-Steiner} is the pure multiplicative-weights algorithm
-of the feasibility study with a Steiner-tree oracle and randomised rounding. Each all-reduce is
-simulated as reduce, broadcast, ack and release messages on a BFS tree from rank 0.
+MoX balances MoE dispatch trees with per-link weights computed offline under a uniform
+traffic prior, a surrogate for the multicast packing LP. This report studies optimising
+that LP itself, \emph{online} for every MoE call and \emph{decentralised}: in each of a few
+rounds every rank builds trees for its own tokens with the current link prices, and one
+all-reduce of the per-link loads gives every rank the same new prices. We instantiate this
+\emph{round-allreduce} (RA) template twice. \textbf{RA-Steiner} is a multiplicative-weights
+algorithm with a Steiner-tree oracle and provable convergence. \textbf{RA-V5.5} is the MoX
+heuristic moved online: its own weight update applied to the call's real loads. We compare
+both with V5.5 (MoX) analytically, against certified lower bounds on the optimal link load,
+on expanders of 16 to 128 nodes and a 256-board BoardFly, and end-to-end in ASTRA-sim.
 
 \begin{itemize}
-  \item \textbf{One all-reduce round costs \val{ar-16}\,$\mu$s on 16 ranks and \val{ar-32}\,$\mu$s
-        on 32 ranks}, independent of the batch: eight sequential 500\,ns hops. Four rounds are
-        about 7\,\% of a 64-token MoE block, 2\,\% at 256 tokens and 0.1\,\% at 5{,}120.
-  \item \textbf{RA-V5.5 is faster than V5.5 in every configuration, including the
-        all-reduces.} Its best total relative to V5.5 is \val{rav55-16-64}, \val{rav55-16-256},
-        \val{rav55-16-1024} and \val{rav55-16-5120} on 16 ranks and \val{rav55-32-64},
-        \val{rav55-32-256}, \val{rav55-32-1024} and \val{rav55-32-5120} on 32 ranks (at
-        $T=64$, 256, 1{,}024 and 5{,}120). Completion time is U-shaped in the number of rounds,
-        with the optimum at 2--4 rounds (8 on 16 ranks at $T=5120$): the busiest link gets lighter
-        quickly (by 2--5\,\% at training-size batches, up to 18\,\% for 64-token batches) and
-        then flattens, while the all-reduce cost keeps growing linearly. On 16 ranks the
-        busiest link ends within 0.3--0.6\,\% of the floor that no routing can beat
-        ($T\ge256$).
-  \item \textbf{RA-Steiner never beats V5.5.} Its best totals are \val{stv55-16-1024} and
-        \val{stv55-32-1024} at $T=1024$ and \val{stv55-16-5120}/\val{stv55-32-5120} at $T=5120$
-        relative to V5.5, and up to \val{stv55-16-64} for small batches on 16 ranks (on 32 ranks
-        at $T=64$ it ties V5.5, \val{stv55-32-64}). Every token best-responds to the same
-        prices, so individual rounds herd; only the average over rounds improves, at the slow rate
-        the theory predicts. Even after 64 rounds (planner only) the routing actually used stays
-        2--4\,\% above V5.5.
-  \item \textbf{The ranking holds for larger top-$k$ and for uniform traffic.} With top-$k$
-        10 and 12 the trees reach more ranks and the loads are more even, so RA-V5.5's gain
-        shrinks to 0.2--1.6\,\%. On uniform traffic, which V5.5's costs were trained on, it is
-        0.6--2.4\,\%, about as large as on the recorded traffic. RA-Steiner is 3--12\,\% slower
-        than V5.5 in all twelve of these configurations.
-  \item \textbf{The ideal switch is a model, not a bound.} Against the strict port-bandwidth
-        bound (no network with 100\,GB/s per rank can do better), the switch model is 0.2--2.2\,\%
-        above, V5.5 1--20\,\% and RA-V5.5 0.3--16\,\%. RA-V5.5 is even faster than the switch
-        model on 16 ranks at $T=1024$ and $T=5120$.
-  \item \textbf{Planning cost decides deployment.} The simulations charge no planning time. With
-        every round also paying a planning pass (and online V5.5 paying one), RA-V5.5 keeps
-        0.6--1.9\,\% at training-size batches if planning runs on the GPU (about 8\,$\mu$s per
-        pass), at most 0.5\,\% there with 16-core CPU planning, and nothing with sequential
-        planning (12--17\,\% of the block per pass).
+  \item \textbf{A convergent decentralised algorithm exists.} RA-Steiner's time-averaged
+        routing provably reaches $(1+2\varepsilon)\rho$ times the LP optimum after
+        $O(\omega\ln m/\varepsilon^2)$ rounds ($\rho=1$ with an exact oracle, $\rho\le4$ with
+        the fast one; $\omega$ is the width), and one extra scalar per all-reduce certifies a
+        lower bound. It is the round-synchronous algorithm of Baltz and Srivastav (2004) made
+        decentralised and directed; \S\ref{sec:proofchanges} lists the changes a proof needs.
+  \item \textbf{The heuristic beats the provable algorithm.} After four all-reduces RA-V5.5's
+        busiest link is \val{an-ra4-expander16-1024} and \val{an-ra4-expander32-1024} above
+        the certified lower bound on the 16- and 32-node expanders ($T=1024$), against
+        \val{an-v55-expander16-1024} and \val{an-v55-expander32-1024} for V5.5, and on 16 nodes
+        it ends provably within \uval{an-ra16-expander16-1024} of optimal. RA-Steiner's routing
+        is still \val{an-kmbs64-expander32-1024} (fast oracle) and \val{an-exs64-expander32-1024}
+        (exact oracle) above the bound on 32 nodes after 64 all-reduces. Its time average does
+        converge as the theory predicts, but per-round herding (a round's busiest link reaches
+        \val{an-width-lo}--\val{an-width-hi} times the bound) makes it need tens of rounds where
+        RA-V5.5 needs a few, the same lesson Baltz and Srivastav drew for centralised
+        algorithms.
+  \item \textbf{The gain grows with scale.} V5.5 is \val{an-v55-expander64-1024} above the
+        bound on 64 nodes, \val{an-v55-expander128-256} on 128 nodes and
+        \val{an-v55-boardfly256-256} on BoardFly; RA-V5.5 brings this to
+        \val{an-ra16-expander64-1024}, \val{an-ra16-expander128-256} and
+        \val{an-ra16-boardfly256-256} in 16 rounds.
+  \item \textbf{One all-reduce round costs \val{ar-16}\,$\mu$s on 16 ranks and
+        \val{ar-32}\,$\mu$s on 32 ranks} in ASTRA-sim, independent of the batch: four rounds
+        are about 7\,\% of a 64-token MoE block, 2\,\% at 256 tokens and 0.1\,\% at 5{,}120.
+  \item \textbf{End to end, RA-V5.5 is faster than V5.5 in every configuration, all-reduces
+        included}: \val{rav55-16-64}, \val{rav55-16-256}, \val{rav55-16-1024} and
+        \val{rav55-16-5120} on 16 ranks and \val{rav55-32-64}, \val{rav55-32-256},
+        \val{rav55-32-1024} and \val{rav55-32-5120} on 32 ranks ($T=64$ to 5{,}120), with the
+        optimum at 2--4 rounds. RA-Steiner never beats V5.5 (\val{stv55-16-1024} and
+        \val{stv55-32-1024} at $T=1024$). The ranking holds for top-$k$ 10 and 12 and on
+        uniform traffic.
+  \item \textbf{Planning cost decides deployment.} The simulations charge no planning time.
+        With every round paying a planning pass, RA-V5.5 keeps 0.6--1.9\,\% at training-size
+        batches if planning runs on the GPU (about 8\,$\mu$s per pass) and nothing with
+        sequential planning.
 \end{itemize}

@@ -1,0 +1,34 @@
+MoX's policy, called V5.5 in the repository (\code{source\_local\_weighted\_edge\_balance\_lookahead}),
+builds every token's tree greedily. It attaches the unreached destinations one at a time,
+preferring paths whose relays are themselves destinations, so the tree carries as few extra
+copies (bandwidth tax) as possible, and it breaks the remaining ties between relays with
+per-source counters scaled by one weight per directed link~\cite[\S2]{mox}. The weights are
+computed offline: starting from uniform weights, MoX replays a Monte Carlo sample of tokens
+drawn from a uniform prior over expert choices and applies the multiplicative update
+$\log w_a \gets \log w_a-\eta\,(L_a/\bar L-1)$ after every replay, keeping the weights of the
+replay with the lowest maximum link load~\cite[Eq.~6]{mox}. In the repository's
+cost form, $c_a=1/w_a$ and the update reads $\log c_a \mathrel{+}= \eta\,(L_a/\bar L-1)$,
+re-centred to geometric mean one and clamped.
+
+\paragraph{RA-V5.5.} Round 1 is V5.5 with its offline costs $c^1$ (uniform costs, scaled by
+$1/c_a$, on topologies for which no trained costs exist). After round $r$ the all-reduce
+gives every rank the global loads $L^r$ of the call being routed, and every rank applies the
+same update to them, identically and locally:
+\[
+  \log c^{r+1}_a=\log c^r_a+\eta\,\big(L^r_a/c_a\,/\,\bar L^r-1\big),
+\]
+where $\bar L^r$ is the mean load per unit capacity, followed by re-centring and clamping
+($[0.1,10]$ on the expanders and $[0.05,20]$ on BoardFly, as in the repository's
+trainers). After $N$ all-reduces every rank knows the maximum load of rounds $1,\dots,N$ and
+uses its trees from the best of them, so the bottleneck is never worse than V5.5's. We use
+$\eta=1$, tuned on the held-out seed (MoX uses $\eta=0.05$ over many offline replays; online,
+only a few rounds are affordable).
+
+\paragraph{Same template, different oracle.} Unrolled, the update gives
+$c^{r+1}\propto c^1\exp\!\big(\eta\sum_{s\le r}(L^s/\bar L^s-1)\big)$: the costs are
+multiplicative weights on the cumulative relative loads, exactly as RA-Steiner's prices.
+What differs is how the trees respond to them. RA-V5.5 keeps MoX's greedy builder, which
+minimises the tax first and balances within a round with its per-source counters, and it
+outputs a single integral round instead of an average. These are the properties that make it
+a heuristic without a convergence proof, and, as \S\ref{sec:analytic} shows, the ones that
+make it better in practice.

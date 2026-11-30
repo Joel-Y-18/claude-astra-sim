@@ -1,0 +1,134 @@
+{
+ "case": {
+  "topology": "expander64",
+  "label": "64-node expander (degree 8)",
+  "n": 64,
+  "links": 512,
+  "diameter": 3,
+  "tokens": 1024,
+  "top_k": 8,
+  "seed": 3735928559,
+  "traffic": "file",
+  "requests": 65536,
+  "terminals_mean": 7.55792236328125,
+  "v55_costs": "trained"
+ },
+ "floor": 1127.75,
+ "ra_v55": {
+  "eta": 1.0,
+  "rows": [
+   {
+    "round": 1,
+    "max_rel": 1427.0,
+    "copies": 641364.0,
+    "seconds": 13.181504600999688,
+    "best_rel": 1427.0
+   },
+   {
+    "round": 2,
+    "max_rel": 1382.0,
+    "copies": 641332.0,
+    "seconds": 13.08015511800022,
+    "best_rel": 1382.0
+   },
+   {
+    "round": 3,
+    "max_rel": 1353.0,
+    "copies": 641353.0,
+    "seconds": 12.55590622200043,
+    "best_rel": 1353.0
+   },
+   {
+    "round": 4,
+    "max_rel": 1347.0,
+    "copies": 641341.0,
+    "seconds": 12.757362960000137,
+    "best_rel": 1347.0
+   },
+   {
+    "round": 5,
+    "max_rel": 1335.0,
+    "copies": 641355.0,
+    "seconds": 12.44265522700016,
+    "best_rel": 1335.0
+   },
+   {
+    "round": 6,
+    "max_rel": 1325.0,
+    "copies": 641337.0,
+    "seconds": 12.824223862000053,
+    "best_rel": 1325.0
+   },
+   {
+    "round": 7,
+    "max_rel": 1320.0,
+    "copies": 641323.0,
+    "seconds": 12.54692262000026,
+    "best_rel": 1320.0
+   },
+   {
+    "round": 8,
+    "max_rel": 1310.0,
+    "copies": 641300.0,
+    "seconds": 12.103586624999934,
+    "best_rel": 1310.0
+   },
+   {
+    "round": 9,
+    "max_rel": 1309.0,
+    "copies": 641299.0,
+    "seconds": 12.072815478999928,
+    "best_rel": 1309.0
+   },
+   {
+    "round": 10,
+    "max_rel": 1312.0,
+    "copies": 641288.0,
+    "seconds": 12.574991203000081,
+    "best_rel": 1309.0
+   },
+   {
+    "round": 11,
+    "max_rel": 1307.0,
+    "copies": 641260.0,
+    "seconds": 12.52746551700011,
+    "best_rel": 1307.0
+   },
+   {
+    "round": 12,
+    "max_rel": 1304.0,
+    "copies": 641255.0,
+    "seconds": 12.854611046000173,
+    "best_rel": 1304.0
+   },
+   {
+    "round": 13,
+    "max_rel": 1303.0,
+    "copies": 641243.0,
+    "seconds": 12.863450732999809,
+    "best_rel": 1303.0
+   },
+   {
+    "round": 14,
+    "max_rel": 1299.0,
+    "copies": 641252.0,
+    "seconds": 12.105411705999813,
+    "best_rel": 1299.0
+   },
+   {
+    "round": 15,
+    "max_rel": 1302.0,
+    "copies": 641253.0,
+    "seconds": 12.786220041999968,
+    "best_rel": 1299.0
+   },
+   {
+    "round": 16,
+    "max_rel": 1294.0,
+    "copies": 641250.0,
+    "seconds": 13.419394004000424,
+    "best_rel": 1294.0
+   }
+  ]
+ }
+}

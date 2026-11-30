@@ -1,0 +1,74 @@
+This section looks only at the optimisation problem: the maximum relative link load of the
+routing that each algorithm would use after $N$ all-reduces, against the certified lower
+bound of \S\ref{sec:lp}. No network is simulated, which makes larger topologies affordable.
+
+\subsection{Setup}
+
+\paragraph{Topologies and traffic.} Table~\ref{tab:ansetup} lists the cases. The 16- and
+32-node expanders are the MoX paper's graphs used in \S\ref{sec:system}; the 64-node one is
+the repository's optimised degree-8 expander; the 128-node one is a random 8-regular graph
+(\code{networkx}, seed fixed, stored with the results). BoardFly is the repository's
+256-board abstraction of Google's TPU~8i BoardFly~\cite{mox}: 32 groups of 8 boards, 16
+cables per board, with parallel cables merged into links of capacity 1 or 2. Every node
+hosts four experts. Expert choices are drawn from the repository's recorded traffic
+matrices, tiled to the larger expert counts with the generator's own extrapolation (64
+experts for 16 nodes, 128 for 32, 256 for 64, 256 tiled to 512 and 1{,}024 for 128 nodes and
+BoardFly), with top-$k=8$. The 16- and 32-node cases use the three evaluation seeds of
+\S\ref{sec:system}, the others \code{0xdeadbeef}.
+
+\begin{table}[H]
+\centering\small
+\input{generated/analytic_setup.tex}
+\caption{Cases of the analytical comparison. ``Tokens'' counts tokens with at least one
+remote destination, ``Dest.'' their mean number of destination nodes. V5.5 starts from the
+repository's trained costs where they exist and from uniform costs (scaled by $1/c_a$)
+otherwise. The tax is the mean number of extra token copies per round relative to the
+destinations (relays that are not destinations).}
+\label{tab:ansetup}
+\end{table}
+
+\paragraph{Algorithms.} V5.5 is round 1 of RA-V5.5. RA-V5.5 runs 16 rounds with $\eta=1$;
+after $N$ all-reduces it uses the best of rounds $1,\dots,N$. RA-Steiner runs with the fast
+oracle ($\varepsilon=1,\sigma=0.25$) and with the exact oracle ($\varepsilon=0.5,\sigma=0$,
+tuned on the held-out seed like every other parameter), for up to 64 all-reduces (48 on
+128 nodes, 32 on BoardFly). For RA-Steiner we report the sampled routing, which is what the
+dispatch would use, and the time average $\bar x$, which is what the theory bounds.
+
+\paragraph{Bounds.} The lower bound is the larger of the in-degree floor and the best LP dual
+bound~\eqref{eq:dual}, evaluated with the exact oracle at the prices of every round of the
+exact run and at their running average. The smallest maximum load of any routing or time
+average we computed is an upper bound on $\lambda^*$, so the bracket
+$[\text{lower bound},\text{upper bound}]$ contains the LP optimum.
+
+\subsection{Results}
+
+Figure~\ref{fig:analytic} shows, for every case, the maximum relative link load of the
+routing each algorithm would use after $N$ all-reduces, divided by the lower bound, and
+Table~\ref{tab:analytic} lists selected values.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/analytic_vs_rounds.pdf}
+\caption{Maximum relative link load divided by the certified lower bound (1.0 = provably
+optimal) versus the number of all-reduces $N$. RA-V5.5 uses the best of its first $N$
+rounds; RA-Steiner's solid lines are the routing that would be used (each token samples one
+of its $N{+}1$ trees), dashed lines the time average that the theory bounds. Means over three
+seeds for the 16- and 32-node expanders, one seed otherwise. RA-Steiner values above each
+panel's range are clipped (its first round is \val{an-zero-lo}--\val{an-zero-hi} times the
+bound).}
+\label{fig:analytic}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\input{generated/analytic_table.tex}
+\caption{Maximum relative link load divided by the lower bound (LB, in token copies per unit
+of capacity). RA-V5.5 after $N$ all-reduces; RA-Steiner's sampled routing after 16 and
+after the maximum number of all-reduces ($N_{\max}=64$, 48 on 128 nodes, 32 on BoardFly).
+The last column is the best upper bound on the LP optimum from any computed routing or time
+average, so the LP optimum lies between 1 and that value.}
+\label{tab:analytic}
+\end{table}
+
+%FINDINGS%
+

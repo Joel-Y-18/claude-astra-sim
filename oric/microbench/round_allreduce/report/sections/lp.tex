@@ -1,0 +1,38 @@
+The network is a directed graph whose arcs $a\in A$ are the two directions of every physical
+link, with capacity $c_a$ (one on the expanders; the number of parallel cables on BoardFly).
+Every token $i$ is a multicast request with root $s_i$, the rank that holds it, and
+destination set $D_i$, the ranks that host its top-$k$ experts other than $s_i$. Let
+$\mathcal{T}_i$ be the set of out-arborescences rooted at $s_i$ that reach every rank in
+$D_i$. A routing picks one tree per token; the load $L_a$ of arc $a$ is the number of tree
+edges on it, and the objective is the maximum relative load $\max_a L_a/c_a$, which
+determines the dispatch time on a bandwidth-bound network (the MoX paper validates this
+proxy against ASTRA-sim~\cite{mox}). The fractional relaxation is the configuration LP
+\begin{equation}
+  \lambda^* \;=\; \min\Big\{\lambda \;:\; \sum_{T\in\mathcal{T}_i} x_{iT} = 1\ \ \forall i,\quad
+  \sum_i \sum_{T\in\mathcal{T}_i,\,T\ni a} x_{iT} \le \lambda\, c_a\ \ \forall a,\quad x\ge 0\Big\},
+  \label{eq:lp}
+\end{equation}
+which is MoX's fractional multicast-tree packing LP~\cite[Eq.~3--5]{mox} with one class per
+token and without restricting $\mathcal{T}_i$ to MoX's minimum-tax trees, and the directed,
+capacitated version of the LP of Baltz and Srivastav~\cite[\S2.1]{baltz}. Every integral
+routing, in particular the optimal one with value $\mathrm{OPT}$, is feasible, so
+$\lambda^*\le\mathrm{OPT}$. Two lower bounds on $\lambda^*$ can be computed:
+\begin{itemize}
+  \item \textbf{LP dual.} By weak duality, for every price vector $p\ge0$ with
+        $\sum_a p_a = 1$,
+        \begin{equation}
+          \lambda^* \;\ge\; \sum_i \min_{T\in\mathcal{T}_i} \sum_{a\in T} p_a/c_a ,
+          \label{eq:dual}
+        \end{equation}
+        with equality at an optimal $p$ (Baltz and Srivastav's Corollary~2.2 for undirected
+        unit-capacity graphs). Evaluating the minimum needs an \emph{exact} Steiner-tree
+        oracle; with a $\rho$-approximate one the right-hand side is only a bound on
+        $\rho\lambda^*$.
+  \item \textbf{In-degree floor.} Each copy addressed to rank $v$ must enter $v$, so
+        $\lambda^*\ge \max_v \mathit{in}_v/\sum_{a\,\text{into}\,v} c_a$, where
+        $\mathit{in}_v$ is the number of tokens with $v\in D_i$. On skewed MoE traffic a hot
+        rank makes this bound strong.
+\end{itemize}
+We report every routing's maximum relative load divided by the larger of the two bounds,
+so 1.0 means provably optimal for the LP and the value is an upper bound on the gap to the
+integral optimum.

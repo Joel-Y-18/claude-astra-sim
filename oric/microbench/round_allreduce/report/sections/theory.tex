@@ -1,0 +1,186 @@
+RA-Steiner is the multiplicative-weights (MWU), or Lagrangian price-coordination, algorithm
+for the LP~\eqref{eq:lp}, organised so that its only communication is one all-reduce per
+round. Every rank keeps an identical copy of the cumulative relative arc loads
+$C\in\mathbb{R}^A$ and of a width estimate $W$, both built from the all-reduce results.
+
+\begin{center}
+\fbox{\begin{minipage}{0.92\linewidth}
+\textbf{RA-Steiner} (one MoE call; $N$ all-reduces; parameters $\varepsilon$, $\sigma$)\\[2pt]
+Initialise $C\gets 0$, $W\gets 1$. For rounds $t=0,1,\dots,N$:
+\begin{enumerate}[leftmargin=1.6em,itemsep=1pt,topsep=2pt]
+  \item \emph{Prices} (local, identical everywhere): $p_a\propto\exp(\eta\,C_a)$ with
+        $\eta=\varepsilon/W$, normalised to $\sum_a p_a=1$.
+  \item \emph{Best responses} (local, parallel over tokens): every rank computes, for each
+        of its tokens, $T_i^t\gets\textsc{Oracle}(p/c,\,s_i,\,D_i)$.
+  \item \emph{All-reduce} (rounds $t<N$): the arc loads $L^t$ and one scalar, the price
+        of the round's trees $S^t=\sum_i\sum_{a\in T_i^t}p_a/c_a$.
+  \item \emph{Update}: $C\gets C+L^t/c$, $\;W\gets\max(W,\max_a L^t_a/c_a)$.
+\end{enumerate}
+\emph{Output} (local): token $i$ uses $T_i^{\tau_i}$ with $\tau_i$ uniform in $\{0,\dots,N\}$.
+\end{minipage}}
+\end{center}
+
+\noindent With $N$ all-reduces the algorithm builds $N{+}1$ rounds of trees. The object the
+theory controls is the time average $\bar x$, in which every token uses each of its $N{+}1$
+trees with weight $1/(N{+}1)$; the output is the randomised rounding of $\bar x$, which needs
+no communication. Rounds $t<N$ need their all-reduce, the last round does not.
+
+\subsection{Oracles}
+\label{sec:oracles}
+
+\begin{itemize}
+  \item \textbf{Exact.} A minimum-price out-arborescence is a directed Steiner tree, which is
+        hard to approximate on general digraphs, but the Dreyfus--Wagner dynamic
+        programme~\cite{dw} solves it exactly in $O(3^{|D_i|}n+2^{|D_i|}n^2)$ time per token after one
+        all-pairs shortest-path computation per round, and it is valid on directed graphs.
+        With top-$k=8$, $|D_i|\le8$. Our C implementation (\code{steiner\_exact.c}) needs
+        about 9\,$\mu$s per token on 32 ranks and 110\,$\mu$s on 128 ranks with four
+        cores: fast enough to evaluate the algorithm, too slow to run online at
+        training batch sizes.
+  \item \textbf{Fast (symmetrised).} The Kou--Markowsky--Berman 2-approximation~\cite{kmb} on the
+        undirected prices $z_{uv}=p_{u\to v}/c_{u\to v}+p_{v\to u}/c_{v\to u}$, oriented away
+        from the root and pruned, compared with the directed shortest-path tree; the cheaper
+        tree in directed prices is kept. This is the oracle of the ASTRA-sim study.
+  \item \textbf{Perturbed best response.} All tokens of a round see the same prices, so
+        tokens with the same root and destinations would all pick the same tree. Each token
+        may therefore use one of 16 copies of the prices multiplied by log-normal noise of
+        scale $\sigma$ (follow the perturbed leader). Tuning on a held-out seed gave
+        $(\varepsilon,\sigma)=(1,0.25)$ for the fast oracle and $(0.5,0)$ for the exact one.
+\end{itemize}
+
+\subsection{Guarantees}
+\label{sec:guarantees}
+
+The analysis needs only an aggregate property of the oracle. Call it \emph{$\rho$-good} if,
+for every price vector $p\ge0$ with $\sum_a p_a=1$, the trees it returns satisfy
+$\sum_i\sum_{a\in T_i}p_a/c_a\le\rho\,\lambda^*$. The exact oracle is 1-good by
+\eqref{eq:dual}. The symmetrised oracle is 4-good: on a bidirected graph an undirected tree
+oriented away from the root is an arborescence, so the undirected problem in prices $z$ has
+optimum at most $2\lambda^*$, and KMB loses another factor 2; the comparison with the
+shortest-path tree can only help. The statements below are standard consequences of the MWU
+analysis~\cite{gk,ahk} and of randomised rounding~\cite{raghavan}; we state them without
+proof.
+\begin{itemize}
+  \item \textbf{Fractional convergence.} If every round's maximum relative load is at most
+        $W$, $\eta=\varepsilon/W$ and $N{+}1\ge W\ln m/(\varepsilon^2\rho\lambda^*)$, then
+        $\bar x$ has maximum relative load at most $(1+2\varepsilon)\rho\lambda^*$, where
+        $m=|A|$. Equivalently, $O(\omega\ln m/\varepsilon^2)$ rounds suffice, where
+        $\omega=W/\lambda^*$ is the \emph{width}: how much worse than optimal a single
+        round's routing can be. The proof tracks the potential $\sum_a\exp(\eta C_a)$: a
+        round multiplies it by at most $1+(e^\varepsilon-1)\rho\lambda^*/W$ because the
+        oracle is $\rho$-good.
+  \item \textbf{Certificate.} In every round $S^t/\rho\le\lambda^*$. With the exact oracle
+        $S^t$ is the dual bound~\eqref{eq:dual} at the round's prices, so after each
+        all-reduce every rank knows a certified bound on its distance from the optimum.
+  \item \textbf{Rounding.} With independent sampling, the maximum load exceeds
+        $\mu=(1+2\varepsilon)\rho\lambda^*$ by at most $O(\sqrt{\mu\ln m}+\ln m)$ with high
+        probability (unit capacities). Here $\lambda^*$ is hundreds to thousands of copies
+        per link, so the additive term is a few per cent.
+  \item \textbf{Limits.} Any method that only queries such an oracle needs
+        $\Omega(\rho\ln m/\varepsilon^2)$ rounds in the worst case~\cite{kleinyoung}, so the
+        bound is tight in this class up to the width. A width-independent number of
+        coordination rounds, $O(m(\ln m+\varepsilon^{-2}\ln\varepsilon^{-1}))$, is
+        achievable with logarithmic-potential price-directive
+        decomposition~\cite{gkcoord}, also with constant-factor approximate block
+        solvers~\cite{jansenzhang} (see also~\cite{young}); its prices and step length depend
+        on global sums, so it needs a few extra scalars per all-reduce.
+\end{itemize}
+On our instances a single round's busiest link reaches \val{an-width-lo}--\val{an-width-hi}
+times the lower bound (the first round, with uniform prices, already \val{an-zero-lo}--\val{an-zero-hi}
+times) and $m=\val{an-arcs-lo}$--$\val{an-arcs-hi}$, so the worst-case bound asks for thousands of
+rounds at $\varepsilon=0.05$; \S\ref{sec:analytic} measures how many are needed in
+practice.
+
+\subsection{Relation to Baltz and Srivastav (2004)}
+\label{sec:baltz}
+
+Baltz and Srivastav~\cite{baltz} study exactly the centralised, undirected version of this
+problem and compare provable algorithms with a heuristic. Table~\ref{tab:baltz} lines up their
+algorithms with RA-Steiner.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}p{0.2\linewidth}p{0.37\linewidth}p{0.37\linewidth}@{}}
+\toprule
+ & Baltz and Srivastav~\cite{baltz} & RA-Steiner \\
+\midrule
+Graph & undirected, unit capacities & bidirected with a load per direction; capacities \\
+Oracle & $r$-approximate Steiner tree ($r=2$ Mehlhorn, $r\approx1.55$ Robins--Zelikovsky) &
+exact arborescence (Dreyfus--Wagner, $\rho=1$) or symmetrised KMB ($\rho\le4$) \\
+Prices & Alg.~2.4/2.8 (Plotkin--Shmoys--Tardos): $\exp(\alpha\,c(e))$ of the \emph{current}
+fractional congestion; Alg.~2.20/2.24 (Garg--Könemann): $\times(1+\varepsilon/u)$ per tree &
+$\exp(\eta\,C)$ of the \emph{cumulative} load (Hedge) \\
+Trees per price vector & Alg.~2.4: all $k$ requests, then a step $\sigma=5\varepsilon/(9\alpha k)$;
+Alg.~2.13, 2.20, 2.24, 3.1: prices change after every tree (sequential) &
+all tokens of all ranks, one all-reduce per round; uniform averaging over rounds \\
+Final routing & fractional; randomised rounding (Thm.~2.3), derandomisable (\S2.3.2) &
+per-token sampling from the token's own history, no communication \\
+Stopping & $c_{\max}\le(1+6\varepsilon)\,\textit{maxdual}$, the price-sum lower bound &
+the same bound, carried as one scalar in the all-reduce \\
+Setting & centralised & decentralised: every rank replicates the coordinator \\
+Heuristic & Alg.~3.1: 100 sequential rip-up-and-reroute passes with steep prices
+$A^{c(e)-c_{\max}}$; beats the provable algorithms & RA-V5.5: online MoX weight update;
+beats RA-Steiner (\S\ref{sec:analytic}) \\
+\bottomrule
+\end{tabular}
+\caption{RA-Steiner next to the centralised algorithms of Baltz and Srivastav. Their
+guarantee for the integral problem is
+$(1+\varepsilon)r\,\mathrm{OPT}+(1+\varepsilon)(e-1)\sqrt{r\,\mathrm{OPT}\ln m}$ when
+$r\,\mathrm{OPT}\ge\ln m$ (Theorem~2.3).}
+\label{tab:baltz}
+\end{table}
+
+RA-Steiner is closest to their Plotkin--Shmoys--Tardos variant (Algorithms~2.4 and 2.8):
+both compute one price vector per iteration and let every request best-respond to it, so the
+request-level work is parallel, and both stop on the same dual bound. RA-Steiner replaces the
+small convex-combination step by Hedge-style cumulative prices with uniform averaging, which is
+the averaging of their Garg--Könemann variant (Algorithm~2.20 divides the accumulated tree
+counts by the number of iterations), and it makes the parallelism explicit: one iteration is
+one all-reduce, exactly a \emph{coordination round} of Grigoriadis and
+Khachiyan~\cite{gkcoord}, whose price-directive decomposition solves all blocks in parallel
+between price updates. The rounding is the same randomised rounding (their Theorem~2.3),
+applied to each token's empirical history. Their experiments also anticipate our result: the
+fractional Garg--Könemann implementation, given 100 iterations, stays far above both their
+heuristic's integral solutions and the dual bound, and they note that proving the heuristic's
+performance ``remains a challenging open problem''.
+
+\subsection{What a decentralised, directed proof needs}
+\label{sec:proofchanges}
+
+Their analysis does not transfer verbatim. The changes, none of which we expect to be
+difficult, are:
+\begin{enumerate}
+  \item \textbf{Directed oracle condition.} An $r$-approximate undirected Steiner tree must
+        be replaced by a $\rho$-good arborescence oracle. Per-token approximation of a
+        directed Steiner tree is hard in general, but the analysis only uses the aggregate
+        condition above, which the exact dynamic programme ($\rho=1$, exponential only in
+        $k$) and the symmetrised oracle ($\rho\le4$) satisfy on bidirected graphs. The loads,
+        prices and the dual are per direction, so $m$ counts arcs.
+  \item \textbf{Simultaneous best responses.} When all requests answer the same prices, one
+        iteration can move a link's load by up to the number of requests. Algorithm~2.4
+        compensates with a step $\sigma=O(\varepsilon/(\alpha k))$, so its iteration count
+        grows with the number of requests $k$, here $10^4$--$10^5$ tokens per call. The
+        decentralised analysis must instead charge the step to the width $\omega$
+        (Hedge, $O(\omega\ln m/\varepsilon^2)$ rounds, independent of the number of tokens)
+        or use the width-independent coordination bounds of Grigoriadis--Khachiyan and
+        Jansen--Zhang, whose price and step computations need a few extra scalars per
+        all-reduce.
+  \item \textbf{Replicated coordinator.} The prices must be identical at every rank. They
+        are a deterministic function of the all-reduced integer loads, so this holds if all
+        ranks evaluate them in the same order and precision; unknown scale parameters
+        ($\lambda^*$ for the $u$-scaling of Algorithm~2.20, $c_{\max}$ for $\alpha$ in
+        Algorithm~2.4) are replaced by quantities every rank knows, here $W$.
+  \item \textbf{Distributed certificate and stopping.} The dual bound is a sum over tokens,
+        so it costs one scalar per all-reduce; the primal value of the average is
+        $\max_a C_a/(t{+}1)$, which every rank already has.
+  \item \textbf{Decentralised rounding.} Raghavan's analysis needs only independence
+        between tokens, so per-rank sampling keeps their Theorem~2.3; the derandomisation
+        of their \S2.3.2 needs global pessimistic estimators and is replaced by a
+        Las-Vegas check with one more all-reduce.
+  \item \textbf{Perturbation.} The perturbed best response is a randomised oracle. A tree
+        that is $\rho$-good in perturbed prices is $\rho e^{2\sigma g}$-good in the true
+        ones, where $g$ is the largest noise sample, $O(\sqrt{\ln m})$ with high
+        probability; a sharper analysis treats it as follow-the-perturbed-leader.
+\end{enumerate}
+The rounds are synchronous (every rank waits for the all-reduce), so no staleness analysis is
+needed.
