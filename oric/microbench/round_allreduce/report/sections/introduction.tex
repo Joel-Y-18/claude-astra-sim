@@ -39,10 +39,14 @@ solid footing: the optimisation problem that the weights approximate can actuall
 solved online with the same communication pattern, and the solver's certificate measures
 how far any routing is from the optimum. Profiling the provable algorithm then answers the
 natural objection to a heuristic. We find, as Baltz and Srivastav did for the centralised
-problem twenty years ago~\cite{baltz}, that the heuristic performs better than the
-algorithm with the convergence proof: RA-V5.5 reaches a lower maximum link load in a few
-rounds than RA-Steiner does in dozens, and on the 16-rank expander it ends within a fraction
-of a per cent of the certified lower bound (\S\ref{sec:analytic}). The second reason is
+problem twenty years ago~\cite{baltz}, that on the expanders MoX targets the heuristic
+performs better than the algorithm with the convergence proof: RA-V5.5 reaches a lower
+maximum link load in a few rounds than RA-Steiner does in dozens, and on the 16-node
+expander it ends within a fraction of a per cent of the certified lower bound
+(\S\ref{sec:analytic}). The provable algorithm also shows where the heuristic stops being
+near-optimal: on BoardFly it finds a routing whose bottleneck is \val{an-kmbvsabs-boardfly256-256}
+lower than V5.5's, where RA-V5.5 gains only \val{an-ra16vsabs-boardfly256-256}, which points at
+MoX's tax-first tree construction rather than at its weights. The second reason is
 performance. Moving the heuristic online lowers the busiest link on real traffic, and in
 ASTRA-sim this shortens the full MoE block, all-reduces included, in every configuration
 we simulated (\S\ref{sec:system}).

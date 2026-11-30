@@ -18,22 +18,28 @@ on expanders of 16 to 128 nodes and a 256-board BoardFly, and end-to-end in ASTR
         the fast one; $\omega$ is the width), and one extra scalar per all-reduce certifies a
         lower bound. It is the round-synchronous algorithm of Baltz and Srivastav (2004) made
         decentralised and directed; \S\ref{sec:proofchanges} lists the changes a proof needs.
-  \item \textbf{The heuristic beats the provable algorithm.} After four all-reduces RA-V5.5's
-        busiest link is \val{an-ra4-expander16-1024} and \val{an-ra4-expander32-1024} above
-        the certified lower bound on the 16- and 32-node expanders ($T=1024$), against
-        \val{an-v55-expander16-1024} and \val{an-v55-expander32-1024} for V5.5, and on 16 nodes
-        it ends provably within \uval{an-ra16-expander16-1024} of optimal. RA-Steiner's routing
-        is still \val{an-kmbs64-expander32-1024} (fast oracle) and \val{an-exs64-expander32-1024}
-        (exact oracle) above the bound on 32 nodes after 64 all-reduces. Its time average does
-        converge as the theory predicts, but per-round herding (a round's busiest link reaches
-        \val{an-width-lo}--\val{an-width-hi} times the bound) makes it need tens of rounds where
+  \item \textbf{On expanders, the heuristic beats the provable algorithm.} After four
+        all-reduces RA-V5.5's busiest link is \uval{an-ra4-expander16-1024} and
+        \uval{an-ra4-expander32-1024} above the certified lower bound on the 16- and 32-node
+        expanders ($T=1024$), against \uval{an-v55-expander16-1024} and
+        \uval{an-v55-expander32-1024} for V5.5; on 16 nodes it ends provably within
+        \uval{an-ra16-expander16-1024} of optimal. RA-Steiner's routing is still
+        \uval{an-kmbs64-expander32-1024} (fast oracle) and \uval{an-exs64-expander32-1024}
+        (exact oracle) above the bound on 32 nodes after 64 all-reduces: its time average
+        converges as the theory predicts, but every round herds (a round's busiest link reaches
+        \val{an-width-lo}--\val{an-width-hi} times the bound), so it needs tens of rounds where
         RA-V5.5 needs a few, the same lesson Baltz and Srivastav drew for centralised
         algorithms.
-  \item \textbf{The gain grows with scale.} V5.5 is \val{an-v55-expander64-1024} above the
-        bound on 64 nodes, \val{an-v55-expander128-256} on 128 nodes and
-        \val{an-v55-boardfly256-256} on BoardFly; RA-V5.5 brings this to
-        \val{an-ra16-expander64-1024}, \val{an-ra16-expander128-256} and
-        \val{an-ra16-boardfly256-256} in 16 rounds.
+  \item \textbf{The online gain grows with scale.} V5.5 is \uval{an-v55-expander64-1024} above
+        the bound on the 64-node and \uval{an-v55-expander128-256} on the 128-node expander
+        (there with its uniform prior); RA-V5.5 brings this to \uval{an-ra16-expander64-1024}
+        and \uval{an-ra16-expander128-256} in 16 rounds, which the exact-oracle RA-Steiner only
+        matches after 48--64.
+  \item \textbf{BoardFly is where the theory beats the heuristic.} V5.5 is
+        \uval{an-v55-boardfly256-256} above the bound and RA-V5.5 gains only
+        \val{an-ra16vsabs-boardfly256-256}, while RA-Steiner's routing has a
+        \val{an-kmbvsabs-boardfly256-256} lower bottleneck than V5.5 by accepting far more relayed
+        copies. This points at MoX's tax-first trees, not its weights, as the limit there.
   \item \textbf{One all-reduce round costs \val{ar-16}\,$\mu$s on 16 ranks and
         \val{ar-32}\,$\mu$s on 32 ranks} in ASTRA-sim, independent of the batch: four rounds
         are about 7\,\% of a 64-token MoE block, 2\,\% at 256 tokens and 0.1\,\% at 5{,}120.

@@ -81,6 +81,14 @@ class Case:
         return min(values)
 
 
+def has(cases, key: str) -> bool:
+    return all(key in c.d for c in cases)
+
+
+def nmax(cases, key: str) -> int:
+    return min(max(c.steiner(key, "sampled_max_rel")) for c in cases)
+
+
 def load_groups():
     groups = defaultdict(list)
     for path in sorted(RES.glob("*.json")):
@@ -108,7 +116,7 @@ def fig_vs_rounds(groups, path: Path):
     handles = None
     for ax, key in zip(flat, keys):
         cases = groups[key]
-        Ns = sorted(set.intersection(*[set(c.steiner("steiner_exact", "sampled_max_rel")) for c in cases]))
+        Ns = sorted(set.intersection(*[set(c.steiner("steiner_kmb", "sampled_max_rel")) for c in cases]))
         Nmax = max(Ns)
         x = np.array(Ns) + 1
         v55 = mean(c.v55() for c in cases)
@@ -120,6 +128,8 @@ def fig_vs_rounds(groups, path: Path):
                 mec="white", mew=0.5, label="RA-V5.5 (best round)", zorder=4)
         for key_s, colour, label in (("steiner_kmb", mr.C_STEINER, "RA-Steiner, fast oracle"),
                                      ("steiner_exact", C_EXACT, "RA-Steiner, exact oracle")):
+            if not has(cases, key_s):
+                continue
             samp = [agg([c.steiner(key_s, "sampled_max_rel").get(N) for c in cases]) for N in Ns]
             avg = [agg([c.steiner(key_s, "avg_max_rel").get(N) for c in cases]) for N in Ns]
             ax.plot(x, [a[0] for a in samp], color=colour, lw=1.5, label=f"{label} (sampled)", zorder=3)
@@ -131,7 +141,8 @@ def fig_vs_rounds(groups, path: Path):
         ax.set_xticklabels([str(t) for t in ticks])
         ax.minorticks_off()
         top = max(v55, 1.0) + 0.02
-        hi = max(top + 0.03, min(1.30, max(a[0] for a in samp) + 0.02))
+        fast = [agg([c.steiner("steiner_kmb", "sampled_max_rel").get(N) for c in cases])[0] for N in Ns]
+        hi = max(top + 0.03, min(1.30, max(fast) + 0.02))
         ax.set_ylim(0.98, hi if key[0] != "boardfly256" else max(hi, v55 + 0.05))
         short = {"expander16": "16-node expander", "expander32": "32-node expander",
                  "expander64": "64-node expander", "expander128": "128-node expander",
@@ -141,7 +152,9 @@ def fig_vs_rounds(groups, path: Path):
             ax.set_ylabel("max load / lower bound")
         if ax in axes[-1, :] or key == keys[-1]:
             ax.set_xlabel("all-reduces N")
-        handles = ax.get_legend_handles_labels()
+        h, l = ax.get_legend_handles_labels()
+        if handles is None or len(l) > len(handles[1]):
+            handles = (h, l)
     for ax in flat[len(keys):]:
         ax.axis("off")
     if handles:
@@ -160,15 +173,18 @@ def table(groups) -> str:
              r"\midrule"]
     for key in [k for k in ORDER if k in groups]:
         cases = groups[key]
-        Nmax = min(max(c.steiner("steiner_exact", "sampled_max_rel")) for c in cases)
         lb = mean(c.lb for c in cases)
         cells = [f"{TITLE[key[0]].replace(' expander', '').replace('BoardFly (256 boards)', 'BoardFly')}, {key[1]}",
                  f"{lb:.0f}", f"{mean(c.v55() for c in cases):.3f}"]
         for N in (1, 2, 4, 16):
             cells.append(f"{mean(c.ra_v55(N) for c in cases):.3f}")
         for k in ("steiner_kmb", "steiner_exact"):
+            if not has(cases, k):
+                cells += ["--", "--"]
+                continue
+            Nk = nmax(cases, k)
             cells.append(f"{mean(c.steiner(k, 'sampled_max_rel')[16] for c in cases):.3f}")
-            cells.append(f"{mean(c.steiner(k, 'sampled_max_rel')[Nmax] for c in cases):.3f}")
+            cells.append(f"{mean(c.steiner(k, 'sampled_max_rel')[Nk] for c in cases):.3f}")
         cells.append(f"{mean(c.lp_upper() for c in cases):.3f}")
         lines.append(" & ".join(cells) + r" \\")
     lines += [r"\bottomrule", r"\end{tabular}"]
@@ -190,7 +206,7 @@ def setup_table(groups) -> str:
             f"{mean(c.d['case']['terminals_mean'] for c in cases):.2f}", c0["v55_costs"],
             f"{100 * mean(c.tax('v55') for c in cases):.1f}\\%",
             f"{100 * mean(c.tax('steiner_kmb') for c in cases):.1f}\\%",
-            f"{100 * mean(c.tax('steiner_exact') for c in cases):.1f}\\%"]) + r" \\")
+            (f"{100 * mean(c.tax('steiner_exact') for c in cases):.1f}\\%" if has(cases, "steiner_exact") else "--")]) + r" \\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     return "\n".join(lines)
 
@@ -199,14 +215,16 @@ def numbers(groups) -> dict:
     vals = {}
     for key, cases in groups.items():
         tag = f"{key[0]}-{key[1]}"
-        Nmax = min(max(c.steiner("steiner_exact", "sampled_max_rel")) for c in cases)
-        vals[f"an-nmax-{tag}"] = str(Nmax)
+        vals[f"an-nmax-{tag}"] = str(nmax(cases, "steiner_kmb"))
         vals[f"an-v55-{tag}"] = mr.spct(100 * (mean(c.v55() for c in cases) - 1))
         for N in (1, 2, 4, 8, 16):
             v = [c.ra_v55(N) for c in cases]
             if all(x is not None for x in v):
                 vals[f"an-ra{N}-{tag}"] = mr.spct(100 * (mean(v) - 1))
         for k, short in (("steiner_kmb", "kmb"), ("steiner_exact", "ex")):
+            if not has(cases, k):
+                continue
+            Nmax = nmax(cases, k)
             for N in sorted({4, 8, 16, 32, Nmax}):
                 s = [c.steiner(k, "sampled_max_rel").get(N) for c in cases]
                 a = [c.steiner(k, "avg_max_rel").get(N) for c in cases]
@@ -217,10 +235,23 @@ def numbers(groups) -> dict:
             vals[f"an-{short}zero-{tag}"] = mr.spct(100 * (mean(c.steiner(k, 'sampled_max_rel')[0] for c in cases) - 1))
         vals[f"an-lpup-{tag}"] = mr.spct(100 * (mean(c.lp_upper() for c in cases) - 1))
         for k, short in (("v55", "v55"), ("steiner_kmb", "kmb"), ("steiner_exact", "ex")):
+            if k != "v55" and not has(cases, k):
+                continue
             vals[f"an-tax{short}-{tag}"] = f"{100 * mean(c.tax(k) for c in cases):.1f}\\%"
         vals[f"an-rawidth-{tag}"] = f"{mean(c.ra_width() for c in cases):.2f}"
+        v5 = mean(c.v55() for c in cases)
+        ra_vs = 100 * (mean(c.ra_v55(16) for c in cases) / v5 - 1)
+        vals[f"an-ra16vs-{tag}"] = mr.spct(ra_vs)
+        vals[f"an-ra16vsabs-{tag}"] = f"{abs(ra_vs):.1f}\\%"
+        for k, short in (("steiner_kmb", "kmb"), ("steiner_exact", "ex")):
+            if has(cases, k):
+                Nk = nmax(cases, k)
+                vs = 100 * (mean(c.steiner(k, "sampled_max_rel")[Nk] for c in cases) / v5 - 1)
+                vals[f"an-{short}vs-{tag}"] = mr.spct(vs)
+                vals[f"an-{short}vsabs-{tag}"] = f"{abs(vs):.1f}\\%"
         vals[f"an-dualfrac-{tag}"] = f"{100 * mean(c.dual / c.floor for c in cases):.0f}\\%"
         vals[f"an-dualgap-{tag}"] = mr.spct(100 * (mean(c.dual / c.floor for c in cases) - 1))
+        vals[f"an-dualratio-{tag}"] = f"{mean(c.dual / c.floor for c in cases):.2f}"
         vals[f"an-binding-{tag}"] = "floor" if all(c.floor >= c.dual for c in cases) else "dual"
         vals[f"an-lb-{tag}"] = f"{mean(c.lb for c in cases):.0f}"
         vals[f"an-seeds-{tag}"] = str(len(cases))
@@ -235,6 +266,8 @@ def global_numbers(groups) -> dict:
     widths, zeros = [], []
     for cases in groups.values():
         for k in ("steiner_exact", "steiner_kmb"):
+            if not has(cases, k):
+                continue
             widths.append(mean(c.width(k) for c in cases))
             zeros.append(mean(c.steiner(k, "sampled_max_rel")[0] for c in cases))
     arcs = [cases[0].d["case"]["links"] for cases in groups.values()]

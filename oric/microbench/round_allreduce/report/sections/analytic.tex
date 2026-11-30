@@ -16,7 +16,7 @@ experts for 16 nodes, 128 for 32, 256 for 64, 256 tiled to 512 and 1{,}024 for 1
 BoardFly), with top-$k=8$. The 16- and 32-node cases use the three evaluation seeds of
 \S\ref{sec:system}, the others \code{0xdeadbeef}.
 
-\begin{table}[H]
+\begin{table}[tbp]
 \centering\small
 \input{generated/analytic_setup.tex}
 \caption{Cases of the analytical comparison. ``Tokens'' counts tokens with at least one
@@ -27,16 +27,19 @@ destinations (relays that are not destinations).}
 \label{tab:ansetup}
 \end{table}
 
-\paragraph{Algorithms.} V5.5 is round 1 of RA-V5.5. RA-V5.5 runs 16 rounds with $\eta=1$;
-after $N$ all-reduces it uses the best of rounds $1,\dots,N$. RA-Steiner runs with the fast
-oracle ($\varepsilon=1,\sigma=0.25$) and with the exact oracle ($\varepsilon=0.5,\sigma=0$,
-tuned on the held-out seed like every other parameter), for up to 64 all-reduces (48 on
-128 nodes, 32 on BoardFly). For RA-Steiner we report the sampled routing, which is what the
+\paragraph{Algorithms.} V5.5 is round 1 of RA-V5.5. RA-V5.5 runs 16 rounds with $\eta=1$
+($\eta=0.5$ on BoardFly, where $\eta=1$ oscillates on the held-out seed); after $N$
+all-reduces it uses the best of rounds $1,\dots,N$. RA-Steiner runs with the fast oracle
+($\varepsilon=1,\sigma=0.25$) and with the exact oracle ($\varepsilon=0.5,\sigma=0$), for up to
+64 all-reduces (48 on 128 nodes, 32 on BoardFly). Every parameter was tuned on the held-out
+seed \code{0x0badf00d}. The exact oracle is not run on BoardFly, where it needs one to three
+minutes per round; there it only evaluates the dual bound at the fast run's prices. For RA-Steiner we report the sampled routing, which is what the
 dispatch would use, and the time average $\bar x$, which is what the theory bounds.
 
 \paragraph{Bounds.} The lower bound is the larger of the in-degree floor and the best LP dual
 bound~\eqref{eq:dual}, evaluated with the exact oracle at the prices of every round of the
-exact run and at their running average. The smallest maximum load of any routing or time
+exact run and at their running average (on BoardFly at rounds 0, 8, 16 and 32 of the fast
+run). The smallest maximum load of any routing or time
 average we computed is an upper bound on $\lambda^*$, so the bracket
 $[\text{lower bound},\text{upper bound}]$ contains the LP optimum.
 
@@ -46,7 +49,7 @@ Figure~\ref{fig:analytic} shows, for every case, the maximum relative link load 
 routing each algorithm would use after $N$ all-reduces, divided by the lower bound, and
 Table~\ref{tab:analytic} lists selected values.
 
-\begin{figure}[H]
+\begin{figure}[tbp]
 \centering
 \includegraphics[width=\linewidth]{figures/analytic_vs_rounds.pdf}
 \caption{Maximum relative link load divided by the certified lower bound (1.0 = provably
@@ -59,7 +62,7 @@ bound).}
 \label{fig:analytic}
 \end{figure}
 
-\begin{table}[H]
+\begin{table}[tbp]
 \centering\small
 \input{generated/analytic_table.tex}
 \caption{Maximum relative link load divided by the lower bound (LB, in token copies per unit
@@ -70,5 +73,69 @@ average, so the LP optimum lies between 1 and that value.}
 \label{tab:analytic}
 \end{table}
 
-%FINDINGS%
+\paragraph{Small expanders: the heuristic is near-optimal within a few rounds.} On the 16-
+and 32-node expanders the in-degree floor is the binding bound; the exact oracle's dual bound
+reaches \val{an-dualfrac-expander16-1024} and \val{an-dualfrac-expander32-1024} of it within
+64 rounds. V5.5 starts \uval{an-v55-expander16-1024} and \uval{an-v55-expander32-1024} above
+the bound at $T=1024$ (\uval{an-v55-expander16-256} and \uval{an-v55-expander32-256} at
+$T=256$). After four all-reduces RA-V5.5 is \uval{an-ra4-expander16-1024} and
+\uval{an-ra4-expander32-1024} above it, after sixteen \uval{an-ra16-expander16-1024} and
+\uval{an-ra16-expander32-1024}; on 16 nodes it is therefore provably within
+\uval{an-ra16-expander16-1024} of the optimal routing. RA-Steiner's routing is worse at every
+number of rounds: after 64 all-reduces it is \uval{an-kmbs64-expander16-1024} and
+\uval{an-kmbs64-expander32-1024} above the bound with the fast oracle and
+\uval{an-exs64-expander16-1024} and \uval{an-exs64-expander32-1024} with the exact one. Only the
+exact oracle's time average, which no single routing realises, ends below RA-V5.5 on 32
+nodes (\uval{an-exa64-expander32-1024} above the bound); it shows that the LP optimum lies within
+\uval{an-lpup-expander32-1024} of the bound there.
+
+\paragraph{Larger expanders: the online heuristic's gain grows.} On 64 and 128 nodes the
+trees need relays (V5.5's tax is \val{an-taxv55-expander64-1024} and
+\val{an-taxv55-expander128-256}) and V5.5 starts \uval{an-v55-expander64-1024} and
+\uval{an-v55-expander128-256} above the bound; on 128 nodes no trained costs exist, so this is
+V5.5 with its uniform prior. RA-V5.5 removes most of the gap: it is
+\uval{an-ra4-expander64-1024} and \uval{an-ra4-expander128-256} above the bound after four and
+\uval{an-ra16-expander64-1024} and \uval{an-ra16-expander128-256} after sixteen all-reduces,
+\val{an-ra16vs-expander64-1024} and \val{an-ra16vs-expander128-256} relative to V5.5. Here the
+LP dual bound exceeds the floor by \val{an-dualgap-expander64-1024} and
+\val{an-dualgap-expander128-256}: relaying, not a hot rank, sets the optimum, and only the
+exact oracle can certify it. The exact-oracle RA-Steiner needs all its rounds to draw level
+(\uval{an-exs64-expander64-1024} above the bound after 64 and \uval{an-exs48-expander128-256} after
+48 all-reduces), while the fast oracle's larger trees (tax \val{an-taxkmb-expander64-1024} and
+\val{an-taxkmb-expander128-256}) keep it \uval{an-kmbs64-expander64-1024} and
+\uval{an-kmbs48-expander128-256} above.
+
+\paragraph{BoardFly: where the heuristic's structure limits it.} On BoardFly the dual bound is
+\val{an-dualratio-boardfly256-256} times the floor and V5.5's busiest cable carries
+\uval{an-v55-boardfly256-256} more than it. RA-V5.5 barely changes that
+(\val{an-ra16vs-boardfly256-256} after sixteen rounds). This is consistent with V5.5's design:
+its trees minimise bandwidth tax first and its weights only choose among relays of equal tax,
+and on BoardFly the bottleneck is an inter-group cable in every configuration the MoX paper
+reports~\cite[Fig.~5]{mox}, which re-weighting equal-tax choices cannot relieve. RA-Steiner has
+no such restriction. Its trees carry \val{an-taxkmb-boardfly256-256} extra copies against
+V5.5's \val{an-taxv55-boardfly256-256}, but after 32 all-reduces its routing's bottleneck is
+\val{an-kmbvs-boardfly256-256} relative to V5.5. The exact oracle was not run on BoardFly (one
+to three minutes per round at 256 nodes); the LP optimum lies between the bound and
+\uval{an-lpup-boardfly256-256} above it, so a large gap remains for every algorithm.
+
+\paragraph{Convergence.} Every RA-Steiner round herds: a single round's busiest link reaches
+\val{an-width-lo}--\val{an-width-hi} times the bound, while RA-V5.5's rounds stay within
+\val{an-rawidth-expander32-1024} on 32 nodes and \val{an-rawidth-expander64-1024} on 64
+nodes because V5.5's per-source counters balance inside a round. The time average improves
+steadily but slowly, as the width-dependent term of the MWU bound decays (with the exact
+oracle on 32 nodes from \uval{an-exa16-expander32-1024} above the bound after 16 to
+\uval{an-exa64-expander32-1024} after 64 all-reduces), and the sampled routing follows it with
+a rounding gap of two to seven per cent. The certificate behaves as
+\S\ref{sec:guarantees} says: with the exact oracle every round yields a valid lower bound,
+and on the larger topologies it is the stronger bound.
+
+\paragraph{What this means.} The theory both justifies and bounds the heuristic. On the
+expanders MoX targets, moving the heuristic online brings the routing within a few per cent of
+a certified optimum in two to four rounds, faster than the provable algorithm gets there in
+dozens, and at 128 nodes it turns the uniform prior's \uval{an-v55-expander128-256} gap into
+\uval{an-ra16-expander128-256}. On BoardFly the provable algorithm finds a much better routing
+and so exposes the heuristic's tax-first tree construction as its limit there; combining
+RA-V5.5's online weights with tree construction that may trade tax for balance is the natural
+next step.
+
 

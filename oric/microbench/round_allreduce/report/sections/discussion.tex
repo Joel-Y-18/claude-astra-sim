@@ -38,11 +38,13 @@ average is \val{stfrac-16-64}). \emph{Tree size:} the fast oracle's perturbed, s
 trees carry \val{an-taxkmb-expander16-1024} extra copies against V5.5's
 \val{an-taxv55-expander16-1024}; the exact oracle matches V5.5
 (\val{an-taxex-expander16-1024}). \emph{Cold start:} with uniform prices every token's best
-response is a minimum-size tree, so the first round is \val{an-exzero-expander16-1024} above
-the bound (16 nodes), while V5.5 starts at \val{an-v55-expander16-1024}. The theory variant
+response is a minimum-size tree, so the first round is \uval{an-exzero-expander16-1024} above
+the bound (16 nodes), while V5.5 starts \uval{an-v55-expander16-1024} above it. The theory variant
 does converge, and with the exact oracle its time average eventually passes RA-V5.5's best
 round on the 32-node expander (\S\ref{sec:analytic}), but it needs tens of rounds where
-RA-V5.5 needs two to four, and the integral routing it would use gains less.
+RA-V5.5 needs two to four, and the integral routing it would use gains less. BoardFly is
+the exception (\S\ref{sec:analytic}): there the heuristic is limited by its tax-first trees
+rather than by how fast it converges, and RA-Steiner wins.
 
 \paragraph{The ideal switch is a model, not a bound.} The switch baseline is ideal in
 capacity (full bisection, no bandwidth tax) but it is simulated at packet level: each
