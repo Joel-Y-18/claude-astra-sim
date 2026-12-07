@@ -1,0 +1,68 @@
+{
+ "case": {
+  "topology": "slimfly50",
+  "family": "slimfly",
+  "label": "Slim Fly MMS q=5 (50 nodes)",
+  "n": 50,
+  "links": 350,
+  "degree": [
+   7,
+   7
+  ],
+  "diameter": 2,
+  "tokens": 256,
+  "top_k": 8,
+  "seed": 195948557,
+  "requests": 12800,
+  "dest_copies": 95255,
+  "terminals_mean": 7.441796875
+ },
+ "floor": 319.42857142857144,
+ "ra_v55": {
+  "eta": 0.5,
+  "rows": [
+   {
+    "round": 1,
+    "max_rel": 392.0,
+    "copies": 116545.0,
+    "seconds": 2.4553580870001497,
+    "best_rel": 392.0
+   },
+   {
+    "round": 2,
+    "max_rel": 377.0,
+    "copies": 116539.0,
+    "seconds": 2.181843140999945,
+    "best_rel": 377.0
+   },
+   {
+    "round": 3,
+    "max_rel": 367.0,
+    "copies": 116545.0,
+    "seconds": 1.9280038790000162,
+    "best_rel": 367.0
+   },
+   {
+    "round": 4,
+    "max_rel": 367.0,
+    "copies": 116542.0,
+    "seconds": 1.8920705509999607,
+    "best_rel": 367.0
+   },
+   {
+    "round": 5,
+    "max_rel": 364.0,
+    "copies": 116543.0,
+    "seconds": 2.155015055000149,
+    "best_rel": 364.0
+   },
+   {
+    "round": 6,
+    "max_rel": 367.0,
+    "copies": 116540.0,
+    "seconds": 2.36647115400001,
+    "best_rel": 364.0
+   }
+  ]
+ }
+}

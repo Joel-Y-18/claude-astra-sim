@@ -1,0 +1,7 @@
+results_*.log
+__pycache__/
+report/*.aux
+report/*.log
+report/*.fls
+report/*.fdb_latexmk
+report/*.out

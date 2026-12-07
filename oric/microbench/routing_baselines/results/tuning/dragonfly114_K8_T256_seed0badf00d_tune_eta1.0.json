@@ -1,0 +1,68 @@
+{
+ "case": {
+  "topology": "dragonfly114",
+  "family": "dragonfly",
+  "label": "Dragonfly, 19 groups of 6 (114 nodes)",
+  "n": 114,
+  "links": 912,
+  "degree": [
+   8,
+   8
+  ],
+  "diameter": 3,
+  "tokens": 256,
+  "top_k": 8,
+  "seed": 195948557,
+  "requests": 29184,
+  "dest_copies": 226174,
+  "terminals_mean": 7.749931469298246
+ },
+ "floor": 290.625,
+ "ra_v55": {
+  "eta": 1.0,
+  "rows": [
+   {
+    "round": 1,
+    "max_rel": 694.0,
+    "copies": 376799.0,
+    "seconds": 11.188191342999971,
+    "best_rel": 694.0
+   },
+   {
+    "round": 2,
+    "max_rel": 634.0,
+    "copies": 376874.0,
+    "seconds": 10.414224004000062,
+    "best_rel": 634.0
+   },
+   {
+    "round": 3,
+    "max_rel": 608.0,
+    "copies": 376931.0,
+    "seconds": 8.96925480799996,
+    "best_rel": 608.0
+   },
+   {
+    "round": 4,
+    "max_rel": 606.0,
+    "copies": 376975.0,
+    "seconds": 10.71627034700009,
+    "best_rel": 606.0
+   },
+   {
+    "round": 5,
+    "max_rel": 597.0,
+    "copies": 376994.0,
+    "seconds": 10.7586618979999,
+    "best_rel": 597.0
+   },
+   {
+    "round": 6,
+    "max_rel": 621.0,
+    "copies": 376990.0,
+    "seconds": 10.119192138000017,
+    "best_rel": 597.0
+   }
+  ]
+ }
+}
