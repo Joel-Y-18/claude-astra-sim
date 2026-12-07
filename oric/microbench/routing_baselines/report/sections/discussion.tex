@@ -1,0 +1,50 @@
+\paragraph{What this means for MoX's baselines.} On expanders, min-hop is a fair unicast
+baseline. Jellyfish-style $k$-shortest-path spreading with a random choice per token is
+\emph{weaker} than min-hop, because its extra paths cost more relay copies than they recover in
+balance. The strongest realistic unicast baseline is the optimal static split of every pair's
+traffic over two or more paths, which is \val{vsmh-static_lp-expander64-1024} and
+\val{vsmh-static_lp-expander128-256} better than min-hop at 64 and 128 nodes. Adding it, and
+the per-call unicast optimum as a bound, would show that MoX's advantage on expanders is not an
+artefact of a weak baseline. Even an ideal unicast routing that knows the call ends
+\val{gp-ucast_opt-expander32-1024}--\val{gp-ucast_opt-expander64-1024} above the optimum on 32
+and 64 nodes, where V5.5 is \val{gp-v55-expander32-1024}--\val{gp-v55-expander64-1024} above it.
+
+\paragraph{Why $k$-shortest paths did well for Jellyfish and not here.} Three things differ.
+\begin{itemize}
+  \item \emph{Traffic.} Random-permutation traffic loads each link lightly, and its problem is
+        collisions on too few shortest paths. MoE dispatch is dense and skewed, so every extra
+        hop raises everyone's load.
+  \item \emph{Transport.} Multipath TCP moves traffic between the $k$ paths according to
+        congestion. Its analogue here is the per-call optimal split, which does beat min-hop.
+        A uniform random choice does not.
+  \item \emph{Path lengths.} With paths of four to five hops a $k$-shortest alternative is
+        about a fifth longer. On our diameter-2 expanders it is 50--100\,\% longer.
+\end{itemize}
+
+\paragraph{Three effects, in order of size.} First, multicast: sending a token once per
+link instead of once per destination removes most of the unicast penalty. Second, tree
+construction: building trees through destination relays (V5.5) beats taking the union of
+random paths, \val{g-v55-expander32-1024} against \val{g-ksp_best_mcast-expander32-1024} on 32
+nodes. Third, load awareness on the actual call (RA-V5.5, RA-Steiner) closes most of what
+remains, and matters most where V5.5's offline weights or its minimum-copy rule fit the
+topology least: 128-node expanders without trained weights, Dragonfly and BoardFly.
+
+\paragraph{Topology design.} Random expanders with multicast routing come within a few per cent
+of an ideal switch at 16--32 GPUs. They degrade at 64--128 GPUs, where relaying becomes
+unavoidable: even the optimum is \val{lbfloor-expander64-256} and
+\val{lbfloor-expander128-256} times the port limit there. This supports the MoX paper's advice
+to grow the degree with the system size. Tori and hypercubes are competitive only at the
+smallest size, and only with multicast; they cannot use V5.5. Group-structured designs
+(Dragonfly, BoardFly) pay a structural penalty on their global links that no routing removes.
+They are also where load-aware routing matters most, and where trading relay copies for
+balance pays.
+
+\paragraph{Next steps.}
+\begin{itemize}
+  \item Validate the strongest baselines (optimal static unicast, KSP multicast) in ASTRA-sim
+        with the repository's unicast trace emitter.
+  \item Add a source-adaptive KSP that imitates multipath transport with local information
+        only.
+  \item Let V5.5's tree builder trade relay copies for balance on group-structured topologies.
+  \item Compare topologies at equal cost rather than equal bandwidth.
+\end{itemize}

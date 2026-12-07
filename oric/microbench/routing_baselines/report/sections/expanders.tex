@@ -9,7 +9,8 @@ $K$. Table~\ref{tab:tax} gives the relay overhead behind both.
 optimal; log scale). Green: static unicast; pink: oblivious and adaptive unicast; violet:
 static multicast; blue, orange, aqua and yellow: V5.5, RA-V5.5 and RA-Steiner. The grey
 diamond is the unicast optimum, a bound that no unicast routing over the same paths can beat.
-Means over three seeds for 16 and 32 nodes.}
+Means over three seeds for 16 and 32 nodes; the $T=256$ cases behave alike
+(Fig.~\ref{fig:heatmap}).}
 \label{fig:dots}
 \end{figure}
 
@@ -82,7 +83,7 @@ and \val{vsmh-static_lp-expander128-256} relative to min-hop at 64 and 128 nodes
 there, against \val{g-ra16-expander64-1024}--\val{g-ra16-expander128-256} for RA-V5.5.}
 
 \begin{table}[tbp]
-\centering\small
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
 \input{generated/tax_table.tex}
 \caption{Relay overhead: extra token copies relative to the number of destinations (mean
 over rounds for RA-Steiner). ``mc.'' is multicast.}

@@ -157,10 +157,11 @@ def label(key):
 
 
 def fig_expander_dots(groups, path):
-    keys = [k for k in ORDER if k[0].startswith("expander") and k in groups]
-    ncol = 3
+    keys = [k for k in [("expander16", 1024), ("expander32", 1024), ("expander64", 1024),
+                        ("expander128", 256)] if k in groups]
+    ncol = 2
     nrow = -(-len(keys) // ncol)
-    fig, axes = plt.subplots(nrow, ncol, figsize=(7.2, 2.7 * nrow), sharey=True, squeeze=False)
+    fig, axes = plt.subplots(nrow, ncol, figsize=(7.2, 2.5 * nrow), sharey=True, squeeze=False)
     ys = np.arange(len(ALGS) + 1)[::-1]
     for ax in axes.ravel()[len(keys):]:
         ax.axis("off")
@@ -177,9 +178,9 @@ def fig_expander_dots(groups, path):
         ax.axvline(1.0, color=mr.C_TEXT, lw=0.8, ls=(0, (1, 1.5)))
         ax.set_title(label(key), fontsize=7, pad=3)
         ax.set_xscale("log")
-        ax.set_xlim(0.95, 4.2)
-        ax.set_xticks([1, 1.5, 2, 3, 4])
-        ax.set_xticklabels(["1", "1.5", "2", "3", "4"])
+        ax.set_xlim(0.95, 5.3)
+        ax.set_xticks([1, 1.5, 2, 3, 4, 5])
+        ax.set_xticklabels(["1", "1.5", "2", "3", "4", "5"])
         ax.minorticks_off()
         ax.tick_params(axis="x", labelsize=6.5)
     for ax in axes[:, 0]:
@@ -288,7 +289,7 @@ def fig_topology_bars(groups, path):
     ax.set_xticklabels([SHORT[k[0]] for k in keys], rotation=30, ha="right", fontsize=6.5)
     ax.set_ylabel("dispatch time / ideal port limit", fontsize=7)
     ax.tick_params(labelsize=6.5)
-    ax.legend(loc="upper left", ncol=4, frameon=False, fontsize=6.5)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=4, frameon=False, fontsize=6.5)
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)

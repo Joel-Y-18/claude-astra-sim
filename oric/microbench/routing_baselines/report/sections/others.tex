@@ -1,0 +1,98 @@
+Figure~\ref{fig:heatmap} puts every routing on every topology side by side, normalised to
+each topology's certified lower bound. The best routing in each column is set in bold.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{figures/heatmap.pdf}
+\caption{Maximum link load divided by the certified lower bound, for every routing (rows)
+and topology (columns); darker is worse. The bottom row is the unicast optimum, a bound for
+unicast routing. n/a: V5.5 and RA-V5.5 are not run on the tori and the hypercube, and the
+exact oracle is not run on BoardFly.}
+\label{fig:heatmap}
+\end{figure}
+
+\paragraph{Group-structured topologies: BoardFly and Dragonfly.} Both concentrate
+inter-group traffic on a few global links. Even the optimum is far from the ports' limit there:
+the certified bound is \val{lbfloor-boardfly256-256} (BoardFly) and
+\val{lbfloor-dragonfly114-256} (Dragonfly) times the in-degree floor. These are the only
+topologies where well-split unicast competes with V5.5. The per-call unicast optimum is
+\val{g-ucast_opt-boardfly256-256} and \val{g-ucast_opt-dragonfly114-256} times the bound,
+against V5.5's \val{g-v55-boardfly256-256} and \val{g-v55-dragonfly114-256}; the optimal
+static split is \val{g-static_lp-boardfly256-256} and \val{g-static_lp-dragonfly114-256}. V5.5
+minimises relay copies first, but on these topologies the minimum-copy trees overload the
+global links, and spreading over longer paths is worth the extra copies. Load-aware multicast
+does best: RA-Steiner reaches \val{g-st_fast-boardfly256-256} on BoardFly, and RA-V5.5
+\val{g-ra16-dragonfly114-256} on Dragonfly. Valiant, the textbook remedy for Dragonfly's
+adversarial patterns, doubles every path and is worst everywhere
+(\val{g-valiant-dragonfly114-256} on Dragonfly).
+
+\paragraph{Slim Fly.} The diameter-2 MMS graph behaves like an expander. Unicast is
+\val{g-min_hop-slimfly50-256} (min-hop) to \val{g-ucast_opt-slimfly50-256} (unicast optimum)
+times the bound, and multicast over random paths already helps
+(\val{g-ksp_best_mcast-slimfly50-256}). V5.5 with uniform weights is at
+\val{g-v55-slimfly50-256}, and RA-V5.5 at \val{g-ra16-slimfly50-256}.
+
+\paragraph{Tori and the hypercube.} Here V5.5 is omitted, and the multicast results come from
+RA-Steiner, whose exact-oracle version is within \val{gp-st_exact-torus4x4-256},
+\val{gp-st_exact-torus4x8-256}, \val{gp-st_exact-torus4x4x4-256} and
+\val{gp-st_exact-hypercube64-256} of the bound on the 4$\times$4, 4$\times$8 and
+4$\times$4$\times$4 tori and the hypercube. Unicast is penalised most on these long-path
+topologies: its per-call optimum is \val{g-ucast_opt-torus4x4-256},
+\val{g-ucast_opt-torus4x8-256}, \val{g-ucast_opt-torus4x4x4-256} and
+\val{g-ucast_opt-hypercube64-256} times the bound. On the 3D torus and the hypercube the
+repository's min-hop (\val{g-min_hop-torus4x4x4-256} and \val{g-min_hop-hypercube64-256}) is
+even worse than a random minimal path (UGAL-L, \val{g-ugal-torus4x4x4-256} and
+\val{g-ugal-hypercube64-256}). These graphs have dozens of equal-length shortest paths per
+pair, and min-hop walks through them in a fixed, sorted order. With about thirty copies per
+pair, it keeps reusing the same low-numbered paths.
+
+\takeaway{Across families, even the per-call unicast optimum is
+\val{g-ucast_opt-expander16-256}--\val{g-ucast_opt-torus4x8-256} times the certified bound, while
+the best multicast routing is \val{g-bestmc-expander16-256}--\val{g-bestmc-boardfly256-256}
+times it. The exception is the group-structured topologies, BoardFly and
+Dragonfly, where an optimised unicast split rivals V5.5 because V5.5's minimum-copy trees
+overload the global links. There, load-aware multicast (RA-V5.5 or RA-Steiner) is still best.}
+
+\subsection{Which topology is best?}
+\label{sec:best}
+
+Figure~\ref{fig:bars} compares topologies at equal per-GPU bandwidth: the dispatch time of
+the best multicast routing found, the unicast optimum and min-hop, relative to the port limit
+of an ideal switch. All cases use $T=256$.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{figures/topology_bars.pdf}
+\caption{Dispatch time relative to an ideal switch's port limit at equal per-GPU bandwidth
+($T=256$; mean over three seeds for the 16- and 32-node expanders). The black tick is the
+certified lower bound: no routing on that topology can go below it.}
+\label{fig:bars}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Expanders are the best or tied at every size, and they live up to the claim with
+        optimal routing.} With the best multicast routing they reach
+        \val{s-bestmc-expander16-256}, \val{s-bestmc-expander32-256},
+        \val{s-bestmc-expander64-256} and \val{s-bestmc-expander128-256} times the port limit
+        at 16, 32, 64 and 128 nodes. Their unicast optimum is
+        \val{s-ucast_opt-expander16-256}, \val{s-ucast_opt-expander32-256},
+        \val{s-ucast_opt-expander64-256} and \val{s-ucast_opt-expander128-256}.
+  \item \textbf{Same-size alternatives are worse.} The 4$\times$4 torus is close with
+        multicast (\val{s-bestmc-torus4x4-256}) but not with unicast
+        (\val{s-ucast_opt-torus4x4-256}). At 32 nodes the 4$\times$8 torus falls to
+        \val{s-bestmc-torus4x8-256} and \val{s-ucast_opt-torus4x8-256}. At 64 nodes the 3D
+        torus and the hypercube reach \val{s-bestmc-torus4x4x4-256} and
+        \val{s-bestmc-hypercube64-256} with multicast against the expander's
+        \val{s-bestmc-expander64-256}, and \val{s-ucast_opt-torus4x4x4-256} with unicast
+        against \val{s-ucast_opt-expander64-256}.
+  \item \textbf{Slim Fly matches expanders of similar size} (\val{s-bestmc-slimfly50-256} with
+        multicast, \val{s-ucast_opt-slimfly50-256} with unicast, at 50 nodes and degree 7).
+  \item \textbf{Dragonfly and BoardFly are structurally limited.} Their lower bounds alone are
+        \val{lbfloor-dragonfly114-256} and \val{lbfloor-boardfly256-256} times the port
+        limit, and the best routings reach \val{s-bestmc-dragonfly114-256} and
+        \val{s-bestmc-boardfly256-256}. The 114-node Dragonfly is
+        \val{s-bestmc-dragonfly114-256} against \val{s-bestmc-expander128-256} for the
+        128-node expander with the same degree.
+\end{itemize}
+These comparisons hold per-GPU bandwidth fixed, not cost: the tori and the hypercube use
+fewer, wider links, and cabling cost, cable length and switch radix are not modelled.

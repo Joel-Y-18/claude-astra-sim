@@ -1,0 +1,44 @@
+\section*{Summary}
+
+We compared static path-based baselines for MoE dispatch with MoX-style multicast routing,
+analytically, on expanders (the main focus), BoardFly, Dragonfly, Slim Fly, tori and a
+hypercube.
+\begin{itemize}
+  \item \textbf{Baselines.} Jellyfish-style $k$-shortest paths, as unicast and as multicast;
+        Valiant and UGAL; and the optimal static unicast split.
+  \item \textbf{Comparison.} V5.5 (MoX), its online version RA-V5.5, and RA-Steiner.
+  \item \textbf{Realism.} Every baseline sends one copy per destination rank.
+  \item \textbf{Measure.} Every routing is measured against a certified lower bound on the
+        optimal link load of any routing.
+\end{itemize}
+
+\begin{itemize}
+  \item \textbf{$K$-shortest paths with a random choice per token is weaker than min-hop on
+        expanders, not stronger.} The extra paths add relay copies (\val{t-ksp16_ucast-expander32-1024}
+        with $K=16$ against \val{t-min_hop-expander32-1024} for min-hop on 32 nodes), which
+        outweigh the better spread for this dense, skewed traffic. Jellyfish's gains need
+        load-aware splitting: with the optimal split, two to four paths per pair suffice.
+  \item \textbf{The strongest realistic unicast baseline is the optimal static split.} It is
+        \val{vsmh-static_lp-expander64-1024} and \val{vsmh-static_lp-expander128-256} better
+        than min-hop on 64- and 128-node expanders. Valiant is 3--5 times worse than optimal,
+        and UGAL with local information behaves like min-hop.
+  \item \textbf{On expanders the gap to MoX is a multicast gap.} Even the ideal per-call
+        unicast routing is \val{g-ucast_opt-expander16-1024}--\val{g-ucast_opt-expander128-256}
+        times the certified bound on 16--128 nodes. V5.5 is
+        \val{g-v55-expander16-1024}--\val{g-v55-expander128-256} times it, and RA-V5.5
+        \val{g-ra16-expander16-1024}--\val{g-ra16-expander128-256}.
+  \item \textbf{Group-structured topologies are the exception.} On BoardFly and Dragonfly an
+        optimised unicast split rivals V5.5 (\val{g-ucast_opt-dragonfly114-256} against
+        \val{g-v55-dragonfly114-256} on Dragonfly), because V5.5's minimum-copy trees overload
+        the global links. Load-aware multicast is still best there.
+  \item \textbf{Tori and the hypercube} cannot use V5.5 (diameter 4--6, degree 4--6).
+        RA-Steiner's trees are within \val{gp-st_exact-torus4x4-256}--\val{gp-st_exact-torus4x8-256}
+        of the bound there, while unicast is \val{g-ucast_opt-torus4x4-256}--\val{g-ucast_opt-torus4x8-256}
+        times it.
+  \item \textbf{Which topology?} At equal per-GPU bandwidth, random expanders are the best or
+        tied at every size, with optimal multicast and with optimal unicast routing. With
+        multicast they reach \val{s-bestmc-expander16-256}--\val{s-bestmc-expander128-256}
+        times an ideal switch's port limit from 16 to 128 GPUs. Slim Fly matches them, the
+        tori and the hypercube fall behind beyond 16 nodes, and Dragonfly and BoardFly are
+        limited by their global links.
+\end{itemize}

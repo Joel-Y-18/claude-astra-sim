@@ -299,3 +299,54 @@ keeps 0.6–1.9% at training-size batches; with sequential planning it keeps not
 6. **Width-independent or polylog-round decentralised solvers** (Awerbuch–Khandekar style)
    for the implicit-column LP: the open theoretical piece.
 7. **A real planning-time implementation** (GPU kernel) to replace the projection.
+
+## 9. Follow-up study: routing baselines (branch `routing-baselines`)
+
+The code is in `oric/microbench/routing_baselines/` and the report in
+`Outputs/routing_baselines_report.pdf`. The study is analytical only: maximum link load
+against the certified lower bounds of §5. No ASTRA-sim and no latencies.
+
+- **Baselines** (`baselines.py`). Every baseline sends one copy per destination rank:
+  - min-hop: the repo's `regular_generalized` mode, round-robin over all shortest paths;
+  - KSP-K unicast: uniform random choice among the K shortest paths, K ∈ {1, 2, 4, 8, 16},
+    up to 2 hops longer than shortest, random ties;
+  - KSP-K multicast: union of the chosen paths, reduced to a tree;
+  - Valiant;
+  - UGAL-L: source-local first-link counter × hops;
+  - optimal static unicast: an HiGHS LP over the K paths for the expected traffic, estimated
+    from seed 0x0badf00d with 4×T tokens, then sampled per copy;
+  - per-call unicast optimum: the same LP on the realised traffic. It is a bound, not a
+    routing.
+- **Topologies** (`topologies.py`):
+  - expanders 16/32/64/128 and BoardFly 256, reusing the round-allreduce results and tokens;
+  - Dragonfly 114: 19 groups × 6 routers, h=3, degree 8, diameter 3;
+  - Slim Fly MMS q=5: 50 nodes, degree 7, diameter 2;
+  - tori 4×4, 4×8, 4×4×4 and a 64-node hypercube.
+  - V5.5 and RA-V5.5 are omitted on the tori and hypercube (diameter 4–6, degree 4–6), at the
+    user's request. RA-Steiner runs everywhere.
+- **Run:** `run_matrix.sh`. Every run has a 40-minute cap.
+  - LP at K=16 is skipped at 128 nodes; LPs on BoardFly and Dragonfly stop at K ≤ 4.
+  - The unicast optimum saturates at K=2 (K=4 on 16 nodes).
+  - RA-V5.5's η=1 was confirmed held-out on Dragonfly and Slim Fly.
+- **Findings:**
+  - KSP with a random choice per token is *weaker* than min-hop on expanders. It adds relay
+    copies (189% vs 74% on 32 nodes). Jellyfish's gains need load-aware splitting
+    (MPTCP ≈ the per-call LP).
+  - The strongest realistic unicast baseline is the optimal static split: 16–24% better than
+    min-hop at 64–128 nodes.
+  - Even the per-call unicast optimum is 1.36–1.69× the bound on expanders, vs 1.04–1.40 for
+    V5.5 and 1.00–1.10 for RA-V5.5: the gap to MoX is a multicast gap.
+  - Dragonfly and BoardFly are the exception: an optimised unicast split rivals V5.5,
+    because the minimum-copy trees overload the global links.
+  - Ranking at equal per-GPU bandwidth: expanders are best or tied at every size; Slim Fly
+    matches them; tori and the hypercube fall behind beyond 16 nodes; Dragonfly and BoardFly
+    are limited by their global links (lower bound 1.68–1.81× the port limit).
+- **Gotcha:** on the 3D torus and the hypercube, the repo's min-hop is worse than a random
+  minimal path. Its fixed sorted path order reuses the same paths when each pair has only
+  about 30 copies.
+- **Process lessons:**
+  - Don't block in the foreground while waiting. Use one `run_in_background` until-loop with
+    a hard `timeout`, and re-arm it after early exits.
+  - Never edit a bash script while it is running.
+  - The container can restart; drivers are resumable per section, so just relaunch the
+    missing parts.
