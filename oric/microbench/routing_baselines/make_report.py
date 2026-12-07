@@ -34,7 +34,8 @@ KS = (1, 2, 4, 8, 16)
 N_RA = 32           # all-reduces at which RA-Steiner is read (available everywhere)
 
 ORDER = [("expander16", 1024), ("expander32", 1024), ("expander16", 256), ("expander32", 256),
-         ("expander64", 1024), ("expander128", 256), ("boardfly256", 256), ("dragonfly114", 256),
+         ("expander64", 1024), ("expander64", 256), ("expander128", 256), ("boardfly256", 256),
+         ("dragonfly114", 256),
          ("slimfly50", 256), ("torus4x4", 256), ("torus4x8", 256), ("torus4x4x4", 256),
          ("hypercube64", 256)]
 SHORT = {"expander16": "Exp-16", "expander32": "Exp-32", "expander64": "Exp-64", "expander128": "Exp-128",
@@ -48,7 +49,7 @@ C_V55, C_RA, C_ST, C_EX = mr.C_V55, mr.C_RAV55, mr.C_STEINER, "#f2a600"
 ALGS = [  # key, label, family colour
     ("min_hop", "Min-hop (ECMP round-robin)", C_UNI),
     ("ksp_best_ucast", "KSP-K random, best K", C_UNI),
-    ("static_lp", "Optimal static unicast (K=16)", C_UNI),
+    ("static_lp", "Optimal static unicast, best K", C_UNI),
     ("valiant", "Valiant", C_OBL),
     ("ugal", "UGAL-L", C_OBL),
     ("ksp_best_mcast", "KSP-K multicast, best K", C_MC),
@@ -58,7 +59,7 @@ ALGS = [  # key, label, family colour
     ("st_fast", f"RA-Steiner fast, {N_RA} all-reduces", C_ST),
     ("st_exact", f"RA-Steiner exact, {N_RA} all-reduces", C_EX),
 ]
-BOUND_UNICAST = ("ucast_opt", "Unicast optimum, K=16 paths (fractional)")
+BOUND_UNICAST = ("ucast_opt", "Unicast optimum (per-call, fractional)")
 
 
 class Case:
@@ -85,15 +86,15 @@ class Case:
             vals = [b[f"ksp{K}_mcast"]["max_rel"] for K in KS if f"ksp{K}_mcast" in b]
             return min(vals) if vals else None
         lp = self.d.get("static_lp", {})
-        if key == "static_lp":
-            Kmax = max((int(k) for k in lp if "routing" in lp[k]), default=None)
-            return lp[str(Kmax)]["routing"]["max_rel"] if Kmax else None
+        if key == "static_lp":            # best static split over the evaluated K
+            vals = [lp[k]["routing"]["max_rel"] for k in lp if "routing" in lp[k] and k != "1"]
+            return min(vals) if vals else None
         if key.startswith("static_lp_"):
             e = lp.get(key.split("_")[-1], {})
             return e.get("routing", {}).get("max_rel")
-        if key == "ucast_opt":
-            Kmax = max((int(k) for k in lp if "realised_lambda" in lp[k]), default=None)
-            return lp[str(Kmax)]["realised_lambda"] if Kmax else None
+        if key == "ucast_opt":            # best per-call fractional split over the evaluated K
+            vals = [lp[k]["realised_lambda"] for k in lp if "realised_lambda" in lp[k]]
+            return min(vals) if vals else None
         if key.startswith("ucast_opt_"):
             return lp.get(key.split("_")[-1], {}).get("realised_lambda")
         rows = self.d.get("ra_v55", {}).get("rows")
@@ -147,7 +148,7 @@ def agg(cases: List[Case], fn) -> Optional[float]:
 
 def label(key):
     topo, T = key
-    return f"{SHORT[topo]}" + (f", T={T}" if topo.startswith("expander") and topo in ("expander16", "expander32") else "")
+    return f"{SHORT[topo]}" + (f", T={T}" if topo.startswith("expander") else "")
 
 
 # ---------------------------------------------------------------------------

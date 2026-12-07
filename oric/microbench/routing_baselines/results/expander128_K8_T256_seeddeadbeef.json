@@ -903,6 +903,42 @@
    "variables": 16257,
    "realised_lambda": 1027.0,
    "realised_seconds": 0.09204395899996598
+  },
+  "2": {
+   "routing": {
+    "max_rel": 751.0,
+    "copies": 649932.0,
+    "tax": 1.549912901555217
+   },
+   "expected_lambda": 641.03353057199,
+   "seconds": 168.89308397800005,
+   "variables": 32457,
+   "realised_lambda": 641.8013833992084,
+   "realised_seconds": 8.798055965999993
+  },
+  "4": {
+   "routing": {
+    "max_rel": 811.0,
+    "copies": 649514.0,
+    "tax": 1.5482729398471462
+   },
+   "expected_lambda": 640.5407714843727,
+   "seconds": 449.6913275239999,
+   "variables": 64315,
+   "realised_lambda": 641.3652343749981,
+   "realised_seconds": 351.3672258669999
+  },
+  "8": {
+   "routing": {
+    "max_rel": 762.0,
+    "copies": 649514.0,
+    "tax": 1.5482729398471462
+   },
+   "expected_lambda": 640.5407714843753,
+   "seconds": 701.1697261600007,
+   "variables": 125887,
+   "realised_lambda": 641.3652343749995,
+   "realised_seconds": 666.197338123
   }
  }
 }
