@@ -1,0 +1,90 @@
+Figure~\ref{fig:dots} shows every routing on every expander case, and
+Figure~\ref{fig:ksweep} shows how the path-based routings change with the number of paths
+$K$. Table~\ref{tab:tax} gives the relay overhead behind both.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{figures/expander_dots.pdf}
+\caption{Expanders: maximum link load divided by the certified lower bound (1 = provably
+optimal; log scale). Green: static unicast; pink: oblivious and adaptive unicast; violet:
+static multicast; blue, orange, aqua and yellow: V5.5, RA-V5.5 and RA-Steiner. The grey
+diamond is the unicast optimum, a bound that no unicast routing over the same paths can beat.
+Means over three seeds for 16 and 32 nodes.}
+\label{fig:dots}
+\end{figure}
+
+\paragraph{Unicast cannot reach the optimum, however it is routed.} Even with full knowledge
+of the call and fractional splitting over the best paths, unicast ends
+\val{gp-ucast_opt-expander16-1024}, \val{gp-ucast_opt-expander32-1024},
+\val{gp-ucast_opt-expander64-1024} and \val{gp-ucast_opt-expander128-256} above the lower bound
+on the 16-, 32-, 64- and 128-node expanders. The multicast routings are much closer: V5.5 is
+\val{gp-v55-expander16-1024}, \val{gp-v55-expander32-1024}, \val{gp-v55-expander64-1024} and
+\val{gp-v55-expander128-256} above it, RA-V5.5 after 16 all-reduces
+\val{gp-ra16-expander16-1024}, \val{gp-ra16-expander32-1024}, \val{gp-ra16-expander64-1024}
+and \val{gp-ra16-expander128-256}. Unicast sends a token over each of its paths separately, so
+a link shared by several of a token's paths carries several copies. Multicast sends one, and
+relays the token through ranks that need it anyway. No choice of paths recovers this.
+
+\paragraph{Static path diversity hurts when it is used blindly.} Choosing uniformly among the
+$K$ shortest paths, the Jellyfish-style KSP routing, is \emph{worse} than min-hop for every
+$K$ on the 16-, 32- and 64-node expanders. On 128 nodes its best $K$ is only
+\val{vsmh-ksp_best_ucast-expander128-256} better. On the 32-node expander at $T=1024$ its best $K$ gives \val{g-ksp_best_ucast-expander32-1024}
+times the bound against min-hop's \val{g-min_hop-expander32-1024}. The longer paths add relay
+copies: \val{t-ksp4_ucast-expander32-1024} extra copies with $K=4$ and
+\val{t-ksp16_ucast-expander32-1024} with $K=16$, against min-hop's
+\val{t-min_hop-expander32-1024}. Every link is already busy with this dense, skewed traffic,
+so the extra copies outweigh the better spread. Jellyfish found the opposite with
+random-permutation traffic and multipath TCP~\cite{jellyfish,mptcp}. That traffic loads links
+lightly, and the transport moves traffic off congested paths rather than choosing blindly.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{figures/ksweep.pdf}
+\caption{Path-based routings versus the number of paths per pair $K$, against the certified
+lower bound. Solid green: uniform random choice; dashed green: the optimal static split for
+the expected traffic; dotted grey: the per-call unicast optimum (a bound); violet: KSP
+multicast; blue: V5.5. $K=1$ is a single fixed shortest path per pair. Dragonfly and the 3D
+torus are included for contrast; on Dragonfly and BoardFly the LPs stop at $K=4$, on the
+128-node expander at $K=8$.}
+\label{fig:ksweep}
+\end{figure}
+
+\paragraph{With the right split, two paths are enough.} When traffic is split optimally over
+the paths, diversity does help. The per-call optimum improves from $K=1$ up to $K=2$ (32 nodes
+and more) or $K=4$ (16 nodes) and is flat afterwards (Fig.~\ref{fig:ksweep}). The optimal \emph{static} split, trained on the expected
+traffic matrix, captures part of the gain: \val{g-static_lp-expander32-1024} against min-hop's
+\val{g-min_hop-expander32-1024} on 32 nodes, \val{g-static_lp-expander64-1024} against
+\val{g-min_hop-expander64-1024} on 64 nodes and \val{g-static_lp-expander128-256} against
+\val{g-min_hop-expander128-256} on 128 nodes. These are \val{vsmh-static_lp-expander32-1024},
+\val{vsmh-static_lp-expander64-1024} and \val{vsmh-static_lp-expander128-256} lower loads. On 16
+nodes the gain is only \val{vsmh-static_lp-expander16-1024}. This is the strongest realistic
+unicast baseline, and its advantage over min-hop grows with the size of the expander.
+
+\paragraph{Oblivious and adaptive unicast.} Valiant routing doubles the path length and ends
+\val{g-valiant-expander32-1024} times the bound on 32 nodes (relay overhead
+\val{t-valiant-expander32-1024}). UGAL-L, using only the source's own counters, takes the
+minimal path for \val{ugalmin-expander32-1024} of the copies and lands next to min-hop
+(\val{g-ugal-expander32-1024}). The bottleneck is the destinations' incoming links, which a
+source cannot observe locally.
+
+\paragraph{Multicast over random paths is half the story.} Sending each token once over the
+union of its random $K$-shortest paths removes much of the unicast penalty: the best $K$ gives
+\val{g-ksp_best_mcast-expander32-1024} on 32 nodes against \val{g-ksp_best_ucast-expander32-1024}
+for the same paths as unicast. It still ignores which relays are destinations and how loaded
+the links are, and stays far behind V5.5's trees (\val{g-v55-expander32-1024}).
+
+\takeaway{On expanders the gap between MoX and its baselines is a multicast gap, not a path
+diversity gap. No unicast routing, even an ideal per-call one, gets within
+\val{gp-ucast_opt-expander16-256} of the optimum. Blind $k$-shortest-path spreading is a
+\emph{weaker} baseline than min-hop. The strongest realistic unicast baseline is the optimal
+static split over $K\ge2$ paths. It lowers the load by \val{vsmh-static_lp-expander64-1024}
+and \val{vsmh-static_lp-expander128-256} relative to min-hop at 64 and 128 nodes, but remains \val{g-static_lp-expander64-1024}--\val{g-static_lp-expander128-256} times the bound
+there, against \val{g-ra16-expander64-1024}--\val{g-ra16-expander128-256} for RA-V5.5.}
+
+\begin{table}[tbp]
+\centering\small
+\input{generated/tax_table.tex}
+\caption{Relay overhead: extra token copies relative to the number of destinations (mean
+over rounds for RA-Steiner). ``mc.'' is multicast.}
+\label{tab:tax}
+\end{table}

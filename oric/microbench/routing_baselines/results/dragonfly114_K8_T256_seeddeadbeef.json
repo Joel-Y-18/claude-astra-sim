@@ -1,0 +1,127 @@
+{
+ "case": {
+  "topology": "dragonfly114",
+  "family": "dragonfly",
+  "label": "Dragonfly, 19 groups of 6 (114 nodes)",
+  "n": 114,
+  "links": 912,
+  "degree": [
+   8,
+   8
+  ],
+  "diameter": 3,
+  "tokens": 256,
+  "top_k": 8,
+  "seed": 3735928559,
+  "requests": 29184,
+  "dest_copies": 226204,
+  "terminals_mean": 7.750959429824562
+ },
+ "floor": 288.375,
+ "baselines": {
+  "min_hop": {
+   "max_rel": 997.0,
+   "copies": 581610.0,
+   "tax": 1.5711746918710543
+  },
+  "ksp1_ucast": {
+   "max_rel": 1135.0,
+   "copies": 581610.0,
+   "tax": 1.5711746918710543
+  },
+  "ksp1_mcast": {
+   "max_rel": 922.0,
+   "copies": 485715.0,
+   "tax": 1.1472431964067833
+  },
+  "ksp2_ucast": {
+   "max_rel": 1148.0,
+   "copies": 663380.0,
+   "tax": 1.9326625523863417
+  },
+  "ksp2_mcast": {
+   "max_rel": 953.0,
+   "copies": 532568.0,
+   "tax": 1.3543703913281817
+  },
+  "ksp4_ucast": {
+   "max_rel": 1147.0,
+   "copies": 717842.0,
+   "tax": 2.1734275255963644
+  },
+  "ksp4_mcast": {
+   "max_rel": 948.0,
+   "copies": 562654.0,
+   "tax": 1.4873742285724392
+  },
+  "ksp8_ucast": {
+   "max_rel": 1179.0,
+   "copies": 783626.0,
+   "tax": 2.4642446641085036
+  },
+  "ksp8_mcast": {
+   "max_rel": 963.0,
+   "copies": 597089.0,
+   "tax": 1.6396040741985112
+  },
+  "ksp16_ucast": {
+   "max_rel": 1190.0,
+   "copies": 836897.0,
+   "tax": 2.699744478435395
+  },
+  "ksp16_mcast": {
+   "max_rel": 977.0,
+   "copies": 623056.0,
+   "tax": 1.7543986843733976
+  },
+  "valiant": {
+   "max_rel": 1923.0,
+   "copies": 1093418.0,
+   "tax": 3.8337695177804108
+  },
+  "ugal": {
+   "max_rel": 993.0,
+   "copies": 587918.0,
+   "tax": 1.5990610245619,
+   "minimal_fraction": 0.9661146575657371
+  }
+ },
+ "static_lp": {
+  "1": {
+   "routing": {
+    "max_rel": 1135.0,
+    "copies": 581610.0,
+    "tax": 1.5711746918710543
+   },
+   "expected_lambda": 1122.0,
+   "seconds": 0.06794349000028888,
+   "variables": 12883,
+   "realised_lambda": 1135.0,
+   "realised_seconds": 0.0559315249993233
+  },
+  "2": {
+   "routing": {
+    "max_rel": 862.0,
+    "copies": 589138.0,
+    "tax": 1.6044543863061662
+   },
+   "expected_lambda": 762.5125968992248,
+   "seconds": 0.5432925969998905,
+   "variables": 25765,
+   "realised_lambda": 760.0375939849613,
+   "realised_seconds": 0.5534576319996631
+  },
+  "4": {
+   "routing": {
+    "max_rel": 774.0,
+    "copies": 599936.0,
+    "tax": 1.6521900585312372
+   },
+   "expected_lambda": 666.0,
+   "seconds": 309.9125386959995,
+   "variables": 51149,
+   "realised_lambda": 659.0776536664507,
+   "realised_seconds": 190.53588261200002
+  }
+ }
+}

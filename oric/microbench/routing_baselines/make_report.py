@@ -352,6 +352,11 @@ def numbers(groups) -> dict:
             if t is not None:
                 vals[f"t-{k}-{tag}"] = f"{100 * t:.0f}\\%"
         vals[f"lbfloor-{tag}"] = f"{mean(c.lb / c.floor for c in cases):.2f}"
+        mh = agg(cases, lambda c: c.gap("min_hop"))
+        for k in ("static_lp", "ksp_best_ucast", "ugal", "ucast_opt", "ksp_best_mcast"):
+            v = agg(cases, lambda c: c.gap(k))
+            if v is not None and mh:
+                vals[f"vsmh-{k}-{tag}"] = f"{100 * (1 - v / mh):.0f}\\%"
         u = agg(cases, lambda c: c.raw("ugal"))
         if u is not None:
             vals[f"ugalmin-{tag}"] = f"{100 * mean(c.d['baselines']['ugal']['minimal_fraction'] for c in cases):.0f}\\%"
@@ -362,6 +367,18 @@ def numbers(groups) -> dict:
                 best_b.append(v)
         if best_b:
             vals[f"bestbase-{tag}"] = f"{min(best_b):.2f}"
+        mc = {}
+        for k in ("v55", "ra16", "st_fast", "st_exact", "ksp_best_mcast"):
+            v = agg(cases, lambda c: c.gap(k))
+            if v is not None:
+                mc[k] = v
+        if mc:
+            kbest = min(mc, key=mc.get)
+            names = {"v55": "V5.5", "ra16": "RA-V5.5", "st_fast": "RA-Steiner (fast)",
+                     "st_exact": "RA-Steiner (exact)", "ksp_best_mcast": "KSP multicast"}
+            vals[f"g-bestmc-{tag}"] = f"{mc[kbest]:.2f}"
+            vals[f"s-bestmc-{tag}"] = f"{agg(cases, lambda c: c.slow(kbest)):.2f}"
+            vals[f"n-bestmc-{tag}"] = names[kbest]
     return vals
 
 
