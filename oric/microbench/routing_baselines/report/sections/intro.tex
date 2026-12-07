@@ -1,0 +1,22 @@
+The MoX paper compares its multicast-tree routing (V5.5 in the repository) with
+\emph{min-hop} routing~\cite{mox}. Min-hop sends every token separately to every destination
+rank along a shortest path. In the repository it rotates over all equal-length shortest paths
+of each pair (ECMP-like). On a random graph this leaves path diversity unused: pairs of
+neighbouring ranks have exactly one shortest path. Jellyfish~\cite{jellyfish} showed that ECMP
+is not enough on random graphs and that $k$-shortest paths with multipath transport recover
+most of the network's capacity. This raises the question of whether min-hop understates what
+a static, path-based routing could achieve, and whether a stronger baseline would narrow the
+gap to MoX.
+
+We answer it analytically, per token and with realistic semantics. Every baseline sends
+exactly one copy of a token to every destination rank (not one per destination expert, and
+none to the token's own rank), so its traffic is the same unicast traffic a real
+implementation would send. The metric is the busiest link's load, the proxy that the MoX paper
+and our round-allreduce study validated against ASTRA-sim for these bandwidth-bound
+collectives. Every result is compared with a \emph{certified lower bound} on the optimal load
+of \emph{any} routing, unicast or multicast, from the round-allreduce study~\cite{ra}.
+
+We evaluate five baseline families: k-shortest-path unicast, k-shortest-path multicast,
+Valiant, UGAL, and the optimal static unicast split. They are compared with V5.5, its online
+version RA-V5.5, and the provably convergent RA-Steiner, on expanders (our main focus),
+BoardFly, Dragonfly, Slim Fly, tori and a hypercube.

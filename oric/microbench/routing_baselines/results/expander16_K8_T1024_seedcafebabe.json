@@ -1057,5 +1057,135 @@
    }
   ]
  },
- "reused_from": "oric/microbench/round_allreduce/results/analytic/expander16_file_K8_T1024_seedcafebabe.json"
+ "reused_from": "oric/microbench/round_allreduce/results/analytic/expander16_file_K8_T1024_seedcafebabe.json",
+ "baselines": {
+  "min_hop": {
+   "max_rel": 1460.0,
+   "copies": 152012.0,
+   "tax": 0.46711320008107093
+  },
+  "ksp1_ucast": {
+   "max_rel": 2759.0,
+   "copies": 152012.0,
+   "tax": 0.46711320008107093
+  },
+  "ksp1_mcast": {
+   "max_rel": 2241.0,
+   "copies": 129054.0,
+   "tax": 0.24553868723036687
+  },
+  "ksp2_ucast": {
+   "max_rel": 2177.0,
+   "copies": 179570.0,
+   "tax": 0.7330836864100065
+  },
+  "ksp2_mcast": {
+   "max_rel": 1655.0,
+   "copies": 135667.0,
+   "tax": 0.3093627247546158
+  },
+  "ksp4_ucast": {
+   "max_rel": 2107.0,
+   "copies": 207080.0,
+   "tax": 0.9985909104069952
+  },
+  "ksp4_mcast": {
+   "max_rel": 1555.0,
+   "copies": 141016.0,
+   "tax": 0.3609875208709332
+  },
+  "ksp8_ucast": {
+   "max_rel": 2914.0,
+   "copies": 248558.0,
+   "tax": 1.398907473000492
+  },
+  "ksp8_mcast": {
+   "max_rel": 2012.0,
+   "copies": 147766.0,
+   "tax": 0.4261337863009469
+  },
+  "ksp16_ucast": {
+   "max_rel": 2633.0,
+   "copies": 279941.0,
+   "tax": 1.7017941764064353
+  },
+  "ksp16_mcast": {
+   "max_rel": 1656.0,
+   "copies": 151228.0,
+   "tax": 0.459546581992607
+  },
+  "valiant": {
+   "max_rel": 2648.0,
+   "copies": 284894.0,
+   "tax": 1.7495970582841922
+  },
+  "ugal": {
+   "max_rel": 1422.0,
+   "copies": 152059.0,
+   "tax": 0.46756681111443554,
+   "minimal_fraction": 0.9243241678167797
+  }
+ },
+ "static_lp": {
+  "1": {
+   "routing": {
+    "max_rel": 2759.0,
+    "copies": 152012.0,
+    "tax": 0.46711320008107093
+   },
+   "expected_lambda": 2675.5,
+   "seconds": 0.0033992160001616867,
+   "variables": 241,
+   "realised_lambda": 2759.0,
+   "realised_seconds": 0.0034956790000251203
+  },
+  "2": {
+   "routing": {
+    "max_rel": 1443.0,
+    "copies": 156958.0,
+    "tax": 0.514848522868752
+   },
+   "expected_lambda": 1266.2216262975778,
+   "seconds": 0.008605626000189659,
+   "variables": 481,
+   "realised_lambda": 1268.1926070038912,
+   "realised_seconds": 0.00828167300005589
+  },
+  "4": {
+   "routing": {
+    "max_rel": 1454.0,
+    "copies": 152012.0,
+    "tax": 0.46711320008107093
+   },
+   "expected_lambda": 1209.4628906249993,
+   "seconds": 0.040069589000268024,
+   "variables": 961,
+   "realised_lambda": 1208.828125000001,
+   "realised_seconds": 0.03880959400021311
+  },
+  "8": {
+   "routing": {
+    "max_rel": 1412.0,
+    "copies": 152012.0,
+    "tax": 0.46711320008107093
+   },
+   "expected_lambda": 1209.462890625,
+   "seconds": 0.07779849500002456,
+   "variables": 1921,
+   "realised_lambda": 1208.8281250000011,
+   "realised_seconds": 0.07674686000018482
+  },
+  "16": {
+   "routing": {
+    "max_rel": 1480.0,
+    "copies": 152012.0,
+    "tax": 0.46711320008107093
+   },
+   "expected_lambda": 1209.4628906250005,
+   "seconds": 0.1618951890000062,
+   "variables": 3841,
+   "realised_lambda": 1208.828125,
+   "realised_seconds": 0.12451314400004776
+  }
+ }
 }

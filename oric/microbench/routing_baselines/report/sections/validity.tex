@@ -1,0 +1,31 @@
+\paragraph{Caveats.}
+\begin{itemize}
+  \item \emph{Analytical proxy.} Maximum link load predicts dispatch time for bandwidth-bound
+        collectives: ASTRA-sim matched it to within 0.06\,\% at $T\ge1024$ on the expanders.
+        Hop latency is ignored, which slightly flatters long-path routings (Valiant, large $K$,
+        tori) at small batches. No relay processing time is modelled.
+  \item \emph{The unicast optimum is fractional and per call.} It splits every pair's
+        traffic optimally over $K$ paths with full knowledge of the call; real multipath
+        transport can approach it only over many calls.
+  \item \emph{Path tables.} $K$ shortest paths up to two hops longer than the shortest, with
+        random ties. On the tori, which have many equal-length shortest paths, $K=16$ is still
+        within the shortest paths for most pairs.
+  \item \emph{Seeds and sizes.} Three seeds for the 16- and 32-node expanders, one
+        otherwise. The BoardFly LPs use $K\le4$ (the $K=16$ LP has about $10^6$ variables);
+        the exact Steiner oracle is not run on BoardFly, whose lower bound is the exact
+        oracle's dual bound at the fast RA-Steiner run's prices.
+  \item \emph{V5.5 on non-expanders} starts from uniform weights except on BoardFly, whose
+        trained weights exist; it is omitted on the tori and the hypercube.
+\end{itemize}
+
+\paragraph{Reproduction.} Code in \code{oric/microbench/routing\_baselines/} on branch
+\code{routing-baselines}: \code{topologies.py} (generators and workload),
+\code{baselines.py} (path tables, baselines, LP), \code{run\_baselines.py} (per-case driver,
+reusing \code{round\_allreduce/analytic\_eval.py} and its results), \code{run\_matrix.sh}
+(the matrix, about one hour on four cores) and \code{make\_report.py} (figures, tables and
+numbers).
+\begin{verbatim}
+cd oric/microbench/routing_baselines
+./run_matrix.sh && python make_report.py
+(cd report && latexmk -pdf routing_baselines_report.tex)
+\end{verbatim}

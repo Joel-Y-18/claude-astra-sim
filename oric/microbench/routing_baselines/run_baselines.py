@@ -125,7 +125,8 @@ def main() -> int:
         payload["baselines"] = res
         save()
 
-    if want("static_lp") and not args.skip_lp:
+    lp_missing = any(str(K) not in payload.get("static_lp", {}) for K in args.lp_ks)
+    if (args.only is None or "static_lp" in args.only) and lp_missing and not args.skip_lp:
         tab = get_table()
         train_case = rc.Case(topo.n, args.top_k, 4 * args.tokens, 0x0BADF00D)
         train_req = ae.Requests.build(rc.destination_sets(train_case, tp.sample_picks(topo, train_case)))

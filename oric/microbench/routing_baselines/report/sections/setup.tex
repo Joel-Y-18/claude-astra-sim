@@ -1,0 +1,82 @@
+\subsection{Routings}
+
+\paragraph{Path-based baselines.} All of them are static: the candidate paths are computed
+once per topology, and no information about the current call is exchanged.
+\begin{itemize}
+  \item \textbf{Min-hop}, the repository's unicast baseline (\code{regular\_generalized}):
+        per pair, round-robin over all equal-length shortest paths, interleaved by first hop.
+  \item \textbf{KSP-$K$ (unicast)}: every ordered pair keeps its $K$ shortest loopless paths
+        by hop count ($K\in\{1,2,4,8,16\}$, up to two hops longer than the shortest;
+        equal-length paths in random order, as Yen's algorithm in Jellyfish but with random
+        tie-breaking). Every copy uses a uniformly random path of its pair's table.
+  \item \textbf{KSP-$K$ multicast}: the same random paths, but a link shared by several of
+        the token's paths is used once (the union of the paths, reduced to a tree from the
+        source).
+  \item \textbf{Valiant}: every copy goes through a uniformly random intermediate rank, on
+        random shortest paths to and from it (loops removed).
+  \item \textbf{UGAL-L}: per copy, the minimal path or a Valiant path, whichever has the
+        smaller product of the source's own counter on its first link and the hop count
+        (UGAL with local information).
+  \item \textbf{Optimal static unicast}: the split of every pair's traffic over its $K$
+        paths that minimises the maximum link load for the \emph{expected} traffic matrix
+        (an LP solved with HiGHS on a separate sample of four times as many tokens, seed
+        \code{0x0badf00d}), then applied per copy by sampling. This is the best that static
+        traffic engineering can do with these paths.
+  \item \textbf{Unicast optimum} (a bound, not a routing): the same LP on the call's
+        \emph{realised} traffic, with fractional splits. No unicast routing over the same
+        $K$ paths can beat it; it plays the role of ideal multipath transport
+        (Jellyfish's $k$-shortest paths with MPTCP).
+\end{itemize}
+
+\paragraph{Multicast routings.} These come from the round-allreduce study, with its tuned
+parameters.
+\begin{itemize}
+  \item \textbf{V5.5} (MoX): the multicast tree builder with offline weights.
+  \item \textbf{RA-V5.5}: V5.5 with its weights updated online by all-reduces.
+  \item \textbf{RA-Steiner}: the provably convergent price-coordination algorithm, with the
+        fast (KMB) or exact (Dreyfus--Wagner) Steiner oracle, read after 32 all-reduces.
+\end{itemize}
+V5.5 and RA-V5.5 are omitted on the tori and the hypercube: V5.5's tree builder attaches
+destinations over relay paths of at most three hops and was designed for degree-8
+expanders, while these topologies have diameter 4--6 and degree 4--6. RA-Steiner has no such
+restriction and runs everywhere. On topologies without trained V5.5 weights, V5.5 starts
+from uniform weights. RA-V5.5's step is $\eta=1$, confirmed on held-out seeds for Dragonfly
+and Slim Fly ($\eta=0.5$ on BoardFly, from the round-allreduce study).
+
+\subsection{Topologies and workload}
+
+\begin{table}[H]
+\centering\small
+\input{generated/setup_table.tex}
+\caption{Topologies. Expander and BoardFly cases (graphs, tokens and seeds) are those of the
+round-allreduce study, whose V5.5, RA-V5.5 and RA-Steiner results are reused. The others are
+textbook constructions: a balanced Dragonfly (19 groups of 6 fully connected routers, 3
+global links per router), Slim Fly (MMS graph, $q=5$), tori with wrap-around links and a
+6-dimensional hypercube.}
+\label{tab:setup}
+\end{table}
+
+Every node is a GPU with four experts and the same total bandwidth, split evenly over its
+links. Tokens choose top-8 experts from the repository's recorded traffic profiles (64-expert
+profile for 16 nodes, 128-expert for 32, 256-expert otherwise, tiled and, for Dragonfly and
+Slim Fly, truncated to the expert count). Expanders use $T=1024$ and $T=256$ tokens per GPU,
+the others $T=256$ and one seed, to keep compute small.
+
+\subsection{Metrics and bounds}
+
+The \emph{lower bound} (LB) is the larger of two certified bounds on the optimal load of any
+routing:
+\begin{itemize}
+  \item the \emph{in-degree floor}: copies addressed to a rank must enter it;
+  \item the \emph{LP dual bound} of the multicast packing LP, computed with the exact Steiner
+        oracle at RA-Steiner's prices.
+\end{itemize}
+Because unicast is a special case of multicast, the bound applies to every routing here. We
+report two normalisations of the maximum relative link load:
+\begin{itemize}
+  \item \textbf{gap} $=$ load$/$LB. Within a topology, how far a routing is from provably
+        optimal.
+  \item \textbf{slowdown} $=$ load$/$floor. Since each GPU's bandwidth is split evenly over
+        its links, this equals the dispatch time relative to the port limit of an ideal
+        switch with the same per-GPU bandwidth, so it compares topologies.
+\end{itemize}

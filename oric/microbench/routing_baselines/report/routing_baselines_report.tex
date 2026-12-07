@@ -1,0 +1,61 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{hyperref}
+\emergencystretch=2em
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black}
+\setlist{itemsep=2pt,topsep=3pt}
+\captionsetup{font=small,labelfont=bf}
+
+\IfFileExists{generated/numbers.tex}{\input{generated/numbers.tex}}{}
+\newcommand{\val}[1]{\ifcsname val@#1\endcsname\csname val@#1\endcsname\else\textbf{??}\fi}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\takeaway}[1]{\par\smallskip\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\textbf{Takeaway.} #1}}\par\smallskip}
+
+\title{Routing baselines for MoE dispatch on direct-connect topologies:\\
+\large static k-shortest paths, Valiant/UGAL and optimal static unicast versus
+MoX-style multicast, against certified bounds}
+\author{Study on branch \texttt{routing-baselines} of \texttt{claude-astra-sim}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\input{sections/summary.tex}
+
+\section{Question and approach}
+\label{sec:intro}
+\input{sections/intro.tex}
+
+\section{Setup}
+\label{sec:setup}
+\input{sections/setup.tex}
+
+\section{Expanders}
+\label{sec:expanders}
+\input{sections/expanders.tex}
+
+\section{Other topologies}
+\label{sec:others}
+\input{sections/others.tex}
+
+\section{Discussion}
+\label{sec:discussion}
+\input{sections/discussion.tex}
+
+\section{Validity and reproduction}
+\label{sec:validity}
+\input{sections/validity.tex}
+
+\input{sections/references.tex}
+
+\end{document}
