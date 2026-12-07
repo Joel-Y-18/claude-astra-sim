@@ -1174,6 +1174,18 @@
    "variables": 30885,
    "realised_lambda": 2084.017578124998,
    "realised_seconds": 23.92887848999999
+  },
+  "16": {
+   "routing": {
+    "max_rel": 2389.0,
+    "copies": 1052124.0,
+    "tax": 1.1241470091820172
+   },
+   "expected_lambda": 2079.063476562502,
+   "seconds": 64.11780972099996,
+   "variables": 59059,
+   "realised_lambda": 2084.0175781250045,
+   "realised_seconds": 54.40361315400014
   }
  }
 }

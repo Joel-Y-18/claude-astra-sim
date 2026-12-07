@@ -1,0 +1,103 @@
+{
+ "case": {
+  "topology": "expander64",
+  "family": "expander",
+  "label": "64-node expander (degree 8)",
+  "n": 64,
+  "links": 512,
+  "degree": [
+   8,
+   8
+  ],
+  "diameter": 3,
+  "tokens": 256,
+  "top_k": 8,
+  "seed": 3735928559,
+  "requests": 16384,
+  "dest_copies": 123740,
+  "terminals_mean": 7.552490234375
+ },
+ "floor": 285.375,
+ "baselines": {
+  "min_hop": {
+   "max_rel": 700.0,
+   "copies": 262971.0,
+   "tax": 1.125189914336512
+  },
+  "ksp1_ucast": {
+   "max_rel": 831.0,
+   "copies": 262971.0,
+   "tax": 1.125189914336512
+  },
+  "ksp1_mcast": {
+   "max_rel": 706.0,
+   "copies": 219265.0,
+   "tax": 0.7719815742686278
+  },
+  "ksp2_ucast": {
+   "max_rel": 826.0,
+   "copies": 302316.0,
+   "tax": 1.4431550024244384
+  },
+  "ksp2_mcast": {
+   "max_rel": 650.0,
+   "copies": 241159.0,
+   "tax": 0.948917084208825
+  },
+  "ksp4_ucast": {
+   "max_rel": 869.0,
+   "copies": 335667.0,
+   "tax": 1.712679812510102
+  },
+  "ksp4_mcast": {
+   "max_rel": 677.0,
+   "copies": 258496.0,
+   "tax": 1.0890253757879425
+  },
+  "ksp8_ucast": {
+   "max_rel": 819.0,
+   "copies": 363250.0,
+   "tax": 1.9355907548084694
+  },
+  "ksp8_mcast": {
+   "max_rel": 620.0,
+   "copies": 273043.0,
+   "tax": 1.20658639081946
+  },
+  "ksp16_ucast": {
+   "max_rel": 967.0,
+   "copies": 414461.0,
+   "tax": 2.3494504606432844
+  },
+  "ksp16_mcast": {
+   "max_rel": 691.0,
+   "copies": 297347.0,
+   "tax": 1.4029982220785517
+  },
+  "valiant": {
+   "max_rel": 1261.0,
+   "copies": 493974.0,
+   "tax": 2.9920316793276225
+  },
+  "ugal": {
+   "max_rel": 691.0,
+   "copies": 263767.0,
+   "tax": 1.131622757394537,
+   "minimal_fraction": 0.9644819783416841
+  }
+ },
+ "static_lp": {
+  "1": {
+   "routing": {
+    "max_rel": 831.0,
+    "copies": 262971.0,
+    "tax": 1.125189914336512
+   },
+   "expected_lambda": 829.25,
+   "seconds": 0.02164529699984996,
+   "variables": 4033,
+   "realised_lambda": 831.0,
+   "realised_seconds": 0.017739921999691433
+  }
+ }
+}
