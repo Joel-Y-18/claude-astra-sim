@@ -1,0 +1,418 @@
+# Design notes: round-allreduce and routing-baselines studies
+
+This file preserves the context of a long working session: decisions, definitions,
+parameters, results, answers to the user's questions, pitfalls, and the user's working
+preferences. Read it together with `../round_allreduce/docs/HANDOFF.md`, which covers the
+round-allreduce study in more detail. The result tables below are generated from
+`results/*.json`; rebuild them with `make_report.py` if anything changes.
+
+---
+
+## 1. Where things are
+
+| What | Where |
+|---|---|
+| Repository | `Joel-Y-18/claude-astra-sim`, checked out at `/home/user/joel-y-18/claude-astra-sim` (deep clone with submodules) |
+| Base branch | `mlsynth` @ `addb750` |
+| Study 1 (round-allreduce) | branch `round-allreduce` (pushed), code `oric/microbench/round_allreduce/`, report `Outputs/round_allreduce_report.pdf` (20 pages) |
+| Study 2 (routing baselines) | branch `routing-baselines` (pushed; created off `round-allreduce`), code `oric/microbench/routing_baselines/`, report `Outputs/routing_baselines_report.pdf` (9 pages) |
+| Handoff for study 1 | `oric/microbench/round_allreduce/docs/HANDOFF.md` (§9 summarises study 2) |
+| Earlier theory and feasibility study | `oric/microbench/round_allreduce/docs/feasibility/REPORT.md`, plus the Python MWU simulator `mcp_sim.py` (exact DP, column-generation LP) |
+| Sibling clone (unused) | `/home/user/joel-y-18/claude-mlsynth` |
+| Python venv | `/home/user/venvs/astra`: numpy, protobuf 4.21 (matches protoc 3.21), matplotlib, scipy, networkx |
+| apt packages | `protobuf-compiler`, `texlive-latex-recommended`, `texlive-latex-extra`, `texlive-fonts-recommended`, `latexmk` |
+| Exact Steiner oracle | `round_allreduce/steiner_exact.c` and `.py`; compiled to `round_allreduce/build/libsteiner_exact.so` (rebuilt automatically) |
+| ASTRA-sim build | `build/astra_analytical/build.sh -t congestion_aware` |
+| Git push | `git -c push.negotiate=true push`. Write access was granted (Claude GitHub App). The user asked to keep `routing-baselines` in sync with the remote, so push at every checkpoint. |
+
+### Network constraints
+
+numdam.org, arxiv.org and dimacs are blocked, both from the container and from the web-fetch
+helper. Web search works. The user uploads PDFs when asked; they arrive under
+`/root/.claude/uploads/<session>/` and do not survive the context.
+
+### Container restarts
+
+The container can restart and kill background jobs. All drivers are resumable per section:
+relaunch only the missing pieces.
+
+---
+
+## 2. User preferences and working agreements
+
+- **Brevity.** Give brief answers when asked ("be brief").
+- **Plan first.** Present a plan with a realistic time estimate before big tasks. The user
+  pushed back on padded estimates: code takes minutes, and wall time is compute plus
+  round-trips. State estimates honestly.
+- **Compute.** Skip disproportionately long experiments that add little, and say what was
+  skipped.
+- **Waiting.**
+  - Never block silently in the foreground; the user interrupted a foreground until-loop
+    because it looked idle.
+  - Use one `run_in_background` until-loop with a hard `timeout`, which wakes you on
+    completion or error, then end the turn.
+  - Don't chain sleeps, don't poll, and don't burn usage while idle.
+  - Make waits exit on `Traceback|Killed|MemoryError` too, so they can't wait forever.
+- **Scripts.** Never edit a bash script while it is running (bash reads scripts
+  incrementally).
+- **Honesty.** Report contrary results plainly, for example the BoardFly finding and "KSP is
+  weaker than min-hop". Don't hand-type numbers into reports: generate LaTeX macros from
+  results (`\val{key}`; `\uval{}` drops a leading "+"). In study 1 several hand-typed ranges
+  were wrong when checked.
+- **Deliverables.** Compiled PDFs go into `Outputs/`.
+- **Pushing.** Originally "work on a local branch, don't push". After write access was
+  granted the user approved pushing, and for study 2 asked to keep the new branch in sync
+  with the remote.
+- **Stop hooks.** They repeatedly ask to commit and push; for study 2 do so at checkpoints.
+- **Report style.** Structured and insight-led: takeaway boxes, figures that compare, tables
+  as backup.
+
+---
+
+## 3. Study 1 in brief: round-allreduce (see HANDOFF.md)
+
+- **Idea.** Optimise the multicast packing LP online (per MoE call) and decentralised:
+  rounds of local tree building plus one all-reduce of per-link loads.
+- **RA-Steiner.**
+  - The algorithm: MWU over cumulative loads with η = ε/W; a fast oracle (KMB on symmetrised
+    prices vs directed shortest-path tree) or an exact Dreyfus–Wagner oracle; FTPL
+    perturbation; per-token sampling from history.
+  - It provably converges; there is a certificate via one scalar in the all-reduce.
+  - It is closest to Baltz–Srivastav 2004 Alg. 2.4 (PST, one price vector per iteration)
+    with Alg. 2.20's averaging. An iteration is a Grigoriadis–Khachiyan coordination round.
+- **RA-V5.5.**
+  - MoX's weight update applied online to the call's real loads, with best-round selection
+    (round 1 = V5.5).
+  - η = 1 on expanders and 0.5 on BoardFly, tuned on the held-out seed `0x0badf00d`.
+    MoX's own offline η is 0.05.
+- **Key results.**
+  - **Expanders:** RA-V5.5 is within 0.2% of the certified bound on 16 nodes and beats
+    RA-Steiner at equal round counts. V5.5's gap grows with size (16% at 64 nodes, 40% at
+    128 with uniform weights); RA-V5.5 cuts it to 5% and 10%.
+  - **BoardFly:** RA-Steiner wins (15% lower bottleneck than V5.5); V5.5's tax-first trees
+    are the limit.
+  - **ASTRA-sim:** RA-V5.5 is faster than V5.5 end to end in every configuration,
+    all-reduces included (−0.7% to −3.8%). One all-reduce costs 4.17 µs (16 ranks) and
+    4.34 µs (32 ranks).
+- **All-reduce model.** Reduce, broadcast, ack and release on a BFS tree from rank 0. The
+  user noted that the release (and arguably the ack) phase isn't needed for correctness: it
+  only makes rounds a barrier for measurement. Dropping it would raise RA-V5.5's small-batch
+  gains (T=64, 16 ranks: −0.8% → about −1.8% without release, about −2.7% with reduce and
+  broadcast only). This was estimated, not re-simulated.
+
+---
+
+## 4. Study 2 design: routing baselines (analytical only)
+
+The user's choices: the baselines below; drop "MoX trees without weights" and "ECMP random";
+a new report and branch; analytical only (no ASTRA-sim, no latencies, no relay time); extend
+the topology list but keep expanders the main focus; omit V5.5 and RA-V5.5 where V5.5 can't
+cope (tori and hypercube), keep RA-Steiner, and say so in the report.
+
+### 4.1 Realism rules
+
+- One copy per destination **rank** per token, not per destination expert, and no copy to
+  the token's own rank. Destination sets come from `rc.destination_sets` (a set of ranks).
+- The combine is assumed to mirror the dispatch. All metrics are dispatch link loads.
+- Tokens are identical to study 1 for expanders and BoardFly (same sampler and seeds); the
+  driver asserts that the floor matches.
+
+### 4.2 Baselines (`baselines.py`)
+
+- **min-hop.**
+  - The repo's `regular_generalized` mode: `gen.shortest_paths_up_to(adj, s, d, diameter)`
+    and `gen.interleave_by_first_hop`, round-robin per (s, d) across tokens in order.
+  - It is ECMP-like, not top-1.
+  - **Gotcha:** on graphs with dozens of equal-length shortest paths (3D torus, hypercube),
+    its fixed sorted order with only about 30 copies per pair reuses the same paths. It ends
+    worse than a random minimal path (3.2× vs about 2.25× the bound).
+- **PathTable** (K shortest loopless paths per ordered pair, K up to 16).
+  - Paths are enumerated by length L = dist, dist+1, dist+2 (slack 2), with DFS pruned by
+    `hops+1+dist[v][d] ≤ L` and random neighbour order.
+  - At most 256 paths per length; each length layer is shuffled (random tie-breaking, seed
+    0x5EED), then the first K are taken.
+  - The paths for K < 16 are the prefixes of the K=16 list.
+  - BoardFly table build takes about 28 s.
+- **KSP-K unicast.** Uniform random path from the pair's first K entries, per copy.
+  K ∈ {1, 2, 4, 8, 16}; K=1 is a single fixed shortest path. RNG seeds are `seed^0xB45E + K`.
+- **KSP-K multicast.** The union of the token's chosen path arcs, reduced to a BFS out-tree
+  from the source and pruned to the destinations.
+- **Valiant.** Uniform intermediate w ∉ {s, d}, then a random shortest path s→w and w→d,
+  with loops removed.
+- **UGAL-L.** Per copy, a random minimal path vs a Valiant path. Pick the minimal path if
+  (counter[first arc]+1)·hops is less than or equal to the same product for the Valiant path.
+  Counters are source-local (incremented only on the source's own first-hop arcs). It ends
+  90–97% minimal.
+- **Optimal static unicast (LP, HiGHS via `scipy.optimize.linprog`).**
+  - Formulation: minimise λ subject to Σ_p x_sdp = 1 for each pair with demand,
+    Σ D_sd·x/cap ≤ λ for each arc, and x ≥ 0.
+  - D is the **expected** demand: pair counts from seed 0x0badf00d with 4×T tokens, divided
+    by 4.
+  - The split is sampled per copy on the evaluation tokens.
+  - It is solved for each K in `--lp-ks`, resumable per K. The reported value is the best
+    over K ≥ 2.
+- **Per-call unicast optimum.** The same LP on the call's realised demand. It is a fractional
+  bound for unicast over those paths (the analogue of MPTCP or ideal transport), not a
+  routing. It saturates at K=2 (K=4 on 16 nodes).
+- **LP costs.**
+  - Seconds up to 64 nodes.
+  - 128 nodes: K=4 took about 13 minutes and K=8 about 23 minutes; K=16 exceeded the
+    40-minute cap and was skipped.
+  - Dragonfly: K=4 took 8 minutes, so its LPs stop at K ≤ 4.
+  - BoardFly: K=2 took about 3 minutes, so its LPs stop at K ≤ 4 (K=16 would be about 1M
+    variables).
+
+### 4.3 Topologies (`topologies.py`)
+
+Every node is a GPU with 4 experts and equal total bandwidth, split evenly over its links.
+Link capacity is 1, except BoardFly, where capacity is the cable multiplicity (1 or 2; 16
+cables per board).
+
+| Name | Construction | n | degree | diameter | arcs |
+|---|---|---|---|---|---|
+| expander16 / 32 | study 1 graphs (repo's swap1000000 seed20260621 circulants) | 16 / 32 | 8 | 2 | 128 / 256 |
+| expander64 | repo `optimized_64n_8d_swaps50000_seed20260626` | 64 | 8 | 3 | 512 |
+| expander128 | networkx random 8-regular graph, seed 20261130, stored in `round_allreduce/results/analytic/topologies/` | 128 | 8 | 4 | 1024 |
+| boardfly256 | repo `boardfly_256b_32g_seedb04df17` (32 groups × 8 boards, multiplicity 1 or 2) | 256 | 12 neighbours / 16 cables | 3 | 3072 |
+| dragonfly114 | Kim et al. 2008, balanced: a=6 routers per group in a clique, h=3 global links per router, g=19 groups, one global link per group pair; port i of group G connects to group G+i+1, with the matching port in G2 being g−off−1 | 114 | 8 | 3 | 912 |
+| slimfly50 | MMS graph, q=5, ξ=2, X={1,4}, X'={2,3} | 50 | 7 | 2 | 350 |
+| torus4x4 / 4x8 / 4x4x4 | wrap-around tori | 16 / 32 / 64 | 4 / 4 / 6 | 4 / 6 / 6 | 64 / 128 / 384 |
+| hypercube64 | 6-cube | 64 | 6 | 6 | 384 |
+
+**Traffic.** The 64-expert profile for n=16, 128-expert for n=32, and the 256-expert file
+otherwise, tiled. For Slim Fly (200 experts) and Dragonfly (456 experts) it is tiled then
+truncated with the custom sampler `tp.sample_picks`. When the count divides exactly, that
+sampler equals `analytic_eval.sample_picks`.
+
+**V5.5 coverage.** `V55_FAMILIES = {expander, boardfly, dragonfly, slimfly}`. V5.5 starts
+from trained weights where they exist (16d8, 32d8 and 64d8 expanders, and BoardFly's frozen
+`dispatch_5k/k8` weights); otherwise from uniform weights (1/cap).
+
+### 4.4 Multicast algorithms and parameters
+
+- **Reused from study 1** for expanders and BoardFly (`reused_from` key in the JSON).
+- **New topologies:**
+  - RA-V5.5: 16 rounds, η=1. Held-out check on seed 0x0badf00d over 6 rounds: Dragonfly
+    best 597 vs 612 for η=0.5; Slim Fly 361 vs 364.
+  - RA-Steiner fast: (ε, σ) = (1, 0.25), 32 rounds.
+  - RA-Steiner exact: (0.5, 0), 32 rounds, with the LP dual bound computed every round.
+  - Read at N=32 all-reduces (sampled routing); RA-V5.5 at N=4 and N=16 (best round so far).
+- **Not run:** the exact oracle on BoardFly (1–3 minutes per round). BoardFly's dual bound
+  comes from the exact oracle at the fast run's prices at rounds 0, 8, 16 and 32 (`--lb-rounds`
+  in `analytic_eval`).
+
+### 4.5 Metrics
+
+- **Gap:** load ÷ LB, where LB = max(in-degree floor, best LP dual bound from the exact
+  oracle at MWU prices and at their running average). The bound holds for any routing,
+  unicast included.
+- **Slowdown:** load ÷ floor. For regular graphs with equal capacities this equals the
+  dispatch time relative to an ideal switch's port limit at the same per-GPU bandwidth. It is
+  the cross-topology metric.
+- **Tax:** extra copies ÷ destination copies.
+- These compare topologies at equal per-GPU bandwidth, **not equal cost** (cabling, radix and
+  cable length aren't modelled).
+
+### 4.6 Files, outputs and how to run
+
+- **Driver:** `run_baselines.py --topology T --tokens N [--seed] [--only sections] [--lp-ks ...] [--tag]`.
+  Sections: `baselines`, `static_lp` (per K), `ra_v55`, `steiner_exact`, `steiner_kmb`.
+  Output goes to `results/<topo>_K8_T<T>_seed<seed>[tag].json`, merged on save. Tuning files
+  are in `results/tuning/`.
+- **Matrix:** `run_matrix.sh` (every run under `timeout 2400`). It covers:
+  - expanders 16/32 at T 1024 and 256 with 3 seeds;
+  - the 64-node expander at T=1024 and T=256 (the latter for like-for-like comparison with
+    the 3D torus and hypercube);
+  - the 128-node expander at T=256;
+  - BoardFly, the tori, the hypercube, Slim Fly and Dragonfly at T=256, one seed.
+- **Report generator:** `make_report.py` produces:
+  - figures `expander_dots` (2×2), `ksweep`, `heatmap` (algorithms × topologies, gap) and
+    `topology_bars` (slowdown);
+  - tables `setup_table` and `tax_table`;
+  - macros in `generated/numbers.tex`, with these prefixes:
+
+    | Prefix | Meaning |
+    |---|---|
+    | `g-<alg>-<topo>-<T>` | gap |
+    | `gp-` | gap as a percentage above the bound |
+    | `s-` | slowdown |
+    | `t-` | tax |
+    | `vsmh-` | percent lower load than min-hop |
+    | `lbfloor-` | LB ÷ floor |
+    | `ugalmin-` | UGAL-L's minimal-path fraction |
+    | `g-bestmc-`, `s-bestmc-`, `n-bestmc-` | best multicast routing, and its name |
+    | `bestbase-` | best baseline |
+
+  - `ALGS` keys: `min_hop`, `ksp_best_ucast`, `static_lp`, `valiant`, `ugal`,
+    `ksp_best_mcast`, `v55`, `ra4`, `ra16`, `st_fast`, `st_exact`, and the bound
+    `ucast_opt`. Also per-K keys: `ksp{K}_ucast|mcast`, `static_lp_{K}`, `ucast_opt_{K}`.
+  - **Gotcha:** both studies have a `make_report.py`. Import this one by path
+    (`importlib.util.spec_from_file_location`) if you need it from Python.
+- **Report:** `report/routing_baselines_report.tex`. Sections: summary, intro, setup,
+  expanders, others ("Which topology is best?"), discussion, validity, references.
+
+---
+
+## 5. Study 2 results (generated from `results/*.json`)
+
+### Gap = max relative link load / certified lower bound (1.00 = provably optimal)
+
+| Case | seeds | LB/floor | min-hop | KSP rand best K | static LP best K | Valiant | UGAL-L | KSP mcast best K | V5.5 | RA-V5.5 N=4 | RA-V5.5 N=16 | RA-St fast N=32 | RA-St exact N=32 | unicast opt (bound) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Exp-16, T=1024 | 3 | 1.00 | 1.65 | 2.44 | 1.57 | 2.99 | 1.58 | 1.76 | 1.04 | 1.01 | 1.00 | 1.08 | 1.05 | 1.37 |
+| Exp-32, T=1024 | 3 | 1.00 | 2.02 | 2.65 | 1.74 | 3.68 | 1.99 | 1.88 | 1.07 | 1.03 | 1.02 | 1.07 | 1.04 | 1.55 |
+| Exp-16, T=256 | 3 | 1.00 | 1.65 | 2.45 | 1.62 | 3.18 | 1.61 | 1.76 | 1.06 | 1.01 | 1.00 | 1.10 | 1.08 | 1.36 |
+| Exp-32, T=256 | 3 | 1.00 | 2.05 | 2.67 | 1.80 | 3.74 | 2.03 | 1.92 | 1.13 | 1.05 | 1.04 | 1.15 | 1.07 | 1.55 |
+| Exp-64, T=1024 | 1 | 1.09 | 2.27 | 2.56 | 1.91 | 4.22 | 2.21 | 1.95 | 1.16 | 1.09 | 1.05 | 1.21 | 1.06 | 1.69 |
+| Exp-64, T=256 | 1 | 1.08 | 2.27 | 2.66 | 2.00 | 4.09 | 2.24 | 2.01 | 1.22 | 1.13 | 1.07 | 1.28 | 1.12 | 1.69 |
+| Exp-128, T=256 | 1 | 1.33 | 2.55 | 2.47 | 1.95 | 4.81 | 2.52 | 2.07 | 1.40 | 1.16 | 1.10 | 1.27 | 1.10 | 1.67 |
+| BoardFly-256 | 1 | 1.81 | 2.77 | 2.76 | 2.02 | 5.10 | 2.79 | 2.46 | 1.71 | 1.68 | 1.68 | 1.45 | – | 1.70 |
+| Dragonfly-114 | 1 | 1.68 | 2.06 | 2.34 | 1.60 | 3.97 | 2.05 | 1.90 | 1.40 | 1.23 | 1.22 | 1.23 | 1.26 | 1.36 |
+| SlimFly-50 | 1 | 1.05 | 1.78 | 1.78 | 1.79 | 3.15 | 1.77 | 1.44 | 1.19 | 1.13 | 1.07 | 1.24 | 1.10 | 1.57 |
+| Torus 4x4 | 1 | 1.01 | 2.05 | 2.87 | 2.10 | 3.55 | 2.07 | 1.84 | – | – | – | 1.11 | 1.08 | 1.99 |
+| Torus 4x8 | 1 | 1.33 | 2.92 | 3.37 | 3.00 | 4.93 | 3.00 | 2.09 | – | – | – | 1.18 | 1.13 | 2.83 |
+| Torus 4x4x4 | 1 | 1.25 | 3.23 | 2.72 | 2.35 | 4.13 | 2.25 | 2.05 | – | – | – | 1.24 | 1.10 | 2.09 |
+| Hypercube-64 | 1 | 1.25 | 3.30 | 2.83 | 2.31 | 4.14 | 2.30 | 2.02 | – | – | – | 1.23 | 1.09 | 2.09 |
+
+### Slowdown = load / in-degree floor (= dispatch time / ideal-switch port limit, equal per-GPU bandwidth)
+
+| Case | LB/floor | min-hop | static LP | unicast opt | KSP mcast | V5.5 | RA-V5.5 N=16 | RA-St fast | RA-St exact |
+|---|---|---|---|---|---|---|---|---|---|
+| Exp-16, T=1024 | 1.00 | 1.65 | 1.57 | 1.37 | 1.76 | 1.04 | 1.00 | 1.08 | 1.05 |
+| Exp-32, T=1024 | 1.00 | 2.02 | 1.74 | 1.55 | 1.88 | 1.07 | 1.02 | 1.07 | 1.04 |
+| Exp-16, T=256 | 1.00 | 1.65 | 1.62 | 1.36 | 1.76 | 1.06 | 1.00 | 1.10 | 1.08 |
+| Exp-32, T=256 | 1.00 | 2.05 | 1.80 | 1.55 | 1.92 | 1.13 | 1.04 | 1.15 | 1.07 |
+| Exp-64, T=1024 | 1.09 | 2.48 | 2.09 | 1.85 | 2.13 | 1.27 | 1.15 | 1.32 | 1.16 |
+| Exp-64, T=256 | 1.08 | 2.46 | 2.17 | 1.83 | 2.18 | 1.32 | 1.16 | 1.38 | 1.21 |
+| Exp-128, T=256 | 1.33 | 3.38 | 2.59 | 2.22 | 2.75 | 1.86 | 1.47 | 1.69 | 1.47 |
+| BoardFly-256 | 1.81 | 5.01 | 3.65 | 3.08 | 4.45 | 3.08 | 3.04 | 2.61 | – |
+| Dragonfly-114 | 1.68 | 3.46 | 2.68 | 2.29 | 3.20 | 2.35 | 2.05 | 2.06 | 2.11 |
+| SlimFly-50 | 1.05 | 1.87 | 1.88 | 1.65 | 1.51 | 1.25 | 1.12 | 1.30 | 1.15 |
+| Torus 4x4 | 1.01 | 2.07 | 2.12 | 2.00 | 1.86 | – | – | 1.12 | 1.09 |
+| Torus 4x8 | 1.33 | 3.88 | 3.99 | 3.77 | 2.78 | – | – | 1.57 | 1.50 |
+| Torus 4x4x4 | 1.25 | 4.04 | 2.94 | 2.62 | 2.56 | – | – | 1.55 | 1.38 |
+| Hypercube-64 | 1.25 | 4.13 | 2.89 | 2.62 | 2.53 | – | – | 1.54 | 1.36 |
+
+### Relay overhead (extra copies / destination copies)
+
+| Case | min_hop | ksp1_ucast | ksp2_ucast | ksp4_ucast | ksp16_ucast | valiant | ugal | ksp4_mcast | v55 | st_fast | st_exact |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Exp-16, T=1024 | 47% | 47% | 64% | 100% | 170% | 175% | 47% | 36% | 0% | 5% | 0% |
+| Exp-32, T=1024 | 74% | 74% | 100% | 142% | 189% | 227% | 74% | 72% | 8% | 15% | 8% |
+| Exp-16, T=256 | 47% | 47% | 64% | 100% | 170% | 175% | 47% | 36% | 0% | 5% | 0% |
+| Exp-32, T=256 | 74% | 74% | 100% | 142% | 189% | 227% | 74% | 72% | 8% | 15% | 8% |
+| Exp-64, T=1024 | 112% | 112% | 144% | 171% | 235% | 299% | 113% | 109% | 29% | 44% | 27% |
+| Exp-64, T=256 | 113% | 113% | 144% | 171% | 235% | 299% | 113% | 109% | 29% | 44% | 28% |
+| Exp-128, T=256 | 155% | 155% | 181% | 207% | 266% | 381% | 156% | 149% | 59% | 73% | 55% |
+| BoardFly-256 | 158% | 158% | 173% | 200% | 259% | 398% | 161% | 159% | 73% | 125% | – |
+| Dragonfly-114 | 157% | 157% | 181% | 217% | 270% | 383% | 160% | 149% | 67% | 93% | 69% |
+| SlimFly-50 | 86% | 86% | 109% | 150% | 214% | 247% | 86% | 97% | 22% | 36% | 21% |
+| Torus 4x4 | 113% | 113% | 113% | 193% | 255% | 259% | 113% | 55% | – | 13% | 10% |
+| Torus 4x8 | 209% | 209% | 209% | 272% | 338% | 424% | 210% | 117% | – | 55% | 46% |
+| Torus 4x4x4 | 204% | 204% | 204% | 242% | 302% | 452% | 205% | 145% | – | 63% | 48% |
+| Hypercube-64 | 205% | 205% | 205% | 243% | 302% | 453% | 205% | 144% | – | 63% | 48% |
+
+### K-sweep, 32-node expander (T=1024, 3 seeds): gap per K
+
+| K | KSP random unicast | KSP multicast | static LP | unicast opt |
+|---|---|---|---|---|
+| 1 | 2.70 | 2.70 | 2.70 | 2.70 |
+| 2 | 2.76 | 2.02 | 1.74 | 1.55 |
+| 4 | 3.08 | 1.88 | 1.74 | 1.55 |
+| 8 | 2.81 | 2.03 | 1.75 | 1.55 |
+| 16 | 2.87 | 2.05 | 1.77 | 1.55 |
+
+### Headline findings (as stated in the report)
+
+1. **Random KSP is weaker than min-hop on expanders.** It is worse at every K on 16–64
+   nodes and only about 3% better at its best K on 128. Extra copies outweigh the spread.
+   Jellyfish's gains need load-aware splitting (MPTCP ≈ the per-call LP): with optimal
+   splits, 2–4 paths per pair are enough.
+2. **The optimal static split is the strongest realistic unicast baseline.** It is 16%
+   (64 nodes) and 24% (128 nodes) better than min-hop. Valiant is 3–5× the bound. UGAL-L
+   behaves like min-hop, because the bottleneck is at the destinations' incoming links,
+   which a source can't see locally.
+3. **On expanders the gap to MoX is a multicast gap.** The unicast optimum is 1.36–1.69×
+   the bound; V5.5 is 1.04–1.40 and RA-V5.5 1.00–1.10.
+4. **Dragonfly and BoardFly are the exception.** An optimised unicast split rivals V5.5
+   (1.36 vs 1.40 on Dragonfly; 1.70 vs 1.71 on BoardFly), because the minimum-copy trees
+   overload the global links. Load-aware multicast (RA-V5.5 or RA-Steiner) is still best.
+5. **Tori and the hypercube.** RA-Steiner exact is within 8–13% of the bound; unicast is
+   2.0–2.8×.
+6. **Topology ranking at equal per-GPU bandwidth.**
+   - Expanders are best or tied at every size: best multicast is 1.00, 1.04, 1.16 and 1.47
+     × the port limit at 16, 32, 64 and 128 GPUs.
+   - Slim Fly matches them: 1.12 with multicast, 1.65 with the unicast optimum.
+   - Tori and the hypercube fall behind beyond 16 nodes: the 4×4 torus reaches 1.08 with
+     multicast but 2.00 with unicast.
+   - Dragonfly and BoardFly are capped by their global links: LB ÷ floor is 1.68 and 1.81.
+7. **Slim Fly with V5.5** (user question): V5.5 with uniform weights is 1.19, RA-V5.5 1.13
+   after 4 all-reduces and 1.07 after 16 (the best routing there). RA-Steiner exact is 1.10.
+   V5.5 relays 22% extra copies, min-hop 86%.
+
+---
+
+## 6. Answers given to the user (in case they're asked again)
+
+- **ASTRA-sim vs analytical agreement.**
+  - Expander dispatch time in ASTRA-sim matches busiest-link load ÷ bandwidth to within
+    0.06% at T ≥ 1024, and 0.3–1.0% at T=256 (latency and start-up).
+  - The MoX paper's Fig. 3 shows the analytical overhead and the ASTRA-sim slowdown
+    overlapping.
+  - The ideal-switch packet model is the exception: 4.5–9.4% above its port limit.
+  - The proxy ignores hop latency, so it slightly flatters long-path routings.
+- **Relay (forwarding) time in ASTRA-sim.**
+  - Easy version: in Chakra traces each relay is a receive followed by a dependent send.
+    Insert a compute node of 1 µs (8e8 FLOPs at 800 TFLOP/s).
+  - Catch: `astra-sim/workload/HardwareResource` asserts one GPU compute op in flight per
+    rank, so the delays would serialise with each other and with expert compute (a
+    single-engine model, too pessimistic).
+  - Realistic version: a small C++ change, adding a delay-only node that doesn't occupy the
+    compute resource, or a multi-lane forwarding engine. About half a day.
+  - Crude version: add the delay to link latency, which penalises direct hops too.
+- **Why KSP disagrees with Jellyfish.**
+  - Jellyfish used Yen's algorithm with k=8 plus MPTCP (8 subflows, congestion-aware), on
+    random-permutation traffic: lightly loaded links, with collisions as the issue.
+  - MoE traffic is dense and skewed, so every extra hop costs everyone.
+  - Jellyfish's paths are 4–5 hops (+20% for an alternative); ours are 1–2 hops (+50–100%).
+  - For neighbouring ranks, KSP-8 sends about 7/8 of copies on detours.
+  - The repo's min-hop is already ECMP; KSP-1 (2.70) vs min-hop (2.02) shows the value of
+    equal-cost spreading.
+- **Why BoardFly is worse.** The report offers an inferred mechanism, not a tested one:
+  V5.5's weights only choose among equal-tax relays, and the bottleneck is an inter-group
+  cable (MoX paper Fig. 5). The remaining gap to the bound on BoardFly may partly reflect a
+  loose bound, since there is no converged exact-oracle run there.
+- **Which topology is best:** see finding 6 above.
+
+---
+
+## 7. Pitfalls met, and their fixes
+
+| Problem | Fix |
+|---|---|
+| The configuration-model 8-regular generator in `mcp_sim.py` effectively never yields a simple graph (it hangs) | use `networkx.random_regular_graph` |
+| Exact-oracle min-reductions weren't vectorised | `#pragma omp simd reduction(min:best)`, a 2–6× speed-up. Timing per token (4 threads): 9 µs at 32 nodes, 28 at 64, 111 at 128, 512 at 256 |
+| A resumable section skip left BoardFly's LPs at K ≤ 2 after a killed probe | the static-LP section now resumes per K (`lp_missing` check) |
+| A background waiter exited early on `FAILED_OR_TIMEOUT` (the 128-node LP cap) | re-armed it to wait for `MATRIX_DONE` or `Traceback` only |
+| The container restart killed the matrix during Dragonfly's LP at K=8 | relaunched Dragonfly only, with `--lp-ks 1 2 4` |
+| LaTeX overfull tax table | `\footnotesize` with `\tabcolsep` 4pt |
+| Heatmap text contrast | white text above 1.55 |
+| Doubled signs ("+4% above") | `\uval` and unsigned `vsabs`-style macros |
+| The Python V5.5 planner is slow at scale (about 120 µs per token at 32 ranks; 260–520 µs on BoardFly) | plan budgets around it |
+| RA-Steiner fast herds (a round's busiest link reaches 2–6× the bound) | only the time average converges; report the sampled routing |
+
+---
+
+## 8. Open questions and suggested next steps
+
+1. ASTRA-sim validation of the strongest baselines (optimal static unicast, KSP multicast),
+   using the generator's unicast emitter with injected paths (`token_noopt_paths`).
+2. A source-adaptive KSP that imitates MPTCP with local information only. The user may want
+   this: it was offered and not yet built.
+3. RA-KSP: online per-pair path weights from all-reduces, the unicast analogue of RA-V5.5.
+4. A hybrid V5.5 tree builder that may trade relay copies for balance (BoardFly, Dragonfly).
+5. Cost-normalised topology comparison (cables, radix, length).
+6. The exact oracle on BoardFly (needs C++ or GPU planning, or fewer tokens) to tighten its
+   bound; more seeds for non-expanders.
+7. Relay-time modelling in ASTRA-sim (§6), and re-simulating without the release phase.
+8. Amortising RA rounds across MoE calls (warm-starting costs).
