@@ -416,3 +416,181 @@ from trained weights where they exist (16d8, 32d8 and 64d8 expanders, and BoardF
    bound; more seeds for non-expanders.
 7. Relay-time modelling in ASTRA-sim (§6), and re-simulating without the release phase.
 8. Amortising RA rounds across MoE calls (warm-starting costs).
+
+---
+
+## 9. RA-Steiner theory work (started Dec 2026)
+
+The user wants to prove the theory of **RA-Steiner** together, step by step. (They first said
+RA-V5.5, then corrected to RA-Steiner.) Their background is advanced undergraduate algorithms,
+and they had not read the papers when this started, so explain plainly and avoid jargon.
+
+The proof sketch, with every statement, the proof idea and its source, is in
+`oric/microbench/round_allreduce/docs/theory/ra_steiner_proof_sketch.tex` (PDF next to it and
+in `Outputs/`). Pick up from there.
+
+### 9.1 Papers the user uploaded
+
+Uploads live in `/root/.claude/uploads/a9e6aca9-2d4f-520e-97dc-5deba22b42b7/`, outside the
+repo; they may not survive a new session. Ask the user to re-upload if needed. They are not
+committed because several are paywalled.
+
+| File (prefix) | Paper |
+|---|---|
+| `890e97a7-RO_2004__38_4_319_0.pdf` | Baltz & Srivastav 2004, RAIRO-OR 38:319–344 |
+| `c908b32e-v008a006.pdf` | Arora, Hazan & Kale 2012, Theory of Computing 8:121–164 |
+| `039a5496-2610.15704v1.pdf` | Ballan & Cohen, DualColl, arXiv 2610.15704 (Oct 2026) |
+| `da366be3-moor.21.2.321.pdf` | Grigoriadis & Khachiyan 1996, Math. OR 21(2):321–340 (scanned; read it as images) |
+| `c75c7c4b-Approximation_algorithms_for_general_packing_probl.pdf` | Jansen & Zhang 2008, Math. Prog. 114:183–206 |
+| `593aa2ba-multicast-packing.pdf` | Chen, Günlük & Yener 2000 |
+| `843a5dd7-2607.20220v1.pdf` | the MoX paper |
+| `ce19e9c8-1110.1687v3.pdf` | Jellyfish |
+
+Text extracts are in the scratchpad (`.../scratchpad/papers/*.txt`), which is also temporary.
+
+### 9.2 Reading list given to the user (final version)
+
+1. Our round-allreduce report §2 (`report/sections/lp.tex`): the LP and the duality fact.
+2. LP duality basics if rusty (CLRS §29.4; weak duality only).
+3. Arora–Hazan–Kale:
+   - §1.1 (warm-up, optional);
+   - §2, Thm 2.1 and its proof (the potential argument);
+   - §2.3, Thm 2.5 / Cor 2.6 (the "gains" version: ours, since prices rise with load);
+   - §3.2, zero-sum games (the mental model: link picker vs router).
+4. DualColl §4.1, Alg. 1 and Lemma 6.1 (optional warm-up in a networking setting).
+5. A Chernoff bound (Mitzenmacher & Upfal ch. 4), or just state it in the note.
+
+Later: AHK §3.4 (Garg–Könemann inside MW, needed for the per-round-normalised variant), §3.3
+(PST/width), §3.8 (follow-the-perturbed-leader); Baltz–Srivastav §2 for related work.
+
+### 9.3 What each paper contributes (from re-reading)
+
+- **Baltz–Srivastav.**
+  - §2.1: the LP and its dual. Cor. 2.2 is weak duality.
+  - Thm 2.3: randomised rounding, (1+ε)rOPT + (1+ε)(e−1)√(rOPT ln m).
+  - Alg. 2.4/2.8 (PST): every request responds to one price vector exp(α c(e)), with step
+    σ = 5ε/(9αk). The iteration count grows with the number of requests k.
+  - Alg. 2.20/2.24: Garg–Könemann with averaging.
+  - Alg. 3.1, their heuristic: sequential rip-up-and-reroute with steep prices
+    A^(c(e)−c_max), where A is the size of the current tree; 100 passes. No proof; they call
+    proving it an open problem.
+  - Their setting is undirected, unit capacity and centralised.
+- **Arora–Hazan–Kale.**
+  - The core theorem is Cor 2.6 (gains form).
+  - §3.2 is exactly our structure: multiplicative weights over the links, and best responses
+    from the router.
+  - §3.4 derives Garg–Könemann with width reduction: scale each round by its own bottleneck,
+    stop when some edge's congestion reaches ln m/η², which gives at most m⌈ln m/η²⌉ rounds.
+    The proof is one page.
+  - §3.5 only mentions rounding; it doesn't prove Chernoff.
+  - §3.8 (Hannan/Kalai): a Gumbel-type perturbation of decision totals reproduces Hedge. It
+    does not directly cover our perturbation of link prices.
+- **DualColl.**
+  - It uses Garg–Könemann with an exact oracle.
+  - That oracle (an MST on a projected graph) is exact only because their tree cost counts a
+    physical link once per logical edge. Our multicast shares copies, so our oracle is a
+    Steiner arborescence and theirs does not transfer.
+  - Their data is divisible, so they have no rounding step.
+  - Lemma 6.1 (tuple packing) shows that each group's independent cheapest tree is one oracle
+    call: exactly one RA round.
+  - Their throughput objective converts to ours by z\* = 1/λ\*. Our problem is their §6
+    max-min version (one class per token), not their §4 sum objective. Garg–Könemann's final
+    scaling corresponds to weighting rounds by 1/M_t.
+- **Grigoriadis–Khachiyan 1996.**
+  - Log-potential price-directive decomposition (PDD) takes O(M(ε⁻² ln ε⁻¹ + ln M))
+    coordination rounds.
+  - **Lower bound:** any restricted PDD needs Ω(R(M,K)) rounds to get within 2× (1-approx),
+    with R = M when M ≤ K.
+  - For us M = links ≤ K = tokens, so getting within 2× needs Ω(m) rounds in the worst case.
+- **Jansen–Zhang.**
+  - A (t,c)-approximate block solver gives O(M(ln M + ε⁻² ln ε⁻¹)) coordination steps,
+    independent of c.
+  - For multicast, the block problem is a product of simplices, so each block reduces to one
+    Steiner tree.
+  - It needs global scalars (θ, ν, step τ) every round.
+
+### 9.4 Facts and decisions reached in discussion
+
+- **Directed → undirected (Fact 1 of the feasibility study, our own observation).**
+  - The trees are the same, and OPT ≤ OPT_und ≤ 2·OPT; the same holds for the LP.
+  - It is used only for the hardness transfer and for the fast oracle's ρ ≤ 4.
+  - The exact-oracle proof does not need it.
+- **Gaps between the code and the textbook theorem.**
+  - (1) **Learned W.** `analytic_eval.run_ra_steiner` and `ra_core.run_ra_steiner` use
+    η = ε/W, where W starts at 1 and becomes the running maximum of each round's max relative
+    load. A round can exceed the W its prices used, which breaks the convexity step.
+  - (2) **Noise.** The fast oracle uses σ = 0.25 multiplicative log-normal noise on 16 price
+    copies, and compares trees in perturbed prices. The exact oracle uses σ = 0 plus a 1e-9
+    tie-break jitter.
+- **The modified rule (for the proof).** The recommendation is Garg–Könemann per-round
+  normalisation:
+  - gains ℓ_a/M_t, where M_t is the round's max relative load;
+  - final average weighting round t by 1/M_t;
+  - proof from AHK §3.4.
+
+  The fallback is to restart with a doubled W, which reduces to the fixed-W theorem. Either
+  way, the code's current rule stays a tuned variant.
+- **Correction (stated to the user).** Garg–Könemann's width independence is *not* an
+  improvement for us, because ω ≤ ~m/K̄ in our model (K̄ = average number of destinations per
+  token). So ω ln m/ε² ≤ m ln m/(K̄ε²), which is already at least as good as Garg–Könemann's
+  m ln m/ε². Its real value is removing the need for W.
+- **Step 5 (fast oracle, ρ ≤ 4) is nearly trivial.** Carry ρ through the theorem, and show the
+  oracle is 4-good in half a page:
+  - a factor 2 for directions, which needs equal capacity in both directions (true on all our
+    topologies);
+  - a factor 2 for KMB;
+  - orienting and taking the best-of with the SPT can only help.
+
+  It covers σ = 0 only; the tuned fast variant also needs the noise step.
+- **Certified bounds in both reports are already proven by weak duality alone.** That holds
+  independently of the step size and noise, because the bounds were computed with the exact
+  oracle.
+- **The 4–6-round constraint.** The user says a real deployment needs 4–6 rounds, like MoX.
+  - No worst-case convergence theorem can cover that, for any price-based method
+    (Grigoriadis–Khachiyan Ω(m) for factor 2; Klein–Young Ω(ρ ln m/ε²)).
+  - At 4–6 rounds the theory can give: never worse than MoX (best-of output); a per-call
+    certificate (the in-degree floor is free and often tight); and convergence in the limit
+    as justification.
+  - Positioning: theory = LP, certificates, convergence in the limit, the impossibility
+    result and the safety guarantee. Deployment = RA-V5.5 or a hybrid, judged empirically.
+- **Hybrid ideas that keep the proof** (all untested):
+  - (a) Warm start with V5.5 trees in round 1. k arbitrary rounds add at most k·W/T to the
+    bound. At uniform prices V5.5 is nearly a best response: its copy count is
+    1.000/1.002/1.016/1.030× the minimum (the exact oracle's round-0 copy count at uniform
+    prices) on Exp-16/32/64/128.
+  - (b) Best-of output, never worse than MoX; one extra all-reduce for the sampled routing.
+  - (c) MoX as a tie-breaker inside the oracle: keep the V5.5 tree if its price is within
+    (1+δ) of the cheapest, otherwise take the cheapest. This is (1+δ)-good, or 4(1+δ) when
+    the test is against KMB.
+  - (d) MoX weights as the prior, mixed 50/50 with uniform: costs + ln 2.
+  - (e) Carry prices across calls (practical only; no per-call proof).
+- **RA-BS (a decentralised version of Baltz–Srivastav Alg. 3.1).** Damping, sequential within
+  a rank, their acceptance rule, best round. Discussed; the user said **"leave that"**.
+- **Current standings (expanders, gap to the certified bound).**
+  - RA-Steiner exact at N=32: 1.05/1.04/1.06/1.10.
+  - V5.5: 1.04/1.07/1.16/1.40.
+  - RA-V5.5 at N=4: 1.01/1.03/1.09/1.16; at N=16: 1.00/1.02/1.05/1.10.
+
+### 9.5 Proof plan, my estimates (my working time, not human time)
+
+| Step | Purpose | Time | Confidence |
+|---|---|---|---|
+| 1. LP, dual, weak duality, certificate | defines λ\*; key inequality; validates all certified bounds | 10 min | ~99% |
+| 2. Fractional convergence (exact oracle, fixed W) | "provably converges" | 20 min | ~95% |
+| 3. Rounding (Chernoff + union bound) | guarantee holds for the integral routing actually sent | 15 min | ~95% |
+| 4. Decentralised = centralised; capacities | applies to RA on ranks | 10 min | ~98% |
+| 5. Fast oracle ρ ≤ 4 | covers RA-Steiner fast with σ = 0 | 15 min | ~90% |
+| 6. Learned W as coded | covers the code's step rule | 45 min | ~70% (or ~90% with the modified rule) |
+| 7. Noise σ > 0 | covers the tuned fast variant | 45 min | ~85% loose bound e^(2σ·max noise); ~50% tight |
+| 8. Compile + numerical check on recorded runs | guard against algebra slips | 30 min | — |
+
+- **Core** (1–4 plus the check): about 1 hour, 8–10 pages.
+- **Full:** about 2.5–3 hours.
+- **Human checking:** the user needs half a day to a day for AHK plus about a day for the
+  note; a theorist about 2–4 hours.
+- **Recommended first full write-up:** steps 1–5 with the modified rule; step 7 as a remark.
+
+### 9.6 Pending decisions
+
+- Full proof write-up: not started. The user asked only for the sketch so far.
+- Testing the hybrids (a)–(d) in the analytical framework: offered (1–2 h), not chosen yet.

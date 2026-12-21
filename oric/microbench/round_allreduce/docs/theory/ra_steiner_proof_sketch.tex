@@ -1,0 +1,454 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,enumitem,hyperref,xurl}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\T}{\mathcal{T}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\eps}{\varepsilon}
+
+\title{RA-Steiner: theory notes and proof sketch}
+\author{Working notes (sketch, not a full proof)}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\noindent\textbf{Purpose.} These notes collect, in one place, every statement we intend to
+prove about RA-Steiner, with a proof \emph{sketch} for each and the source it adapts. They
+are meant to be picked up again and expanded into a full proof. Context and decisions are in
+\nolinkurl{oric/microbench/routing_baselines/design.md}, \S9. Background reading:
+Arora--Hazan--Kale~\cite{ahk} \S2, \S2.3, \S3.2 (core), \S3.4 (for Theorem~\ref{thm:gk}).
+
+\tableofcontents
+
+%======================================================================
+\section{Setting and the LP}
+%======================================================================
+
+\begin{itemize}[leftmargin=1.4em]
+  \item The network is a directed graph with arc set $A$, $m=|A|$, and capacities $c_a\ge1$.
+        Every physical link is two arcs (full duplex) with equal capacity in both directions.
+  \item A token $i\in I$ has a root $s_i$ (the rank holding it) and a destination set $D_i$
+        (ranks hosting its experts, excluding $s_i$). $\T_i$ is the set of out-arborescences
+        rooted at $s_i$ that reach every rank of $D_i$.
+  \item A \emph{fractional routing} $x$ gives each token a probability distribution over
+        $\T_i$. Its relative load on arc $a$ is
+        $\ell_a(x)=\frac1{c_a}\sum_i\sum_{T\ni a}x_{iT}$.
+  \item $\lambda^*=\min_x\max_a\ell_a(x)$ (the configuration LP). OPT is the same minimum
+        over integral routings (one tree per token), so $\lambda^*\le\mathrm{OPT}$.
+\end{itemize}
+
+\noindent For a price vector $p$ on the arcs ($p\ge0$, $\sum_ap_a=1$) write
+$p(T)=\sum_{a\in T}p_a/c_a$ and
+\[
+  D(p)=\sum_i\min_{T\in\T_i}p(T).
+\]
+
+\begin{lemma}[Weak duality]\label{lem:dual}
+For every price vector $p$, $D(p)\le\lambda^*$.
+\end{lemma}
+\begin{proof}[Proof sketch]
+Let $x$ be an optimal fractional routing. A maximum is at least any weighted average, so
+\[
+\lambda^*=\max_a\ell_a(x)\ \ge\ \sum_ap_a\ell_a(x)
+=\sum_i\sum_Tx_{iT}\,p(T)\ \ge\ \sum_i\min_Tp(T)=D(p).
+\]
+The middle equality just regroups the sum by token instead of by arc. The last step holds
+because an average over trees is at least the cheapest tree.
+\end{proof}
+
+\begin{corollary}[Certificate]\label{cor:cert}
+Every $D(p)$, and the in-degree floor
+$\max_v \#\{i:v\in D_i\}/\sum_{a\to v}c_a$, is a certified lower bound on
+$\lambda^*\le\mathrm{OPT}$. \emph{All certified bounds in both of our reports rest on this
+lemma alone.} That holds whatever step size or noise the algorithm used, because the bounds
+were computed with the exact oracle.
+\end{corollary}
+
+\noindent\emph{Source:} Baltz--Srivastav~\cite{baltz} Cor.~2.2 (undirected, unit capacities);
+Chen--Günlük--Yener Lower Bound~1.
+
+%======================================================================
+\section{The algorithm, as implemented and as analysed}
+%======================================================================
+
+\paragraph{As implemented} (\texttt{analytic\_eval.run\_ra\_steiner},
+\texttt{ra\_core.run\_ra\_steiner}). Keep cumulative relative loads $C\in\mathbb{R}^A$, with
+$C^0=0$, and $W=1$. For rounds $t=0,\dots,N$:
+\begin{enumerate}[leftmargin=1.6em]
+  \item $p^t_a\propto\exp(\eta_tC^t_a)$ with $\eta_t=\eps/W$.
+  \item Every token picks $T_i^t$ with an oracle at prices $p^t/c$.
+  \item An all-reduce gives the relative loads $\ell^t$ (and optionally the scalar
+        $S^t=\sum_ip^t(T_i^t)$).
+  \item Update $C^{t+1}=C^t+\ell^t$ and $W\gets\max(W,\max_a\ell^t_a)$ (the \emph{learned $W$}).
+\end{enumerate}
+Output: each token samples a round $\tau_i$ uniformly from its own history and uses
+$T_i^{\tau_i}$.
+
+\noindent The oracles are:
+\begin{itemize}[leftmargin=1.4em]
+  \item \emph{Exact}: Dreyfus--Wagner, $\sigma=0$ (plus a $10^{-9}$ tie-breaking jitter).
+  \item \emph{Fast}: KMB on the symmetrised prices, best-of with the directed shortest-path
+        tree. Each token uses one of 16 price copies multiplied by log-normal noise
+        $e^{\sigma\xi_a}$, $\sigma=0.25$, and trees are compared in the perturbed prices.
+\end{itemize}
+
+\paragraph{Analysed variants.}
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{(F) Fixed $W$}: as above, but $W$ is a known bound with
+        $W\ge\max_a\ell^t_a$ for all $t$ (always true for $W=\max_a|I|/c_a$, which is slow).
+  \item \textbf{(GK) Per-round normalisation}: no $W$ (Section~\ref{sec:gk}).
+  \item \textbf{(D) Doubling restart}: (F) with $W$ doubled, and $C$ reset, whenever a round
+        exceeds $W$.
+\end{itemize}
+The code's learned-$W$ rule is treated as a tuned variant of these.
+
+%======================================================================
+\section{Oracles}
+%======================================================================
+
+\begin{definition}
+An oracle is \emph{$\rho$-good} if, for every price vector $p$, the trees it returns satisfy
+$\sum_ip(T_i)\le\rho\,\lambda^*$.
+\end{definition}
+
+\noindent This is weaker than being a per-token $\rho$-approximation, and it is all the
+analysis needs.
+
+\begin{lemma}[Oracles]\label{lem:oracles}
+\begin{enumerate}[label=(\alph*),leftmargin=1.8em]
+  \item The exact oracle is 1-good.
+  \item Any oracle whose every tree is within $(1+\delta)$ of the token's cheapest tree is
+        $(1+\delta)$-good.
+  \item The fast oracle with $\sigma=0$ is 4-good, and $S^t/4\le\lambda^*$.
+  \item Taking, per token, the cheaper of several oracles' trees (in the true prices) is
+        $\min\rho$-good.
+\end{enumerate}
+\end{lemma}
+\begin{proof}[Proof sketch]
+(a) $\sum_ip(T_i)=D(p)\le\lambda^*$ by Lemma~\ref{lem:dual}. (b) Sum the per-token
+inequality, then apply (a).
+
+(c) The proof has four steps.
+\begin{enumerate}[label=(\roman*),leftmargin=1.8em]
+  \item Let $z_{uv}=p_{u\to v}/c_{u\to v}+p_{v\to u}/c_{v\to u}$ on each undirected link.
+        The weights $q_{uv}=p_{u\to v}+p_{v\to u}$ sum to 1, and $q/c=z$ because the
+        capacities are symmetric.
+  \item An out-arborescence never uses both directions of a link, so dropping the
+        directions gives a Steiner tree, and orienting a Steiner tree away from the root gives
+        an arborescence. Hence
+        $\lambda^*\le\lambda^*_{\rm und}\le2\lambda^*$, where the undirected load of a link is
+        the sum of its two directions.
+  \item Weak duality for the undirected LP gives
+        $\sum_i\min_Tz(T)\le\lambda^*_{\rm und}\le2\lambda^*$.
+  \item KMB is a 2-approximation for undirected Steiner tree, so
+        $\sum_iz(T^{\rm KMB}_i)\le4\lambda^*$. Orienting the tree does not raise its price:
+        $p(\vec T)\le z(T)$. The best-of with the shortest-path tree only lowers it.
+\end{enumerate}
+The certificate follows by reading the same chain from the other end:
+$\lambda^*\ge\lambda^*_{\rm und}/2\ge\sum_i z(T_i)/4$.
+
+(d) is immediate.
+\end{proof}
+\noindent\emph{Source:} feasibility study \S4, Lemma~2 (\texttt{docs/feasibility/REPORT.md});
+KMB~\cite{kmb}.
+
+%======================================================================
+\section{Fractional convergence (variant F)}
+%======================================================================
+
+\begin{theorem}[Fractional convergence]\label{thm:conv}
+Assume a $\rho$-good oracle, $0<\eps\le1$, $\eta=\eps/W$ with $W\ge\max_a\ell^t_a$ for all
+rounds, and let $\bar x$ be the uniform average of $T$ rounds. Then
+\[
+  \max_a\ell_a(\bar x)\ \le\ \frac{e^\eps-1}{\eps}\,\rho\lambda^*+\frac{W\ln m}{\eps T}
+  \ \le\ (1+\eps)\rho\lambda^*+\frac{W\ln m}{\eps T}.
+\]
+In particular, $T\ge W\ln m/(\eps^2\rho\lambda^*)=\omega\ln m/\eps^2$ rounds give
+$(1+2\eps)\rho\lambda^*$, where $\omega=W/\lambda^*$ is the width.
+\end{theorem}
+\begin{proof}[Proof sketch]
+The argument tracks one number, the potential $\Phi^t=\sum_a\exp(\eta C^t_a)$, which starts
+at $\Phi^0=m$.
+\begin{enumerate}[leftmargin=1.6em]
+  \item \emph{One round.} $0\le\eta\ell^t_a\le\eps$, and $e^y$ is convex, so
+        $e^{\eta\ell}\le1+(e^\eps-1)\ell/W$ on $[0,W]$. Since $p^t_a=e^{\eta C^t_a}/\Phi^t$,
+        \[
+          \Phi^{t+1}\le\Phi^t\Big(1+\tfrac{e^\eps-1}{W}\textstyle\sum_ap^t_a\ell^t_a\Big).
+        \]
+  \item \emph{Use the oracle.} Regrouping by token,
+        $\sum_ap^t_a\ell^t_a=\sum_ip^t(T_i^t)\le\rho\lambda^*$.
+  \item \emph{Unroll.} With $1+y\le e^y$:
+        $\Phi^T\le m\exp\!\big(T(e^\eps-1)\rho\lambda^*/W\big)$.
+  \item \emph{Lower-bound the potential.} For every arc,
+        $e^{\eta C^T_a}\le\Phi^T$, so
+        $C^T_a\le\big(\ln m+T(e^\eps-1)\rho\lambda^*/W\big)/\eta$.
+  \item \emph{Divide by $T$.} $\ell_a(\bar x)=C^T_a/T$ gives the bound. For the second
+        inequality, $(e^\eps-1)/\eps\le1+(e-2)\eps\le1+\eps$ for $\eps\le1$.\qedhere
+\end{enumerate}
+\end{proof}
+
+\noindent\emph{Source:} this is AHK~\cite{ahk} Cor.~2.6 (gains form of Thm~2.1), applied as in
+their \S3.2 with the roles of the players swapped. The ``decisions'' are the arcs, the
+``gains'' are $\ell^t_a/W$, and step~2 is our duality fact. It is also the feasibility study's
+Theorem~1.
+
+\begin{remark}[Width in our model]
+A single round puts at most every token on one arc, and every tree has at least $|D_i|$ arcs.
+Hence $\omega\le\sum_ac_a/(c_{\min}\bar K)\approx m/\bar K$, where $\bar K$ is the average
+number of destination ranks per token. On our instances the measured $\omega$ is 2--6.
+\end{remark}
+
+%======================================================================
+\section{Rounding}
+%======================================================================
+
+\begin{theorem}[Rounding]\label{thm:round}
+Let every token independently pick one tree from $\bar x_i$ (its uniform history), and let
+$\mu=\max_a\ell_a(\bar x)$. With probability at least $1-1/m$, every arc satisfies
+\[
+\ell_a\ \le\ \mu+O\!\Big(\sqrt{\mu\ln m/c_a}+\ln m/c_a\Big).
+\]
+\end{theorem}
+\begin{proof}[Proof sketch]
+For a fixed arc, the integral load $L_a=\sum_iX_{ia}$ is a sum of independent indicators,
+with $\E L_a\le c_a\mu$. A multiplicative Chernoff bound,
+$\Pr[L_a\ge(1+\delta)M]\le e^{-\delta^2M/(2+\delta)}$ for $M\ge\E L_a$, with failure
+probability $m^{-2}$ gives a deviation $O(\sqrt{c_a\mu\ln m}+\ln m)$. A union bound over the
+$m$ arcs finishes the proof. Divide by $c_a$ for relative loads.
+\end{proof}
+\noindent\emph{Source:} Raghavan~\cite{raghavan}; Baltz--Srivastav Thm~2.3.
+\begin{itemize}[leftmargin=1.4em]
+  \item \emph{Decentralised:} only independence between tokens is used, so per-rank
+        sampling is enough. One more all-reduce checks the result, and we resample if it is
+        bad (Las Vegas), in place of their derandomisation.
+  \item \emph{Size of the loss:} $\lambda^*$ is hundreds to thousands of copies per arc, so
+        the additive term is a few per cent.
+\end{itemize}
+
+%======================================================================
+\section{Decentralised equals centralised}
+%======================================================================
+
+\begin{lemma}\label{lem:decent}
+If every rank evaluates the price update identically (same order, same precision), then
+RA-Steiner on $n$ ranks produces exactly the trees of the centralised algorithm with the
+same oracle and random choices. Theorems~\ref{thm:conv} and~\ref{thm:round} therefore apply.
+The certificate $S^t$ costs one extra scalar per all-reduce. The primal value
+$\max_aC^t_a/t$ is known to every rank.
+\end{lemma}
+\begin{proof}[Proof sketch]
+The prices are a deterministic function of the all-reduced integer loads, and each token's
+best response depends only on the prices and its own data. Round $t$ is therefore one call
+of the block oracle (DualColl~\cite{dualcoll} Lemma~6.1: the cheapest tuple of trees is the
+tuple of each token's cheapest tree). The rounds are synchronous, so there is no staleness.
+\end{proof}
+
+%======================================================================
+\section{Removing the need to know \texorpdfstring{$W$}{W} (variant GK)}
+\label{sec:gk}
+%======================================================================
+
+\paragraph{Algorithm.} Use weights $w^0_a=1$ and prices $p^t=w^t/\sum_aw^t_a$. Each round:
+\begin{enumerate}[leftmargin=1.6em]
+  \item Compute the trees at $p^t$ and the relative loads $\ell^t$.
+  \item Let $M_t=\max_a\ell^t_a$, the gains $g^t_a=\ell^t_a/M_t\in[0,1]$, and the round
+        weight $\Delta_t=1/M_t$.
+  \item Update $w_a\gets w_a(1+\eta g^t_a)$, or $w_a\gets w_a e^{\eta g^t_a}$.
+  \item Accumulate $f_a=\sum_t\Delta_t\ell^t_a$ and $F=\sum_t\Delta_t$. Stop when
+        $\max_af_a\ge\ln m/\eta^2$.
+\end{enumerate}
+\textbf{Output}: token $i$ uses round $t$'s tree with probability $\Delta_t/F$, so rounds in
+which tokens herded onto the same arcs get less weight. The output's relative load is
+$f_a/F$.
+
+\begin{theorem}\label{thm:gk}
+With a $\rho$-good oracle and $\eta\le1/2$, at termination
+$\max_af_a/F\le\rho\lambda^*/(1-2\eta)$. The number of rounds is between
+$\lceil\ln m/\eta^2\rceil$ and $m\lceil\ln m/\eta^2\rceil$. At any earlier time,
+\[
+  \max_af_a/F\le\big(\rho\lambda^*+\ln m/(\eta F)\big)/(1-\eta),
+\]
+which is the same order as Theorem~\ref{thm:conv}, because $F\ge t/(\omega\lambda^*)$.
+\end{theorem}
+\begin{proof}[Proof sketch]
+This follows AHK~\cite{ahk} \S3.4.1.
+\begin{enumerate}[leftmargin=1.6em]
+  \item \emph{Regret bound (AHK Cor.~2.6, gains).} For every arc $a$,
+        \[
+          \textstyle\sum_tg^t\cdot p^t\ge(1-\eta)\sum_tg^t_a-\ln m/\eta.
+        \]
+  \item \emph{The left side, via the oracle.}
+        $g^t\cdot p^t=\Delta_t\sum_ip^t(T^t_i)\le\Delta_t\rho\lambda^*$, so the left side is
+        at most $\rho\lambda^*F$.
+  \item \emph{The right side.} $\sum_tg^t_a=f_a$, so
+        $\rho\lambda^*F\ge(1-\eta)f_a-\ln m/\eta$.
+  \item \emph{Termination.} At termination $\ln m/\eta\le\eta\max_af_a$, so
+        $\rho\lambda^*F\ge(1-2\eta)\max_af_a$.
+  \item \emph{Round count.} In each round the bottleneck arc's $f_a$ grows by exactly 1,
+        and every $f_a$ grows by at most 1. That gives both bounds.\qedhere
+\end{enumerate}
+\end{proof}
+\begin{remark}
+In our model this is not asymptotically better than Theorem~\ref{thm:conv}, because
+$\omega\lesssim m/\bar K$. Its value is that no $W$ is needed, which closes the gap between
+the code's learned $W$ and the theory. The code change is the per-round normalisation plus
+the weighted output. It still has to be checked empirically.
+
+Variant~(D) is the alternative. $W$ can double at most $\log_2(|I|/c_{\min})$ times, and the
+last phase is variant~(F), so Theorem~\ref{thm:conv} applies to it.
+\end{remark}
+
+%======================================================================
+\section{Price noise (fast variant, \texorpdfstring{$\sigma>0$}{sigma>0})}
+%======================================================================
+
+\begin{lemma}[Loose bound]\label{lem:noise}
+Suppose a token's tree is cheapest under perturbed prices $p'_a=p_ae^{\sigma\xi_a}$ (or within
+factor $r$ of cheapest). Let $g=\max_a|\xi_a|$ over all arcs and price copies. Then its true
+price is within $e^{2\sigma g}$ (respectively $re^{2\sigma g}$) of the cheapest. So the oracle
+is $\rho e^{2\sigma g}$-good, and Theorems~\ref{thm:conv}--\ref{thm:gk} hold with this
+$\rho$.
+\end{lemma}
+\begin{proof}[Proof sketch]
+$p(T)\le e^{\sigma g}p'(T)\le e^{\sigma g}p'(T^*)\le e^{2\sigma g}p(T^*)$.
+\end{proof}
+\begin{remark}
+With $16m$ Gaussian samples, $g\approx\sqrt{2\ln(32m)}\approx3.5$--$4.2$. At $\sigma=0.25$
+this is a factor of about $e^2\approx7$, which is very loose. A tight analysis, treating the
+noise as follow-the-perturbed-leader (Kalai--Vempala; AHK \S3.8), is open. AHK \S3.8 covers
+perturbations of decision totals, whereas ours perturbs link prices, so it does not apply
+directly.
+\end{remark}
+
+%======================================================================
+\section{Hybrids with MoX that keep the guarantees}
+%======================================================================
+
+\begin{lemma}[Warm start, prior, best-of, tie-breaking]\label{lem:hybrid}
+\begin{enumerate}[label=(\alph*),leftmargin=1.8em]
+  \item \emph{Arbitrary rounds.} If $k$ of the $T$ rounds use arbitrary routings (e.g.\ V5.5
+        trees in round 1), Theorem~\ref{thm:conv} holds with $\rho\lambda^*$ replaced by
+        $\rho\lambda^*(T-k)/T+kW/T$. Reason: such a round has $p\cdot\ell\le W$ in step~2.
+        At uniform prices on unit capacities, $p\cdot\ell$ is the mean load, so V5.5 is a
+        $(1+\kappa)$-good response, where $1+\kappa$ is its copy count relative to the
+        minimum. We measured $\kappa\le3\%$ on our expanders.
+  \item \emph{Prior.} Starting from weights $q$ (e.g.\ MoX costs mixed 50/50 with uniform)
+        replaces $\ln m$ by $\max_a\ln(1/q_a)\le\ln(2m)$.
+  \item \emph{Best-of output.} Outputting the routing with the lowest measured max load among
+        \{V5.5, every round, the sampled routing\} is never worse than any of them. In
+        particular it is never worse than MoX, and it keeps Theorems~\ref{thm:conv}
+        and~\ref{thm:round}. It costs one extra all-reduce for the sampled routing.
+  \item \emph{MoX as tie-breaker.} Use the V5.5 tree, built with the current prices as its
+        costs, whenever its price is within $(1+\delta)$ of the cheapest; otherwise use the
+        cheapest. This oracle is $(1+\delta)$-good by Lemma~\ref{lem:oracles}(b), or
+        $4(1+\delta)$-good if the test is against the fast oracle.
+\end{enumerate}
+\end{lemma}
+\noindent All four are untested empirically. (b) is from the feasibility study \S7.
+
+%======================================================================
+\section{Limits}
+%======================================================================
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{No fast worst-case convergence for any price-based method.}
+        \begin{itemize}[leftmargin=1.4em]
+          \item Grigoriadis--Khachiyan~\cite{gkcoord}: every restricted price-directive
+                decomposition needs $\Omega(R(M,K))$ coordination rounds for a
+                1-approximate (factor-2) solution, with $R=M$ when $M\le K$. Here $M$ is the
+                number of arcs and $K$ the number of tokens, so $\Omega(m)$ rounds.
+          \item Klein--Young~\cite{kleinyoung}: $\Omega(\rho\ln m/\eps^2)$ for oracle-based
+                methods.
+        \end{itemize}
+        So no theorem can guarantee near-optimality in the 4--6 rounds a deployment can
+        afford. At that budget the theory offers Lemma~\ref{lem:hybrid}(c) (never worse than
+        MoX), the per-call certificate (Corollary~\ref{cor:cert}), and
+        Theorems~\ref{thm:conv}/\ref{thm:gk} as limit behaviour and justification.
+  \item \textbf{Integral hardness.}
+        \begin{itemize}[leftmargin=1.4em]
+          \item No constant-factor approximation on every instance unless
+                $\mathrm{NP}\subseteq\mathrm{ZPTIME}(n^{\mathrm{polylog}\,n})$. This goes
+                through undirected congestion minimisation, transferred by the
+                directed/undirected factor~2.
+          \item The LP integrality gap is super-constant.
+        \end{itemize}
+        These limit only small, sparse instances. In our regime the additive term of
+        Theorem~\ref{thm:round} is small. Source: feasibility study \S5.
+\end{itemize}
+
+%======================================================================
+\section{Throughput form}
+%======================================================================
+
+Some related work states the problem as maximising throughput: DualColl's \S6 max-min version
+(one class per token), ForestColl, and Garg--Könemann. A routing with max relative load
+$\lambda$, run at rate $1/\lambda$ per token, is feasible. Conversely, a feasible solution
+with common rate $z$, rescaled, has max relative load $1/z$. Hence $z^*=1/\lambda^*$.
+\begin{itemize}[leftmargin=1.4em]
+  \item A throughput guarantee of $(1-\eps)^2z^*$ is a load guarantee of
+        $\lambda^*/(1-\eps)^2$.
+  \item Garg--Könemann's ``final scaling'' is the weighted output of variant~(GK).
+  \item The models differ only in that throughput models split data, so they have no
+        rounding step.
+\end{itemize}
+
+%======================================================================
+\section{Status and plan}
+%======================================================================
+
+\begin{center}\small
+\begin{tabular}{@{}p{0.27\linewidth}p{0.36\linewidth}p{0.3\linewidth}@{}}
+\toprule
+Statement & Needed for & Status \\
+\midrule
+Lemma~\ref{lem:dual}, Cor.~\ref{cor:cert} & $\lambda^*$; validity of all certified bounds & essentially complete \\
+Lemma~\ref{lem:oracles} & exact and fast ($\sigma=0$) oracles & sketch; (c) needs symmetric capacities \\
+Theorem~\ref{thm:conv} & ``provably converges'' (variant F) & sketch is nearly a full proof \\
+Theorem~\ref{thm:round} & integral routing actually sent & sketch; constants to fix \\
+Lemma~\ref{lem:decent} & runs on ranks & sketch \\
+Theorem~\ref{thm:gk} & no $W$ needed (closest provable form of the code) & sketch; code change untested \\
+Lemma~\ref{lem:noise} & fast variant as tuned ($\sigma=0.25$) & loose bound only \\
+Lemma~\ref{lem:hybrid} & MoX-compatible variants & sketch; untested \\
+Learned $W$ exactly as coded & the code's own rule & open (about 70\% confident it can be done) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\textbf{Recommended full write-up:} Lemma~\ref{lem:dual} through
+Lemma~\ref{lem:decent}, plus Theorem~\ref{thm:gk}, with Lemma~\ref{lem:noise} as a remark.
+Then check every inequality numerically against the recorded runs in
+\nolinkurl{round_allreduce/results/analytic/}.
+
+\begin{thebibliography}{9}
+\bibitem{ahk} S.~Arora, E.~Hazan, S.~Kale. The multiplicative weights update method: a
+  meta-algorithm and applications. \emph{Theory of Computing} 8:121--164, 2012.
+\bibitem{baltz} A.~Baltz, A.~Srivastav. Fast approximation of minimum multicast congestion --
+  implementation versus theory. \emph{RAIRO Oper.\ Res.} 38:319--344, 2004.
+\bibitem{dualcoll} N.~Ballan, R.~Cohen. DualColl: throughput-optimal bandwidth-bound
+  collective communications via fractional tree packing. arXiv:2610.15704, 2026.
+\bibitem{gkcoord} M.~D.~Grigoriadis, L.~G.~Khachiyan. Coordination complexity of parallel
+  price-directive decomposition. \emph{Math.\ Oper.\ Res.} 21(2):321--340, 1996.
+\bibitem{jz} K.~Jansen, H.~Zhang. Approximation algorithms for general packing problems and
+  their application to the multicast congestion problem. \emph{Math.\ Program.}
+  114:183--206, 2008.
+\bibitem{kleinyoung} P.~Klein, N.~Young. On the number of iterations for Dantzig--Wolfe
+  optimization and packing-covering approximation algorithms. \emph{SIAM J.\ Comput.}
+  44(4):1154--1172, 2015.
+\bibitem{kmb} L.~Kou, G.~Markowsky, L.~Berman. A fast algorithm for Steiner trees.
+  \emph{Acta Informatica} 15:141--145, 1981.
+\bibitem{raghavan} P.~Raghavan. Probabilistic construction of deterministic algorithms:
+  approximating packing integer programs. \emph{J.\ Comput.\ Syst.\ Sci.} 37:130--143, 1988.
+\end{thebibliography}
+\end{document}

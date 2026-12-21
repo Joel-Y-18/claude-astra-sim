@@ -8,3 +8,9 @@ report/*.out
 report/*.toc
 build/
 results_*.log
+docs/theory/*.aux
+docs/theory/*.log
+docs/theory/*.fls
+docs/theory/*.fdb_latexmk
+docs/theory/*.out
+docs/theory/*.toc
