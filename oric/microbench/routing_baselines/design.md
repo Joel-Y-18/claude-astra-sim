@@ -732,3 +732,79 @@ tie-breaking, so the groups make identical choices.
    η option.
 3. Not worth pursuing further: single-edge re-parenting, and excess-proportional adoption on
    top of V5.5.
+
+---
+
+## 11. Compressing the all-reduce tree (analytical evaluation)
+
+### 11.1 The idea (the user's)
+
+- Leaves of the BFS tree send their tokens' destination sets inward, to depth k:
+  - k = 1: the root plus its children (9 GPUs) become the compute layer;
+  - k = 0: one central GPU.
+- The compute GPUs run RA-V5.5 rounds among themselves, with 2k hops per round.
+- At the end they send the trees back out (about 16 B per token over each leaf's own link). The
+  same scatter carries the destination counts, so no final all-reduce is needed.
+- Motivation: GPUs plan about 150k tokens in one wave at the same latency, so concentrating
+  tokens costs no planning time until that budget is exceeded.
+
+### 11.2 Assumptions
+
+- **Counter-free parallelism is treated as orthogonal.** Routing quality per round is RA-V5.5's
+  with counters. Compression doesn't change the trees, because the counters are per source.
+- **Planning time:** c per wave of ≤ 150k tokens.
+- **Model and data:** `oric/microbench/ra_compression/model.py`; output in `results.txt`.
+- **Time before dispatch, per scheme:**
+
+  | Scheme | Time before dispatch |
+  |---|---|
+  | Tree | R·(c + 2·radius·hop) |
+  | All-gather (flooding) | R·(c + D flooding steps), each step's message size = max sphere × 4\|A\| B |
+  | Hybrid, depth k | gather + R·(c·waves + 2k hops) + scatter |
+
+- **Gather and scatter transfers** use the actual BFS subtrees and 12.5 GB/s links.
+- **Baseline:** online V5.5 = one planning pass + one all-gather exchange.
+- **Gains:**
+  - 16/32 ranks: stored ASTRA-sim MoE times.
+  - 64/128 ranks: stored analytical max loads × a fitted 2.28 µs per copy of max load
+    (dispatch + combine), scaled linearly in T.
+  - The 64/128 rows are extrapolated: one seed, and the analytical inputs are at T=1024
+    (Exp-64) and T=256 (Exp-128).
+
+### 11.3 Results: net change vs online V5.5 at the best R
+
+Pessimistic costs (hop h = 5 µs, c = 20 µs):
+
+| Ranks, T | Tree | All-gather | Hybrid k=1 | Central k=0 |
+|---|---|---|---|---|
+| 16, 1024 | +0.28% | −0.35% | +0.01% | 0.00% |
+| 16, 5120 | −0.03% | −0.28% | −0.17% | −0.04% |
+| 32, 1024 | −0.14% | −0.71% | −0.44% | −0.74% |
+| 32, 5120 | −1.32% | −1.54% | −1.45% | −0.89% |
+| 64, 1024 | −1.36% | −1.87% | **−2.14%** | −1.94% |
+| 64, 5120 | −4.52% | −4.80% | **−5.01%** | −3.08% |
+| 128, 1024 | −12.1% | −9.9% | **−13.2%** | −12.6% |
+| 128, 5120 | **−15.0%** | −14.3% | −14.6% | −12.1% |
+
+At T=256 nothing beats V5.5.
+
+With optimistic costs (h = 0.5 µs, c = 8 µs), every scheme wins: 1–2% at 16/32 ranks, 4–6% at
+64, about 15% at 128. The choice of scheme then matters little.
+
+### 11.4 Takeaways
+
+- **Compression helps most at 64–128 ranks,** where the all-reduce tree is deep (diameter 3–4).
+  - Hybrid k=1 is best or near-best there.
+  - All-gather loses at 128 ranks because its flooding messages grow to hundreds of KB.
+- **At 16/32 ranks the all-gather is the better choice.** The gather and scatter cost more
+  than the 2 hops they save.
+- **Full centralisation (k=0) only helps at small T.** At T=5120, gathering token sets and
+  scattering trees through one GPU costs 0.2–1 ms.
+- **The size of the routing gain matters more than the communication scheme.** Schemes differ by
+  0.2–1 percentage point, while RA-V5.5's gain grows from about 0–2% at 16/32 ranks to about 15%
+  at 128 ranks, where V5.5 is 1.40× the bound.
+- More rounds pay at scale: the best R is 6–8 at 64/128 ranks.
+- **Caveats:**
+  - The 64/128 rows are extrapolations with no ASTRA-sim at that size.
+  - Hops are modelled as latency only, with no per-message processing.
+  - The planning budget per wave (c, 150k tokens) is an assumption.
