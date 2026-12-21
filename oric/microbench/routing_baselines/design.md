@@ -594,3 +594,141 @@ Later: AHK §3.4 (Garg–Könemann inside MW, needed for the per-round-normalise
 
 - Full proof write-up: not started. The user asked only for the sketch so far.
 - Testing the hybrids (a)–(d) in the analytical framework: offered (1–2 h), not chosen yet.
+
+---
+
+## 10. Improving MoX itself: excess-proportional migration (hypothesis and prototype)
+
+### 10.1 Goals (from the user)
+
+1. **Responsive.** Each round should use the new load information well, so that fewer rounds
+   are needed. Real deployments can afford only 4–6 rounds (§9.4).
+2. **Fully parallelisable planning.** V5.5's per-source counters make planning sequential
+   within a source; that was the obstacle identified in the round-allreduce planning-time
+   section.
+
+### 10.2 Hypothesis
+
+Replace MoX's deterministic tie-breaking (per-source counters) with **random decisions driven by
+the global loads**. Replace the small multiplicative weight step with **moving the excess**.
+
+After each all-reduce, every rank knows every link's relative load ℓ_a. Pick a target
+τ = mean + α·(max − mean).
+
+- **Who moves.** A tree edge, or a whole token, on a link with ℓ_a > τ is re-planned with
+  probability β·(ℓ_a − τ)/ℓ_a. In expectation exactly the excess leaves, and nothing else
+  moves.
+- **Where to.** Alternatives are chosen with probability ∝ headroom (τ − ℓ_b)₊, tax-free
+  options first. The expected inflow onto a link is then limited by its spare capacity.
+- **Round 1.** A tax-first random builder weighted by MoX's offline weights.
+
+Every decision depends only on the global loads, the token's own data and its own random
+number: one GPU thread per token. The step size comes from the data (the excess), not from a
+tuned η.
+
+### 10.3 Link to Wardrop equilibria and selfish-routing dynamics
+
+- **Wardrop equilibria.** A Wardrop equilibrium is the state of non-atomic (splittable) traffic
+  in which every unit of flow uses a currently cheapest path. It minimises Beckmann's potential
+  Σ_a ∫₀^{x_a} ℓ_a(t)dt.
+  - With steep latencies ℓ_a(x) = (x/c_a)^p, the potential is the p-norm of the loads. As
+    p → ∞ that tends to the max load, so steep-latency equilibria approximate our min-max
+    objective.
+  - This is the same smoothing role MWU's exp potential plays in RA-Steiner.
+- **Why naive simultaneous re-planning fails.** When every agent re-routes at once on stale
+  (all-reduced) information, everyone jumps to the same cheapest option and loads oscillate.
+  This is the "bulletin board" or "old information" problem (Mitzenmacher, "How useful is old
+  information?"). The feasibility study measured it: undamped simultaneous re-planning flapped
+  between max loads of 19 and 224.
+- **The cure in the literature: migration probability proportional to the gain.**
+  - Fischer, Räcke & Vöcking, "Fast convergence to Wardrop equilibria by adaptive sampling
+    methods" (STOC 2006): each agent samples an alternative path and migrates with probability
+    proportional to the latency gain, damped by the latency functions' elasticity.
+    Approximate equilibria are reached in a number of rounds that does not grow with the size
+    of the network.
+  - Atomic analogues:
+    - Berenbrink et al., "Distributed selfish load balancing": a task on machine i moves to a
+      sampled j with probability 1 − ℓ_j/ℓ_i. Convergence is fast.
+    - Ackermann, Berenbrink, Fischer & Hoefer, concurrent imitation dynamics in congestion
+      games (PODC 2009).
+  - Our rule (β·(ℓ_a − τ)/ℓ_a, headroom-proportional destination) is the bottleneck version
+    of these. τ acts as a global coordination signal.
+  - (Citations recalled from memory, not re-checked this session.)
+- **Caveats.**
+  - Our objective is a *bottleneck* (min-max) one. Selfish bottleneck equilibria can be
+    arbitrarily bad: Banner–Orda show an unbounded price of anarchy.
+  - So the dynamics need the global target τ (or a steep-p surrogate) rather than pure selfish
+    gain.
+  - Tokens are unsplittable, which makes this an atomic congestion game. Rosenthal's potential
+    guarantees convergence for *sequential* best responses; Baltz–Srivastav's sequential
+    rip-up-and-reroute heuristic is of that kind. Simultaneous moves need the damping above.
+
+### 10.4 Prototype (`oric/microbench/mox_migration/migrate.py`, analytical max-link load)
+
+- **Inputs:** the same tokens and certified bounds as the round-allreduce analytic study. It
+  reads `round_allreduce/results/analytic/*.json` for the bound and the RA-V5.5 rows.
+- **Modes:**
+  - `edge`: re-parent a single tree edge to another in-tree in-neighbour of the same child.
+    This keeps the copy count; `--tax` additionally allows detours through one new relay.
+  - `replan`: re-plan the whole tree of a selected token with the parallel builder, using
+    headroom weights.
+  - `adopt`: V5.5 re-plans every token with RA-V5.5's updated costs, but only the
+    excess-selected tokens adopt their new tree. This isolates goal 1 from goal 2.
+- **Samplers:** `iid`, or `ld` (low-discrepancy: u = frac(i·φ + k·plastic + round salt), a
+  pure function of the token index, so it stays parallel while splitting a source's tokens
+  evenly).
+- **Inits:** `v55` (canonical round 1) or `random` (parallel tax-first builder; attaches one
+  destination at a time).
+- Tuned on the held-out seed 0x0BADF00D, Exp-32, T=1024. On that seed: floor 1014; V5.5 1088;
+  RA-V5.5 (η=1) max per round 1088, 1071, 1050, 1050, 1048, 1044.
+
+### 10.5 Results (held-out seed, Exp-32, T=1024; max load in copies; floor 1014)
+
+| Variant | Max per round, rounds 1–6 | Comment |
+|---|---|---|
+| RA-V5.5, η=1 (= `adopt` with all tokens adopting) | 1088 1071 1050 1050 1048 1044 | reference; the prototype reproduces it exactly |
+| RA-V5.5, η=3 | 1088 1060 1064 1067 1058 1070 | faster at round 2, then oscillates |
+| `adopt`, η=1, α=0.5/0.75, β=1 | ends at 1070 / 1077 | damping makes it *slower* |
+| `adopt`, η=3, α=0.5/0.75 | ends at 1071 / 1070 | |
+| `edge` (re-parenting), v55 init, best α=0.75 β=1 | ends at 1077–1079 | only about 30 of 250k edges can move per round |
+| `replan`, v55 init, α=0.75 β=1 | ends at 1073 | |
+| Parallel random builder, round 1 | 1194–1213 | +10% vs V5.5, the same number of copies |
+| `replan`, random init, α=0.5 β=1 | ends at 1136 | |
+
+**Verdict: the hypothesis is not supported in this form.**
+
+- **Goal 1 (responsiveness).** Moving exactly the excess moves too few tokens, and in an
+  uncoordinated way. RA-V5.5's full re-plan with new costs changes many trees *in a coordinated
+  way*, because the counters spread the changes. Damping only slows it.
+  - A larger η speeds up round 2 but oscillates. A step-size schedule (large, then η=1) is the
+    obvious untested next step.
+- **Goal 2 (parallelism).** Dropping the counters costs about 10% in round 1 even with
+  low-discrepancy sampling. The loss is structural: V5.5 balances a source's tokens
+  *sequentially* through its counters and lookahead. Independent random draws don't reproduce
+  that.
+
+**Partitioned counters, a quick extra test.** Each source's tokens were split into G
+interleaved groups, each running V5.5 with its own counters, so the groups can be planned in
+parallel.
+
+| Groups G | Tokens per group | Max load | vs one group |
+|---|---|---|---|
+| 1 | 1024 | 1088 | — |
+| 4 | 256 | 1094 | +0.6% |
+| 16 | 64 | 1191 | +9% |
+| 64 | 16 | 1425 | +31% |
+
+The likely cause is that every group starts from identical (zero) counters with deterministic
+tie-breaking, so the groups make identical choices.
+
+### 10.6 Most promising next steps
+
+1. **Parallel V5.5 via partitioned counters, with de-correlated starts.** Stagger each group's
+   initial counter state, or seed it from the all-reduced global loads in rounds ≥ 2, so that
+   groups don't herd. 4-way parallelism is already nearly free; the question is whether 16–64
+   groups (warp- or block-level parallelism on a GPU) can be made nearly free too.
+2. **Responsiveness through an η schedule in RA-V5.5** (for example 3, then 1), with best-round
+   selection. Cheap to test with `migrate.py --mode adopt --alpha -1`; this needs a per-round
+   η option.
+3. Not worth pursuing further: single-edge re-parenting, and excess-proportional adoption on
+   top of V5.5.
