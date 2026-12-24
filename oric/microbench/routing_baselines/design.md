@@ -28,7 +28,7 @@ Contents:
 
 ---
 
-## 0. Status snapshot and resume checklist (updated 2026-12-24, ~17:20 UTC)
+## 0. Status snapshot and resume checklist (updated 2026-12-24, ~17:35 UTC)
 
 **Commits on `routing-baselines`** (oldest first; `git log --oneline` gives the head):
 - Study 2 and early follow-ups: `c5842da` routing-baselines study complete; `ac038e3` first
@@ -48,7 +48,7 @@ relaunching):
 
 | Job | Log | Output | "Done" marker | State / resume |
 |---|---|---|---|---|
-| `ra_training/bc_queue.sh` (B/C vs MoX vs optimum, §9.15): flame_G32 → isca_G64 (layers 3 13 33 60) → calib_flame → flame_G64 (layers 02 06 10 14) → isca_G128 (layers 3 60) → calib_isca_G128 (layer 3, 32 rounds, lb every 4) | `ra_training/bc_queue.log` (filtered: one line per finished item plus `== committed: <stage>`) | `ra_training/results/bc/*.json`, `results/calib_flame17b_11029_b3.json`, `results/isca/calib_deepseek-r1_context_G128_T2048.json` | `BC_QUEUE_DONE` | All stages done except the last at 17:20 UTC. isca_G128 hit its 4,200 s stage timeout after layer 3 (2,821 s), so **DeepSeek layer 60 at 128 GPUs was not run** (command in §9.15). The calibration's own 2,400 s `timeout` wrapper was killed by hand so it could finish (killing `timeout` leaves its child running). Rerun: `setsid nohup ./bc_queue.sh > bc_queue.log 2>&1 &` (finished files are skipped; each stage commits and pushes) |
+| `ra_training/bc_queue.sh` (B/C vs MoX vs optimum, §9.15): flame_G32 → isca_G64 (layers 3 13 33 60) → calib_flame → flame_G64 (layers 02 06 10 14) → isca_G128 (layers 3 60) → calib_isca_G128 (layer 3, 32 rounds, lb every 4) | `ra_training/bc_queue.log` (filtered: one line per finished item plus `== committed: <stage>`) | `ra_training/results/bc/*.json`, `results/calib_flame17b_11029_b3.json`, `results/isca/calib_deepseek-r1_context_G128_T2048.json` | `BC_QUEUE_DONE` | **Finished** at 17:33 UTC (`BC_QUEUE_DONE`; last commit `9048975`). isca_G128 hit its 4,200 s stage timeout after layer 3 (2,821 s), so **DeepSeek layer 60 at 128 GPUs was not run** (command in §9.15). The G128 calibration needed 3,065 s, beyond its 2,400 s `timeout`; that wrapper was killed by hand so it could finish (killing `timeout` leaves its child running). Size stage timeouts at 1.5× the estimate. Rerun: `setsid nohup ./bc_queue.sh > bc_queue.log 2>&1 &` (finished files are skipped; each stage commits and pushes) |
 
 Older jobs (`ra_across.py`, the γ=0.9 rerun, `fetch_isca.py`, the DeepSeek control and rounds) all
 finished; their results are in §9.12–§9.13. Relaunch commands for them, if ever needed (from
@@ -1604,6 +1604,15 @@ offline pool).
 
 The in-degree floor *equals* the lower bound in all three, and the optimum is within 2.5–5% of it: on
 DeepSeek the floor is nearly tight (unlike FLAME at 64 GPUs).
+
+**128 GPUs, layer 3, batch 1** (`calib_isca.py --gpus 128 --layers 3 --rounds 32 --lb-every 4`;
+3,065 s; `results/isca/calib_deepseek-r1_context_G128_T2048.json`):
+- Optimum in **[4,575, 4,898]**; the floor again equals the LB. The bracket is wider (7%) because only
+  32 rounds were run.
+- At this batch (call 1): fixed MoX 6,344 = 1.30–1.39×; in-call 4 rounds 5,759 = 1.18–1.26×; updated
+  MoX η=1 1.19–1.28×; B 1.69–1.81× and C 1.72–1.84× (both still on the offline pool at call 1).
+- Since the floor is a valid lower bound for every batch, B's epoch-1 ratio to the floor
+  (1.09–1.16×) certifies that **B is at most 9–16% above optimal in epoch 1**.
 
 **Results** (`python bc_summary.py`; ratios of busiest-link load; DeepSeek at 128 GPUs is layer 3
 only, see below):
