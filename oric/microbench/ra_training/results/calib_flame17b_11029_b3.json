@@ -1,0 +1,112 @@
+{
+ "layer_02_G32": {
+  "model": "flame-moe-1.7b",
+  "layer": "layer_02",
+  "G": 32,
+  "ckpt": 11029,
+  "batch": 3,
+  "rounds": 48,
+  "lb": 3236.12109375,
+  "frac_ub": 3355.5510204081634,
+  "static": 4811.0
+ },
+ "layer_06_G32": {
+  "model": "flame-moe-1.7b",
+  "layer": "layer_06",
+  "G": 32,
+  "ckpt": 11029,
+  "batch": 3,
+  "rounds": 48,
+  "lb": 3245.31640625,
+  "frac_ub": 3326.0,
+  "static": 5406.0
+ },
+ "layer_10_G32": {
+  "model": "flame-moe-1.7b",
+  "layer": "layer_10",
+  "G": 32,
+  "ckpt": 11029,
+  "batch": 3,
+  "rounds": 48,
+  "lb": 3246.71484375,
+  "frac_ub": 3355.8979591836733,
+  "static": 4847.0
+ },
+ "layer_12_G32": {
+  "model": "flame-moe-1.7b",
+  "layer": "layer_12",
+  "G": 32,
+  "ckpt": 11029,
+  "batch": 3,
+  "rounds": 48,
+  "lb": 3247.52734375,
+  "frac_ub": 3374.204081632653,
+  "static": 4741.0
+ },
+ "layer_14_G32": {
+  "model": "flame-moe-1.7b",
+  "layer": "layer_14",
+  "G": 32,
+  "ckpt": 11029,
+  "batch": 3,
+  "rounds": 48,
+  "lb": 3262.87109375,
+  "frac_ub": 3412.2448979591836,
+  "static": 5819.0
+ },
+ "layer_18_G32": {
+  "model": "flame-moe-1.7b",
+  "layer": "layer_18",
+  "G": 32,
+  "ckpt": 11029,
+  "batch": 3,
+  "rounds": 48,
+  "lb": 3301.32421875,
+  "frac_ub": 3455.5510204081634,
+  "static": 4706.0
+ },
+ "layer_02_G64": {
+  "model": "flame-moe-1.7b",
+  "layer": "layer_02",
+  "G": 64,
+  "ckpt": 11029,
+  "batch": 3,
+  "rounds": 48,
+  "lb": 4114.591796875,
+  "frac_ub": 4355.0,
+  "static": 7456.0
+ },
+ "layer_06_G64": {
+  "model": "flame-moe-1.7b",
+  "layer": "layer_06",
+  "G": 64,
+  "ckpt": 11029,
+  "batch": 3,
+  "rounds": 48,
+  "lb": 4137.212890625,
+  "frac_ub": 4241.224489795918,
+  "static": 6089.0
+ },
+ "layer_10_G64": {
+  "model": "flame-moe-1.7b",
+  "layer": "layer_10",
+  "G": 64,
+  "ckpt": 11029,
+  "batch": 3,
+  "rounds": 48,
+  "lb": 4102.828125,
+  "frac_ub": 4303.0,
+  "static": 8624.0
+ },
+ "layer_14_G64": {
+  "model": "flame-moe-1.7b",
+  "layer": "layer_14",
+  "G": 64,
+  "ckpt": 11029,
+  "batch": 3,
+  "rounds": 48,
+  "lb": 4107.882100946902,
+  "frac_ub": 4364.673469387755,
+  "static": 10597.0
+ }
+}
