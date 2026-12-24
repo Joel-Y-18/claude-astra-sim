@@ -43,6 +43,7 @@ relaunching):
 |---|---|---|---|---|
 | `ra_training/ra_across.py` (RA-Steiner across iterations; FLAME-1.7B layers 02 06 10 12 14 18; G=32 and 64; H=16 and 1) | `ra_training/ra_across.log` | `ra_training/results/ra_across/*.json` | `RA_ACROSS_DONE` | yes: finished (layer, G) files are skipped |
 | `ra_training/fetch_isca.py deepseek-r1` (stream the gated ISCA'26 traces) | `ra_training/fetch_isca.log` | `ra_training/data/isca/deepseek-r1/{prefill,decode}.npy`, `meta.json` | `ISCA_FETCH_DONE` | **finished** (prefill (1,061,545, 58, 8), decode (2,847,638, 58, 8)); it is not resumable (everything stays in memory until the end; about 25 min from scratch) |
+| **`ra_training/bc_queue.sh`** (B/C vs MoX vs optimum, §9.15): stages flame_G32 → isca_G64 (layers 3 13 33 60) → calib_flame → flame_G64 (layers 02 06 10 14) → isca_G128 (layers 3 60) → calib_isca_G128 (layer 3, 32 rounds); about 2.7 h; started about 13:05 UTC | `ra_training/bc_queue.log` (one line per stage plus `== committed: <stage>`) | `ra_training/results/bc/*.json`, `results/calib_flame17b_11029_b3.json`, `results/isca/calib_deepseek-r1_context_G128_T2048.json` | `BC_QUEUE_DONE` | yes: rerun `setsid nohup ./bc_queue.sh > bc_queue.log 2>&1 &`; finished files and keys are skipped; each stage commits and pushes |
 | A chained waiter: after `RA_ACROSS_DONE`, runs `ra_across.py --gpus 32 --gamma 0.9 --out ra_across_g0.9 --threads 3` (discounted-load fix, §9.12), then `ra_summary.py` on both result dirs | `ra_training/ra_across_g09.log` | `ra_training/results/ra_across_g0.9/*.json` | `RA_ACROSS_DONE` in its log | yes |
 | A shell waiter that, after `ISCA_FETCH_DONE`, runs `isca_rounds.py --control --stream context --gpus 64 128 --tokens 2048`, then the same with `--rounds` | `ra_training/isca_control.log`, `ra_training/isca_rounds.log` | `ra_training/results/isca/control_*.json`, `rounds_*.json` | `ISCA_DONE` (once per invocation) | yes: finished outputs are skipped |
 
@@ -1516,6 +1517,84 @@ tax-first routing (the funnels, §9.10).
 
 **Next step (offered):** test the theory-consistent variant (best-response gains, full mixture,
 offline warm start), plus the regularised last-iterate variant. A few minutes per layer at 32 GPUs.
+
+
+### 9.15 B and C vs MoX vs the optimum, across calls (training and prefill), in progress
+
+**Request (the user's):**
+- Test B (price-vector mixture, epoch form) and C (smooth fictitious play) against MoX (uniform-prior
+  fixed weights, and per-call updated weights) and the theoretical optima.
+- Both training (FLAME) and prefill (DeepSeek-R1).
+- Hot loops in C; light tuning only; sleep on long jobs.
+
+**Driver:** `ra_training/bc_rounds.py`.
+- All methods run on identical batches in one process. Hot loops are C: V55C for MoX trees and
+  `ExactSteiner` (Dreyfus–Wagner) for B and C. Python loops over at most 2H or V vectors per call.
+- Per call it records:
+  - `floor`;
+  - MoX `mox_fixed_max`, `mox_0.25_max`, `mox_1.0_max` (MoX's update after each call), `mean`;
+  - B `B_max`, `B_copies`, `B_br_max` (the shadow pure best response; shows herding), `lb_dual`;
+  - C `C_max`, `C_copies`.
+- `lb_dual` is the shadow pass's total price with prices summing to 1. It is a **certified LP lower
+  bound for that batch, for free**. Use LB = max(floor, lb_dual) per call. The best method's max is an
+  integral upper bound on OPT.
+- Datasets:
+  - `flame`: FLAME-1.7B, 11 checkpoints × 4 batches, T=4096, contiguous placement.
+  - `isca`: the DeepSeek-R1 context stream, T=2048, placement seed 0x51ACE. 29 calls at 64 GPUs, 14 at
+    128.
+- Output: `results/bc/<dataset>_<layer>_G<G>_T<T>.json`. Summarise with `python bc_summary.py`: per
+  file, the medians vs MoX-fixed and vs LB, B's win rate vs the best per-call-updated MoX, and ratios
+  to the dedicated optimum brackets where the batch matches.
+
+**Fairness:** every method gets offline training on uniform-random tokens only.
+- MoX: its prior (30 iterations, 1,000 tokens per GPU).
+- B: epoch −1 = H MWU rounds on 512 uniform tokens per GPU.
+- C: initial L̄ from H rounds of its own dynamics on fresh uniform tokens.
+
+**B parameters (chosen, not tuned):**
+- H=8, so memory is 2H = 16 vectors; ε=0.5; width W learned (running max).
+- Epoch warm start: log q = log(0.9·mean(previous pool) + 0.1·uniform), with C reset to 0.
+- Deployed pool = previous epoch plus the current epoch so far, uniform weights. Token draw =
+  (7919·src + 104729·tok + 131·t + 17) mod |pool|.
+- The shadow pass feeds MWU (the best-response loads the theorem needs).
+
+**C parameters and the sweep that chose them** (FLAME layer_10, 32 GPUs, 16 calls, C only;
+`results/bc/sweep_C/`; median C/MoX-fixed over calls 4–15, copies vs MoX in brackets):
+
+| Smoothing | Settings and results |
+|---|---|
+| Per-arc log-normal noise (`--perturb arc`) | β1 σ0.5: 1.73 (copies 1.22); β2 σ0.5: 1.87; β2 σ1.0: 2.62 (1.49); β4 σ1.0: 2.79; β4 σ2.0: 3.27 (1.80) |
+| Random congestion sensitivity, βu with u~U(0,2), plus σ=0.05 jitter (`--perturb beta`, default) | β1: **1.30** (0.999); β2: 1.50 (1.02); β4: 2.43; β8: 3.18; β16: 6.61 |
+
+- The first version (β=6, σ=0.3 per arc) gave 2–10× MoX.
+- Chosen for the main runs: random sensitivity, β=1, σ=0.05, V=32 variants, EMA step α=0.2 (constant).
+- **Diagnosis: C does not work in this form.**
+  - Per-arc noise large enough to smooth the response makes the exact oracle choose trees with extra
+    relays (copies +22–80%).
+  - Random sensitivity rescales the prices but keeps every token's *ranking* of arcs identical, so
+    tokens still move in lockstep.
+  - Stronger congestion response herds harder.
+  - B works because its pool vectors (successive MWU rounds) rank arcs *differently*, so the mixture
+    of best responses is diverse.
+  - A tax-neutral smoothing (noise only among equal-copy trees, e.g. a per-copy base cost plus
+    congestion and noise) is the untested fix.
+
+**Smoke check (B):** FLAME layer_10 at 32 GPUs, calls 0–2: B is 1.07–1.16× MoX-fixed (using the
+offline pool).
+
+**DeepSeek-R1 optimum brackets** (`calib_isca.py`, 64 GPUs, context batch 1, 48 rounds;
+`results/isca/calib_deepseek-r1_context_G64_T2048.json`):
+
+| Layer | Optimum bracket | MoX fixed vs optimum | 4 in-call rounds vs optimum |
+|---|---|---|---|
+| 3 | [3,402, 3,567] | 1.47–1.54× | 1.37–1.43× |
+| 33 | [3,621, 3,765] | 1.13–1.17× | 1.03–1.07× |
+| 60 | [3,117, 3,195] | 1.49–1.53× | 1.32–1.35× |
+
+The in-degree floor *equals* the lower bound in all three, and the optimum is within 2.5–5% of it: on
+DeepSeek the floor is nearly tight (unlike FLAME at 64 GPUs).
+
+**Results:** to be filled in from `bc_summary.py` when `BC_QUEUE_DONE` appears.
 
 ---
 
