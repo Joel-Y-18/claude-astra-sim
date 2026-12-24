@@ -1,0 +1,24 @@
+[
+ {
+  "model": "flame-moe-721m",
+  "layer": "layer_06",
+  "G": 32,
+  "ckpt": 8815,
+  "batch": 3,
+  "rounds": 48,
+  "lb": 3202.83984375,
+  "frac_ub": 3374.6938775510203,
+  "static": 4449.0
+ },
+ {
+  "model": "flame-moe-721m",
+  "layer": "layer_06",
+  "G": 64,
+  "ckpt": 8815,
+  "batch": 3,
+  "rounds": 48,
+  "lb": 4094.859375,
+  "frac_ub": 4323.591836734694,
+  "static": 8118.0
+ }
+]
