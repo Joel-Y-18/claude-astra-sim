@@ -1,3 +1,5 @@
 data/
 __pycache__/
 *.log
+v55c/build/
+v55c/__pycache__/
