@@ -28,27 +28,32 @@ Contents:
 
 ---
 
-## 0. Status snapshot and resume checklist (written 2026-12-24, ~11:45 UTC)
+## 0. Status snapshot and resume checklist (updated 2026-12-24, ~17:20 UTC)
 
-**Last commits on `routing-baselines`** (oldest first): `c5842da` routing-baselines study complete;
-`ac038e3` first design.md; `1c76d78` RA-Steiner proof sketch; `e944e36` mox_migration prototype;
-`2ae1228` ra_compression model; `d621f0b` FLAME fetch; `7b3fd58` C port and training driver;
-`9fee9b2`, `bc25c9a` partial results; `2e89807` control test; `e7020d7` final FLAME results and the ISCA
-pipeline; `40f6135` RA-Steiner across iterations. This file is committed right after.
+**Commits on `routing-baselines`** (oldest first; `git log --oneline` gives the head):
+- Study 2 and early follow-ups: `c5842da` routing-baselines study complete; `ac038e3` first
+  design.md; `1c76d78` RA-Steiner proof sketch; `e944e36` mox_migration prototype; `2ae1228`
+  ra_compression model.
+- Across-iteration MoX (§9.10–§9.13): `d621f0b` FLAME fetch; `7b3fd58` C port and training driver;
+  `9fee9b2`, `bc25c9a` partial results; `2e89807` control test; `e7020d7` final FLAME results and the
+  ISCA pipeline; `40f6135` RA-Steiner across iterations; `baf227e` this file rewritten as the agent
+  knowledge base; `40e7fcf` `--gamma` option; `e1fd434` DeepSeek-R1 prefill rounds; `f10bb5c`
+  RA-Steiner across iterations, final.
+- Theory and B/C (§9.14–§9.15): `9ec7ce2` theory; `ca9da31` the three algorithms; `3e7e229` DeepSeek
+  optimum checkpoint; `749b680` B/C driver and C sweep; `22da75e`, `2924cd5`, `671d770`, `5e1ca2c`,
+  `9e1daff`, `fcbb52a` queue checkpoints; `26922e0` B/C results in this file.
 
-**Jobs that were running in the background** (they die if the container restarts; check before
+**Background jobs** (they die if the container restarts; check with `ps aux | grep python` before
 relaunching):
 
-| Job | Log | Output | "Done" marker | Resumable? |
+| Job | Log | Output | "Done" marker | State / resume |
 |---|---|---|---|---|
-| `ra_training/ra_across.py` (RA-Steiner across iterations; FLAME-1.7B layers 02 06 10 12 14 18; G=32 and 64; H=16 and 1) | `ra_training/ra_across.log` | `ra_training/results/ra_across/*.json` | `RA_ACROSS_DONE` | yes: finished (layer, G) files are skipped |
-| `ra_training/fetch_isca.py deepseek-r1` (stream the gated ISCA'26 traces) | `ra_training/fetch_isca.log` | `ra_training/data/isca/deepseek-r1/{prefill,decode}.npy`, `meta.json` | `ISCA_FETCH_DONE` | **finished** (prefill (1,061,545, 58, 8), decode (2,847,638, 58, 8)); it is not resumable (everything stays in memory until the end; about 25 min from scratch) |
-| **`ra_training/bc_queue.sh`** (B/C vs MoX vs optimum, §9.15): stages flame_G32 → isca_G64 (layers 3 13 33 60) → calib_flame → flame_G64 (layers 02 06 10 14) → isca_G128 (layers 3 60) → calib_isca_G128 (layer 3, 32 rounds); about 2.7 h; started about 13:05 UTC | `ra_training/bc_queue.log` (one line per stage plus `== committed: <stage>`) | `ra_training/results/bc/*.json`, `results/calib_flame17b_11029_b3.json`, `results/isca/calib_deepseek-r1_context_G128_T2048.json` | `BC_QUEUE_DONE` | yes: rerun `setsid nohup ./bc_queue.sh > bc_queue.log 2>&1 &`; finished files and keys are skipped; each stage commits and pushes |
-| A chained waiter: after `RA_ACROSS_DONE`, runs `ra_across.py --gpus 32 --gamma 0.9 --out ra_across_g0.9 --threads 3` (discounted-load fix, §9.12), then `ra_summary.py` on both result dirs | `ra_training/ra_across_g09.log` | `ra_training/results/ra_across_g0.9/*.json` | `RA_ACROSS_DONE` in its log | yes |
-| A shell waiter that, after `ISCA_FETCH_DONE`, runs `isca_rounds.py --control --stream context --gpus 64 128 --tokens 2048`, then the same with `--rounds` | `ra_training/isca_control.log`, `ra_training/isca_rounds.log` | `ra_training/results/isca/control_*.json`, `rounds_*.json` | `ISCA_DONE` (once per invocation) | yes: finished outputs are skipped |
+| `ra_training/bc_queue.sh` (B/C vs MoX vs optimum, §9.15): flame_G32 → isca_G64 (layers 3 13 33 60) → calib_flame → flame_G64 (layers 02 06 10 14) → isca_G128 (layers 3 60) → calib_isca_G128 (layer 3, 32 rounds, lb every 4) | `ra_training/bc_queue.log` (filtered: one line per finished item plus `== committed: <stage>`) | `ra_training/results/bc/*.json`, `results/calib_flame17b_11029_b3.json`, `results/isca/calib_deepseek-r1_context_G128_T2048.json` | `BC_QUEUE_DONE` | All stages done except the last at 17:20 UTC. isca_G128 hit its 4,200 s stage timeout after layer 3 (2,821 s), so **DeepSeek layer 60 at 128 GPUs was not run** (command in §9.15). The calibration's own 2,400 s `timeout` wrapper was killed by hand so it could finish (killing `timeout` leaves its child running). Rerun: `setsid nohup ./bc_queue.sh > bc_queue.log 2>&1 &` (finished files are skipped; each stage commits and pushes) |
 
-Relaunch commands (from `oric/microbench/ra_training/`, venv `/home/user/venvs/astra`; always detach
-with `setsid nohup ... &` plus a `timeout`, see §12):
+Older jobs (`ra_across.py`, the γ=0.9 rerun, `fetch_isca.py`, the DeepSeek control and rounds) all
+finished; their results are in §9.12–§9.13. Relaunch commands for them, if ever needed (from
+`oric/microbench/ra_training/`, venv `/home/user/venvs/astra`; always detach with
+`setsid nohup ... &` plus a `timeout`, see §12):
 ```
 setsid nohup timeout 5400 /home/user/venvs/astra/bin/python ra_across.py --threads 3 > ra_across.log 2>&1 &
 setsid nohup timeout 5400 /home/user/venvs/astra/bin/python fetch_isca.py deepseek-r1 > fetch_isca.log 2>&1 &
@@ -56,22 +61,28 @@ setsid nohup timeout 5400 /home/user/venvs/astra/bin/python fetch_isca.py deepse
 /home/user/venvs/astra/bin/python isca_rounds.py --rounds  --stream context --gpus 64 128 --tokens 2048 > isca_rounds.log 2>&1
 ```
 
-**What the user is waiting for:**
-1. RA-Steiner across training iterations vs MoX: **done** (§9.12). Mixed: 21–37% better than MoX at 64
-   GPUs on funnel-heavy layers, worse at 32 GPUs. Per-iteration switching gives 18% below fixed MoX at
-   64 GPUs with no loss at 32. Discounted loads help only partly. Not yet reported to the user.
-2. The DeepSeek-R1 co-selection control: **done** (§9.13). Real routing makes MoX 10% (64 GPUs) and
-   13.5% (128 GPUs) worse than paper-style resampled traffic. That is smaller than FLAME's effect;
-   DeepSeek is dominated by popularity skew. Not yet reported to the user.
-3. DeepSeek-R1 prefill across-batch weights at 64 and 128 GPUs: **done** (§9.13). A 3–7.5% gain,
-   winning in 93–100% of batches; η=0.25 is best. Not yet reported to the user.
+**Where the conversation stands** (all of the following was reported to the user):
+1. RA-Steiner across iterations (§9.12), the DeepSeek-R1 control and across-batch weights (§9.13),
+   and the DeepSeek optimum ("how far above optimal": §9.15 brackets) are done.
+2. Theory across iterations (§9.14): algorithms A (in-call RA-Steiner), B (price-vector mixture,
+   epoch form, memory 2H) and C (smooth fictitious play). Bounded memory does not kill B.
+3. B/C vs MoX vs optimum (§9.15): **B converges across calls and, once past the uniform-traffic
+   start, beats the best per-call-updated MoX by about 10–23%** (FLAME late epochs, DeepSeek 64 and
+   128 GPUs), reaching 1.1–1.3× optimal where MoX is 1.2–2.6×. C does not work in its current
+   smoothing. The user asked why the guarantees did not translate into wins everywhere; answer:
+   the bounds are loose at these horizons (ε=0.5, pools of 8–16 vectors), the experiment breaks
+   their assumptions (drift, restarts, learned width W), and C ran outside its regime.
+4. The user then asked what is actually extracted across iterations (answer: stable distributional
+   structure of the router: popularity, who sends to whom, co-selection; no token-level pattern),
+   and **for ideas to improve MoX on co-selection that work "even under sampling"**. Two ideas were
+   proposed (§13 item 3): tax-for-balance with a per-token random tolerance, and co-selection-aware
+   expert placement. **The user has not yet chosen** between "both ideas" and "tax-for-balance
+   only". When they answer, implement in `ra_training/v55c/v55_planner.c` (idea 1) or a placement
+   search driver (idea 2), following §13 item 3.
 
-Then: summarise for the user, add the findings to §9, commit and push. The user may want a LaTeX
-report.
-
-**Immediate background:** each of the last threads (§9.10–§9.13) came from the user's question:
-"can MoX learn link weights across training iterations or serving batches, instead of extra
-in-call rounds that real kernels (about 200 µs per planning pass) cannot afford?"
+**Immediate background:** the threads in §9.10–§9.15 came from the user's question: "can MoX learn
+link weights across training iterations or serving batches, instead of extra in-call rounds that
+real kernels (about 200 µs per planning pass) cannot afford?"
 
 ---
 
@@ -1594,8 +1605,8 @@ offline pool).
 The in-degree floor *equals* the lower bound in all three, and the optimum is within 2.5–5% of it: on
 DeepSeek the floor is nearly tight (unlike FLAME at 64 GPUs).
 
-**Results** (`python bc_summary.py`; ratios of busiest-link load; DeepSeek at 128 GPUs still pending
-at the time of writing):
+**Results** (`python bc_summary.py`; ratios of busiest-link load; DeepSeek at 128 GPUs is layer 3
+only, see below):
 
 *Median over calls 1.. vs fixed MoX* (B / C / best updated MoX), and B's win rate against the best
 updated MoX:
@@ -1605,6 +1616,24 @@ updated MoX:
 | FLAME 32 GPUs | 02: 1.13 / 1.16 / 0.97 (9%) · 06: 0.97 / 0.94 / 0.96 (40%) · 10: 1.04 / 1.08 / 0.95 (33%) · 12: 1.01 / 1.10 / 0.95 (40%) · 14: 0.91 / 0.88 / 0.97 (65%) · 18: 1.05 / 1.08 / 0.93 (23%) |
 | FLAME 64 GPUs | 02: 1.21 / 0.95 / 0.94 (16%) · 06: 1.06 / 1.05 / 0.94 (2%) · **10: 0.71 / 0.68 / 0.94 (91%)** · **14: 0.74 / 0.64 / 0.93 (77%)** |
 | DeepSeek 64 GPUs | **3: 0.73 / 0.86 / 0.96 (79%)** · 13: 0.92 / 1.08 / 0.94 (61%) · 33: 0.97 / 1.20 / 0.96 (46%) · **60: 0.76 / 0.89 / 0.92 (75%)** |
+| DeepSeek 128 GPUs | 3: 1.10 / 1.20 / 0.91 (46%) over all 13 calls; **epoch 1 only (calls 8–13): B 0.78–0.83, best updated MoX 0.90–0.91, B wins 6/6** |
+
+**DeepSeek 128 GPUs, layer 3, in detail** (`results/bc/isca_3_G128_T2048.json`; 14 calls; about 200 s
+per call with 4 threads, 2,821 s total):
+- Only 14 calls exist at 128 GPUs, so epoch 0 (calls 0–7, deploying the offline uniform-traffic
+  pool) is 8 of the 13 calls in the median. The all-calls median therefore mostly measures the
+  uniform start.
+- B vs the best updated MoX by call: 1.35 1.42 1.40 1.30 1.26 1.30 1.19 1.21 | **0.90 0.90 0.91 0.91
+  0.87 0.87** (the bar marks the epoch switch).
+- C vs the best updated MoX: epoch 0 median 1.36, epoch 1 median 1.18 (1.12–1.60).
+- Against the in-degree floor (≈ 4,540–4,640, which is the LB here; B's shadow dual is weak at 128
+  GPUs, 3,086–3,239): in epoch 1, B is **1.09–1.16×**, fixed MoX 1.38–1.41×, and the best updated
+  MoX 1.25–1.28×.
+- The pure best response to B's newest price vector (`B_br_max`) is 1.2–1.8× B's mixture in epoch 1
+  (6,398–8,988 vs 4,982–5,312). This is the herding the theory predicts; the mixture is essential.
+- Layer 60 at 128 GPUs was killed by the 4,200 s stage timeout, which was too short (layer 3 alone
+  took 2,821 s). Rerun it alone if needed:
+  `bc_rounds.py --dataset isca --gpus 128 --layers 60 --beta 1 --sigma 0.05` (about 47 min).
 
 *Median vs LB = max(floor, B's shadow dual)*, as fixed MoX / best updated MoX / B / C:
 
@@ -1613,8 +1642,9 @@ updated MoX:
 | FLAME 32 GPUs | 1.38–1.72 / 1.31–1.70 / 1.39–1.54 / 1.51–1.60 |
 | FLAME 64 GPUs | 1.44–2.45 / 1.31–2.25 / 1.43–2.05 / 1.49–1.61 |
 | DeepSeek 64 GPUs | 1.19–1.54 / 1.13–1.47 / **1.12–1.16** / 1.31–1.42 |
+| DeepSeek 128 GPUs (layer 3) | all calls: 1.39 / 1.27 / 1.52 / 1.65; **epoch 1: 1.38–1.41 / 1.25–1.28 / 1.09–1.16 / 1.41–2.00** |
 
-On DeepSeek LB ≈ OPT within about 5%, so B is about 1.1–1.15× optimal there.
+On DeepSeek at 64 GPUs LB ≈ OPT within about 5%, so B is about 1.1–1.15× optimal there.
 
 *At the dedicated optimum brackets, last FLAME checkpoint (11029, batch 3 = call 43)*, as multiples of
 the optimum: fixed MoX / updated MoX η=1 / B / C:
@@ -1636,6 +1666,7 @@ the optimum: fixed MoX / updated MoX η=1 / B / C:
 | FLAME 32 GPUs | 1.12, 1.12, 1.33, 1.08, **0.92, 0.90** | 1.39 → about 1.1 |
 | FLAME 64 GPUs | 1.11, 1.06, 1.05, 0.94, **0.86, 0.77** | 1.28 → 0.73–0.82 |
 | DeepSeek 64 GPUs | 1.09, **0.93, 0.89, 0.89** (epochs 0–3) | about 1.0–1.06 |
+| DeepSeek 128 GPUs (layer 3) | 1.30, **0.90** (epochs 0–1) | 1.36, 1.18 |
 
 - Epoch 2 at FLAME 32 GPUs deploys epoch 1's pool, which was learned during the checkpoint-3300
   routing collapse.
@@ -1836,9 +1867,8 @@ FLAME measurements (§9.10). These summaries are abstract-level, from search res
 
 ## 13. Open threads and suggested next steps (priority order)
 
-1. **Finish and report the running jobs** (§0): RA-Steiner across iterations (§9.12, with the
-   preliminary negative result and its diagnosis), the DeepSeek control and rounds (§9.13). Add the
-   results here, commit, push, and tell the user.
+1. **Co-selection fixes for MoX (proposed to the user on 2026-12-24; awaiting their choice of
+   "both ideas" or "tax-for-balance only").** Item 3 has the design; implement it there.
 2. **RA-Steiner across iterations, next steps:**
    - The fast KMB oracle (runtime-feasible) in place of the exact one.
    - The switching policy with real shadow costs.
@@ -1846,14 +1876,45 @@ FLAME measurements (§9.10). These summaries are abstract-level, from search res
    - A warm start from MoX's loads.
    - DeepSeek-R1 (k=8 makes the exact oracle slow at 128 GPUs; use 64).
 3. **Attack the co-selection funnels**, the biggest lever found: MoX is 1.3–2× the optimum on real
-   traffic.
-   - **Co-selection-aware expert placement:** partition the co-selection graph so co-selected
-     experts share GPUs or neighbours. This is free at runtime, since placement is chosen offline,
-     and it is testable now with V55C on FLAME and DeepSeek.
-   - **Tax-for-balance V5.5:** let stage 1 or 2 choose a non-free relay when the free relay's arc
-     projected load exceeds the alternative's by more than one copy's cost. Needs a C-port variant;
-     must stay deterministic and parallel per source.
-   - **RA-Steiner or LP-guided trees** across iterations.
+   traffic. The user asked (2026-12-24): "Any ideas on how to improve mox for co-selection? Ideally
+   this would improve the actual algorithm performance even under sampling." The answer given, as
+   two ideas:
+   - **Why MoX can't fix funnels as it stands:**
+     - Stage 1 always takes a *free* relay (from a destination already reached) if one exists, and
+       weights only choose *among* free relays.
+     - If u and v are often co-selected and adjacent, u is often v's only reached neighbour, so
+       every source's copy for v crosses u→v. Per-source counters see only their own small share.
+     - FLAME layer 10 at 64 GPUs: 86% of the worst link's 8,624 copies (mean 4,174) arrived as
+       tax-free relays.
+   - **Idea 1: tax-for-balance with a per-token random tolerance** (inside the algorithm; C port
+     `ra_training/v55c/v55_planner.c`, stage 1):
+     - Also price the best 2-hop *detour* for v through a non-destination GPU (one extra copy).
+     - Take the detour if the free relay arc's projected cost exceeds the detour's by more than the
+       token's own tolerance τ_i, drawn from a hash of the token id (deterministic, reproducible).
+     - MoX's existing across-call weight update learns where the funnels are, since funnels are
+       stable; the tax option is what lets those costs act.
+     - The random tolerance makes the fraction of detouring tokens grow smoothly with the cost gap
+       (no herding): the "noise only on the tax decision" smoothing that C lacked (§9.15).
+     - Per call, no averaging across calls; deterministic and parallel per source.
+     - On resampled traffic (no co-selection) relay arcs are not hot, so it rarely triggers.
+     - Halving the 39→53 funnel adds only about 0.2% to total copies. Hoped-for gains approach
+       RA-Steiner's on funnel layers (21–37%).
+     - Regression test: τ = ∞ must reproduce MoX exactly (`ra_training/v55c/validate.py`).
+     - Test plan: FLAME 32/64 GPUs and DeepSeek 64/128 GPUs, with fixed and across-call weights,
+       plus the resampled-traffic control (`ra_training/control.py`, `isca_rounds.py --control`).
+   - **Idea 2: co-selection-aware expert placement** (offline, zero runtime cost):
+     - Co-locate co-selected experts when a GPU holds ≥2 (DeepSeek: 4 per GPU at 64 GPUs, 2 at
+       128), so fewer destination GPUs per token.
+     - Spread each GPU's co-selection partners across several neighbours, so relays into a hot GPU
+       arrive on several in-links.
+     - Local search: swap two experts' GPUs; keep the swap if V55C's max load on a sample batch
+       improves (about 0.1 s per evaluation). Refresh occasionally: co-selection is a property of
+       the trained model.
+     - FLAME at 64 GPUs has 1 expert per GPU: only the neighbour arrangement can help there.
+   - The two combine: placement removes most co-selection structurally; tax-for-balance plus
+     across-call weights handles the rest per call. Estimate: about 1 hour of agent time plus
+     minutes of compute per idea.
+   - **RA-Steiner or LP-guided trees** across iterations (B in §9.15 is the working version).
 4. **Across-iteration MoX robustness:** a trust region or clipped η (accept new weights only if they
    would have improved the previous iteration), or an adaptive η. Check the collapse checkpoints.
 5. **Prefill on more models:** Kimi-K2 (384 experts, top-8) and Qwen3-235B (128 experts, top-8),
