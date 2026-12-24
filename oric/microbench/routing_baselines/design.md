@@ -62,7 +62,8 @@ setsid nohup timeout 5400 /home/user/venvs/astra/bin/python fetch_isca.py deepse
 2. The DeepSeek-R1 co-selection control: **done** (§9.13). Real routing makes MoX 10% (64 GPUs) and
    13.5% (128 GPUs) worse than paper-style resampled traffic. That is smaller than FLAME's effect;
    DeepSeek is dominated by popularity skew. Not yet reported to the user.
-3. DeepSeek-R1 prefill across-batch weights at 64 and 128 GPUs.
+3. DeepSeek-R1 prefill across-batch weights at 64 and 128 GPUs: **done** (§9.13). A 3–7.5% gain,
+   winning in 93–100% of batches; η=0.25 is best. Not yet reported to the user.
 
 Then: summarise for the user, add the findings to §9, commit and push. The user may want a LaTeX
 report.
@@ -1300,7 +1301,7 @@ the smoke test.**
 - the fast KMB oracle (the runtime-feasible version);
 - a best-of with MoX's tree per token at the current prices (hybrid (c) of §9.4).
 
-### 9.13 DeepSeek-R1 serving traces (prefill), in progress
+### 9.13 DeepSeek-R1 serving traces (prefill), done
 
 **Why prefill (explained to the user):**
 - Prefill processes whole prompts in one pass: thousands of tokens per GPU, bandwidth-bound like
@@ -1363,8 +1364,27 @@ stream, first batch, all 58 MoE layers):
   floor to 1.5–1.9× the mean. No routing can fix that; placement or replication can.
 - Caveats: one batch per layer; quantised checkpoint; a context-stream proxy.
 
-**Rounds run:** in progress. Early rows (64 GPUs, layer 43): static ÷ mean 1.5–1.6; across-batch
-η=1 gives 0.93–0.96 of fixed weights; 4 in-call rounds give 0.90–0.92.
+**Rounds result** (`results/isca/rounds_deepseek-r1_context_G{64,128}_T2048.json`):
+- Setup: layers 3, 13, 23, 33, 43, 60; 29 batches at 64 GPUs and 14 at 128; batch 0 excluded (the
+  round-based weights equal the prior there). Ratios are to fixed-weight MoX, median over layers ×
+  batches, with the win rate in brackets.
+
+| | η=0.05 | η=0.25 | η=1.0 | 4 in-call (fixed start) | 4 in-call (learned start) |
+|---|---|---|---|---|---|
+| 64 GPUs (168 comparisons) | 0.968 (100%) | 0.947 (99%) | 0.965 (93%) | 0.923 (100%) | 0.921 |
+| 128 GPUs (78 comparisons) | 0.962 (100%) | 0.926 (100%) | 0.930 (100%) | 0.896 (100%) | 0.893 |
+
+- **Across-batch learning works well on a fixed, trained model:** 3–7.5% at no runtime cost, winning
+  in almost every batch.
+  - It is more consistent than in training (there is no drift: shuffled queries form a stationary
+    stream).
+  - η=0.25 is the sweet spot; η=1 over-reacts at 64 GPUs.
+  - Gains are larger at 128 GPUs.
+- 4 in-call rounds reach 8–11%; starting them from the learned weights adds about 0.3%.
+- Fixed MoX: max ÷ mean load 1.5–3.25; ÷ in-degree floor 1.17–1.64 (popularity skew keeps the floor
+  high).
+- **Caveat:** real serving traffic shifts with the workload mix, so the stationarity here is
+  optimistic. Use η ≈ 0.25 with a safeguard.
 
 **Questions to answer:**
 - Real DeepSeek co-selection lift vs chance (answered above).
