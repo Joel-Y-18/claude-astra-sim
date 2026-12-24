@@ -1484,6 +1484,32 @@ prices give min-copy trees, 1.6× worse than MoX on FLAME).
   Luo & Zhou, ICML 2022 (arXiv 2201.12736). Also Duvocelle, Mertikopoulos, Staudigl & Vermeulen (Math.
   OR 2023, from memory); Besbes–Gur–Zeevi (non-stationary stochastic optimisation, variation budget).
 
+**The three algorithms side by side** (as laid out for the user):
+- **A (RA-Steiner in-call):** the same tokens for R rounds. Prices exp(εC/W) sharpen each round.
+  Every token best-responds to the same prices, so any single round herds. Output: each token
+  dispatches on its tree from one uniformly random round (code: a per-token uniform u_i drawn once
+  per call, round ⌈u_i R⌉; `steiner_final_trees`, `sampled_loads`). Only the average converges.
+- **B (price-vector mixture across calls):** one pass per call. Each new token draws a vector from
+  the pool of past price vectors and best-responds to it. MWU is fed the best-response loads of the
+  newest vector (shadow pass, or the scaled subsample). The deployed mixture converges per call.
+- **C (smooth fictitious play / perturbed best-response dynamics):**
+  - State: average loads L̄ (1/t average for stationary traffic, EMA for drift).
+  - Prices p = softmax(β L̄/W) at a fixed temperature. This is the gradient of the convex potential
+    Φ(L) = (W/β) ln Σ_a exp(βL_a/W), a smooth max.
+  - Each token adds its own random noise to p (e.g. log-normal per link, like the fast oracle's σ)
+    and takes its cheapest tree. Then L̄ ← average including the new loads.
+  - With σ=0 this is Frank–Wolfe on Φ: only the average converges, and the deployed routing still
+    herds.
+  - With σ>0 the response is continuous. A fixed point L̃ = F(L̃) exists and is attracting
+    (perturbed BR dynamics in a convex potential / stable game). So the *deployed* routing converges
+    per call, with nothing sampled from history.
+  - Bias ≈ (W/β) ln m plus the noise's cost.
+  - Theory: Hofbauer–Sandholm 2002 (SFP converges in zero-sum and potential games); Hofbauer–Sandholm
+    2009 "Stable games and their dynamics" (from memory).
+  - **C is a principled MoX:** MoX's state is also accumulated loads, and its routing uses only the
+    current costs. Its clamp [0.1, 10] acts like a fixed temperature. Its round-robin counters are a
+    deterministic stand-in for C's per-token noise. But MoX only considers tax-first trees.
+
 **MoX for comparison:** no convergence theorem even for stationary traffic. Its weights only break
 ties among tax-first trees, so even a perfect equilibrium of its dynamics is limited to the best
 tax-first routing (the funnels, §9.10).
