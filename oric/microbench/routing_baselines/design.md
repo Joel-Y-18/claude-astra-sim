@@ -1519,7 +1519,7 @@ tax-first routing (the funnels, §9.10).
 offline warm start), plus the regularised last-iterate variant. A few minutes per layer at 32 GPUs.
 
 
-### 9.15 B and C vs MoX vs the optimum, across calls (training and prefill), in progress
+### 9.15 B and C vs MoX vs the optimum, across calls (training and prefill)
 
 **Request (the user's):**
 - Test B (price-vector mixture, epoch form) and C (smooth fictitious play) against MoX (uniform-prior
@@ -1594,7 +1594,66 @@ offline pool).
 The in-degree floor *equals* the lower bound in all three, and the optimum is within 2.5–5% of it: on
 DeepSeek the floor is nearly tight (unlike FLAME at 64 GPUs).
 
-**Results:** to be filled in from `bc_summary.py` when `BC_QUEUE_DONE` appears.
+**Results** (`python bc_summary.py`; ratios of busiest-link load; DeepSeek at 128 GPUs still pending
+at the time of writing):
+
+*Median over calls 1.. vs fixed MoX* (B / C / best updated MoX), and B's win rate against the best
+updated MoX:
+
+| Case | Layer: B / C / best updated MoX (B's win rate) |
+|---|---|
+| FLAME 32 GPUs | 02: 1.13 / 1.16 / 0.97 (9%) · 06: 0.97 / 0.94 / 0.96 (40%) · 10: 1.04 / 1.08 / 0.95 (33%) · 12: 1.01 / 1.10 / 0.95 (40%) · 14: 0.91 / 0.88 / 0.97 (65%) · 18: 1.05 / 1.08 / 0.93 (23%) |
+| FLAME 64 GPUs | 02: 1.21 / 0.95 / 0.94 (16%) · 06: 1.06 / 1.05 / 0.94 (2%) · **10: 0.71 / 0.68 / 0.94 (91%)** · **14: 0.74 / 0.64 / 0.93 (77%)** |
+| DeepSeek 64 GPUs | **3: 0.73 / 0.86 / 0.96 (79%)** · 13: 0.92 / 1.08 / 0.94 (61%) · 33: 0.97 / 1.20 / 0.96 (46%) · **60: 0.76 / 0.89 / 0.92 (75%)** |
+
+*Median vs LB = max(floor, B's shadow dual)*, as fixed MoX / best updated MoX / B / C:
+
+| Case | Range over layers |
+|---|---|
+| FLAME 32 GPUs | 1.38–1.72 / 1.31–1.70 / 1.39–1.54 / 1.51–1.60 |
+| FLAME 64 GPUs | 1.44–2.45 / 1.31–2.25 / 1.43–2.05 / 1.49–1.61 |
+| DeepSeek 64 GPUs | 1.19–1.54 / 1.13–1.47 / **1.12–1.16** / 1.31–1.42 |
+
+On DeepSeek LB ≈ OPT within about 5%, so B is about 1.1–1.15× optimal there.
+
+*At the dedicated optimum brackets, last FLAME checkpoint (11029, batch 3 = call 43)*, as multiples of
+the optimum: fixed MoX / updated MoX η=1 / B / C:
+
+| GPUs | Layer: fixed MoX / updated MoX / B / C |
+|---|---|
+| 32 | 02: 1.43–1.49 / 1.36–1.41 / **1.21–1.26** / 1.39–1.44 · 06: 1.63–1.67 / 1.55–1.58 / **1.15–1.18** / 1.36–1.40 · 10: 1.44–1.49 / 1.32–1.37 / **1.19–1.23** / 1.33–1.37 · 12: 1.41–1.46 / 1.33–1.38 / **1.12–1.16** / 1.45–1.51 · 14: 1.71–1.78 / 1.65–1.72 / **1.12–1.17** / 1.42–1.48 · 18: 1.36–1.43 / 1.28–1.34 / **1.21–1.27** / 1.50–1.57 |
+| 64 | 02: 1.71–1.81 / 1.54–1.63 / **1.32–1.40** / 1.43–1.52 · 06: 1.44–1.47 / 1.21–1.24 / **1.20–1.23** / 1.40–1.44 · 10: 2.00–2.10 / 1.89–1.98 / **1.15–1.21** / 1.39–1.45 · 14: 2.43–2.58 / 2.25–2.39 / **1.58–1.68** / 1.73–1.83 |
+
+- FLAME optimum brackets at that batch: 32 GPUs ≈ [3,236–3,301, 3,326–3,456]; 64 GPUs ≈ [4,103–4,137,
+  4,241–4,365] (`results/calib_flame17b_11029_b3.json`).
+- The DeepSeek brackets are at batch 1 (call 1), where B and C are still on the offline pool. Do not
+  read those as B/C's steady state (there B is 1.60–1.71× at call 1, against a median of 1.12–1.16× LB).
+
+*Trend over epochs* (median ratio to the best updated MoX, epochs of 8 calls):
+
+| Case | B, epochs 0 → 5 | C |
+|---|---|---|
+| FLAME 32 GPUs | 1.12, 1.12, 1.33, 1.08, **0.92, 0.90** | 1.39 → about 1.1 |
+| FLAME 64 GPUs | 1.11, 1.06, 1.05, 0.94, **0.86, 0.77** | 1.28 → 0.73–0.82 |
+| DeepSeek 64 GPUs | 1.09, **0.93, 0.89, 0.89** (epochs 0–3) | about 1.0–1.06 |
+
+- Epoch 2 at FLAME 32 GPUs deploys epoch 1's pool, which was learned during the checkpoint-3300
+  routing collapse.
+
+**Interpretation:**
+- **B converges across calls, as the theory predicts.** Early epochs are handicapped by the
+  uniform-traffic offline start.
+- By the end, B beats the best per-call-updated MoX by 10–23%. At the last FLAME checkpoint it is
+  1.12–1.27× optimal at 32 GPUs (MoX 1.28–1.72×) and 1.15–1.68× at 64 GPUs (MoX 1.21–2.58×).
+- On stationary prefill it converges within about 1 epoch, to about 1.1–1.15× optimal.
+- The median over all calls understates B for long runs. Real training has thousands of iterations,
+  so the steady state is what matters.
+- **C is unexpectedly strong at FLAME 64 GPUs** on the funnel-heavy layers (0.64–0.68× fixed MoX), but
+  worse elsewhere. Its smoothing problem (above) limits it.
+- **Caveats:**
+  - The exact oracle is not runtime-feasible. A GPU exact DP or the fast oracle needs testing.
+  - B needs a shadow pass, i.e. 2 planning passes per call.
+  - One token stream per layer; H, ε and β were not tuned beyond the small C sweep.
 
 ---
 
