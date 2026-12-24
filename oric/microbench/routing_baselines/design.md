@@ -1412,6 +1412,85 @@ stream, first batch, all 58 MoE layers):
 - A tax-for-balance variant of V5.5.
 - RA-Steiner across batches.
 
+
+### 9.14 Theory for rounds across iterations (discussion with the user, 2026-12-24)
+
+**The user's concern:**
+- RA-Steiner's guarantee is for the average over rounds, realised by each token sampling from its
+  own history. That makes no sense when every iteration has new tokens.
+- MoX generalises naturally because its routing depends only on its current weights.
+- Wanted: a theory of the form "with identical traffic it converges; with slightly different traffic
+  it degrades gracefully".
+
+**Answer: average over strategies, not over trees.**
+- The time-averaged routing equals a *mixed strategy over price vectors*: draw p uniformly from
+  {p_1..p_T}, then best-respond to it.
+- For identical tokens this is exactly the old algorithm: a token's tree in round r is its best
+  response to p_r.
+- The mixed strategy is a policy, so it applies to *new* tokens.
+
+**The right model:**
+- Each iteration draws N i.i.d. tokens (source, destination set) from a distribution P_t. "Same each
+  time" means P_t = P (tokens never literally repeat). "Slightly different" means bounded drift of
+  P_t, or of the expected load profile.
+
+**Theorem shapes (sketch; constants not worked out):**
+1. **Stationary.** Deploy the mixture over all past vectors per token. Update MWU with the
+   *best-response* loads of the newest vector p_t. Then the per-iteration max load is at most
+   (1+ε)ρλ*(NP) + O(W ln m/(εT)) + O(√(λ* ln m)) with high probability. The steps:
+   - the realised MWU regret inequality, using p_t·L_t^BR ≤ ρλ*(D_t), since each token picks its
+     cheapest tree;
+   - a martingale step from realised to expected BR loads (tokens are fresh each iteration);
+   - λ*(D_t) concentrates around λ*(NP);
+   - the deployed mixture's expected load is the average of the expected BR loads;
+   - Chernoff plus a union bound for the realised max.
+
+   The identical-token case recovers the in-call theorem.
+2. **Drift.** Use fixed-share MWU (Herbster–Warmuth) or a sliding window or discounting, and mix over
+   a window of H vectors. The excess becomes O(W ln(mT)/(εH)) + (drift of the load profile over H
+   iterations). Choosing H trades the two terms, giving an excess of roughly O(√(W·drift·ln(mT)/ε))
+   that vanishes as drift → 0.
+   - A crude drift measure (N × TV per step) is very pessimistic.
+   - A "load-Lipschitz" measure (the change in any fixed policy's per-arc expected load) is the right
+     refinement.
+3. **Why it fits training:** there are thousands of iterations, so MWU's O(1/T) convergence is
+   affordable. The 4–6-round in-call limit does not apply; drift is the only cost.
+
+**Two implementation changes required by the theorem** (the `ra_across.py` run in §9.12 violated
+both, so the theory-consistent variant is **untested**):
+- (a) The MWU gains must be best-response loads for p_t, not the deployed mixture's loads; the
+  inequality p_t·L ≤ ρλ* fails for the mixture. Cheap unbiased estimate: n × (loads of the tokens that
+  drew p_t, about N/n of them); or plan a shadow best response for all tokens.
+- (b) The mixture must be the uniform average over all rounds (stationary), or a fixed-share/discounted
+  weighting with a matching horizon. A hard window over undiscounted MWU prices keeps only late,
+  extreme vectors.
+
+Also: **warm-start offline**, like MoX's uniform-prior training. Run R₀ in-call MWU rounds on a sample
+batch and store those vectors as the initial mixture. This removes the bad early rounds (uniform
+prices give min-copy trees, 1.6× worse than MoX on FLAME).
+
+**Alternative with no averaging in deployment (closest to MoX's structure):**
+- Regularised dynamics with last-iterate convergence.
+  - Prices = logit, at a *fixed* temperature, of the discounted average loads ("smooth fictitious
+    play").
+  - Router = perturbed best response to the current prices (per-token noise on prices, as the fast
+    oracle's σ already does).
+- In zero-sum games stochastic fictitious play converges globally (Hofbauer & Sandholm, Econometrica
+  70(6) 2002). Entropy-regularised zero-sum games have linear last-iterate convergence (Cen, Wei &
+  Chi, NeurIPS 2021, from memory).
+- A linear rate gives tracking under drift: error ≲ drift per step ÷ contraction rate.
+- Cost: a regularisation bias, λ_reg* − λ* ≲ temperature × log terms.
+- Time-varying zero-sum games with dynamic-NE-regret bounds in terms of payoff variation: Zhang, Zhao,
+  Luo & Zhou, ICML 2022 (arXiv 2201.12736). Also Duvocelle, Mertikopoulos, Staudigl & Vermeulen (Math.
+  OR 2023, from memory); Besbes–Gur–Zeevi (non-stationary stochastic optimisation, variation budget).
+
+**MoX for comparison:** no convergence theorem even for stationary traffic. Its weights only break
+ties among tax-first trees, so even a perfect equilibrium of its dynamics is limited to the best
+tax-first routing (the funnels, §9.10).
+
+**Next step (offered):** test the theory-consistent variant (best-response gains, full mixture,
+offline warm start), plus the regularised last-iterate variant. A few minutes per layer at 32 GPUs.
+
 ---
 
 ## 10. Literature and datasets
