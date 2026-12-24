@@ -43,6 +43,7 @@ relaunching):
 |---|---|---|---|---|
 | `ra_training/ra_across.py` (RA-Steiner across iterations; FLAME-1.7B layers 02 06 10 12 14 18; G=32 and 64; H=16 and 1) | `ra_training/ra_across.log` | `ra_training/results/ra_across/*.json` | `RA_ACROSS_DONE` | yes: finished (layer, G) files are skipped |
 | `ra_training/fetch_isca.py deepseek-r1` (stream the gated ISCA'26 traces) | `ra_training/fetch_isca.log` | `ra_training/data/isca/deepseek-r1/{prefill,decode}.npy`, `meta.json` | `ISCA_FETCH_DONE` | **finished** (prefill (1,061,545, 58, 8), decode (2,847,638, 58, 8)); it is not resumable (everything stays in memory until the end; about 25 min from scratch) |
+| A chained waiter: after `RA_ACROSS_DONE`, runs `ra_across.py --gpus 32 --gamma 0.9 --out ra_across_g0.9 --threads 3` (discounted-load fix, §9.12), then `ra_summary.py` on both result dirs | `ra_training/ra_across_g09.log` | `ra_training/results/ra_across_g0.9/*.json` | `RA_ACROSS_DONE` in its log | yes |
 | A shell waiter that, after `ISCA_FETCH_DONE`, runs `isca_rounds.py --control --stream context --gpus 64 128 --tokens 2048`, then the same with `--rounds` | `ra_training/isca_control.log`, `ra_training/isca_rounds.log` | `ra_training/results/isca/control_*.json`, `rounds_*.json` | `ISCA_DONE` (once per invocation) | yes: finished outputs are skipped |
 
 Relaunch commands (from `oric/microbench/ra_training/`, venv `/home/user/venvs/astra`; always detach
@@ -491,7 +492,8 @@ Source: `generalized_expander/train_weighted_lookahead_costs.py`.
 | `control.py` | Real per-token routing vs MoX-paper-style resampling, plus the co-selection lift | Output `results/control_resampled.json` |
 | `analyze.py` | `summarise(model)` (categories within / jump / short gap / collapse) and `forced_direct_diagnosis()` | |
 | `handoff.sh` | Relaunched the 64-GPU sweep with 4 threads once the 32-GPU sweep finished | Pattern for sharing CPU between jobs |
-| `ra_across.py` | RA-Steiner across iterations, sampling past price vectors (§9.12) | `--layers --gpus --H 16 1 --eps 0.5 --threads`. Output `results/ra_across/*.json` with keys `rs_H{H}_max` and `rs_H{H}_copies` per (ckpt, batch) |
+| `ra_across.py` | RA-Steiner across iterations, sampling past price vectors (§9.12) | `--layers --gpus --H 16 1 --eps 0.5 --threads`. Output `results/ra_across/*.json` with keys `rs_H{H}_max` and `rs_H{H}_copies` per (ckpt, batch); `--gamma` (discount on cumulative loads, default 1) and `--out` (results subdirectory) |
+| `ra_summary.py [subdir] [--skip 4]` | Summarises an RA results directory against the MoX runs on the same batches (ratio to fixed and η=1 MoX, win rate, copies, MoX ÷ floor) | |
 | `fetch_isca.py` | Streams the gated ISCA'26 JSON traces (§10.2) | Keeps prefill and decode expert ids, uint8 (tokens, layers, top-k); 6 threads; about 42–63 s per 1,000 queries; about 0.6% download errors, skipped |
 | `isca_rounds.py` | DeepSeek-R1 driver (§9.13) | E=256, k=8, random even placement (permutation seed 0x51ACE), topologies expander64 and expander128, streams `prefill` and `context`, `--control` and `--rounds` |
 | `data/` (git-ignored) | FLAME subsets; `isca_listing.json` (force-added: per-model file list with sizes); `isca/deepseek-r1/` | |

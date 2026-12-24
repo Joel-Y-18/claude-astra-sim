@@ -5,7 +5,8 @@ RA-Steiner's guarantee is for the time-averaged routing. With new tokens every i
 cannot sample from its own history, so we play the time-averaged *price* strategy instead: keep the
 last H price vectors; each token draws one (hash of source, token, iteration) and takes its exact
 min-price tree under it. Prices follow MWU on the cumulative relative loads of the realised routing
-(eta = eps / W, W the running maximum load). Variants: mix (H=16) and cur (H=1, current prices only).
+(eta = eps / W, W the running maximum load), optionally discounted (C <- gamma C + L) so the
+exponent stays bounded and old routing is forgotten. Variants: mix (H=16) and cur (H=1, current prices only).
 Same batch sequence as train_rounds.py, so results join with the MoX runs by (ckpt, batch).
 """
 from __future__ import annotations
@@ -23,7 +24,7 @@ sys.path.insert(0, str(HERE))
 import train_rounds as tr  # noqa: E402
 
 
-def run(model, layer, G, T, batches, H_list, eps, threads, log):
+def run(model, layer, G, T, batches, H_list, eps, threads, log, gamma=1.0):
     net = tr.Net(G, threads)
     m = len(net.arcs)
     state = {H: {"cum": np.zeros(m), "W": 1.0, "hist": []} for H in H_list}
@@ -55,7 +56,7 @@ def run(model, layer, G, T, batches, H_list, eps, threads, log):
                     valid = np.arange(arcs.shape[1])[None, :] < narcs[:, None]
                     loads += np.bincount(arcs[valid], minlength=m)
                 row[f"rs_H{H}_max"], row[f"rs_H{H}_copies"] = float(loads.max()), float(loads.sum())
-                s["cum"] += loads
+                s["cum"] = gamma * s["cum"] + loads
                 s["W"] = max(s["W"], float(loads.max()))
             row["seconds"] = time.monotonic() - t0
             rows.append(row)
@@ -75,8 +76,10 @@ def main():
     ap.add_argument("--H", type=int, nargs="+", default=[16, 1])
     ap.add_argument("--eps", type=float, default=0.5)
     ap.add_argument("--threads", type=int, default=3)
+    ap.add_argument("--gamma", type=float, default=1.0, help="discount on cumulative loads (1 = plain MWU)")
+    ap.add_argument("--out", default="ra_across", help="results subdirectory")
     args = ap.parse_args()
-    out = tr.OUT / "ra_across"
+    out = tr.OUT / args.out
     out.mkdir(parents=True, exist_ok=True)
     for G in args.gpus:
         for layer in args.layers:
@@ -86,9 +89,9 @@ def main():
                 continue
             t0 = time.monotonic()
             rows = run(args.model, layer, G, args.tokens, args.batches, args.H, args.eps, args.threads,
-                       lambda msg, name=name: print(f"[{name}] {msg}", flush=True))
+                       lambda msg, name=name: print(f"[{name}] {msg}", flush=True), gamma=args.gamma)
             path.write_text(json.dumps({"model": args.model, "layer": layer, "G": G, "H": args.H,
-                                        "eps": args.eps, "rows": rows}, indent=1))
+                                        "eps": args.eps, "gamma": args.gamma, "rows": rows}, indent=1))
             print(f"[{name}] done in {time.monotonic() - t0:.0f}s", flush=True)
     print("RA_ACROSS_DONE", flush=True)
 
