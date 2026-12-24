@@ -808,3 +808,103 @@ With optimistic costs (h = 0.5 µs, c = 8 µs), every scheme wins: 1–2% at 16/
   - The 64/128 rows are extrapolations with no ASTRA-sim at that size.
   - Hops are modelled as latency only, with no per-message processing.
   - The planning budget per wave (c, 150k tokens) is an assumption.
+
+---
+
+## 12. MoX with rounds across training iterations (FLAME-MoE traces)
+
+### 12.1 Question (the user's)
+
+- Real kernels take about 200 µs per planning pass, so in-call rounds are too expensive.
+- Instead, treat each training iteration as one round, per MoE layer. Start from MoX's
+  uniform-prior weights and apply MoX's update after every iteration from that iteration's
+  loads.
+- Compare, per iteration, with the fixed uniform-prior weights.
+- The approach adds no rounds or all-reduces at runtime.
+
+### 12.2 Data and tools
+
+- **Traces:** [CMU-FLAME/FLAME-MoE-Traces](https://huggingface.co/datasets/CMU-FLAME/FLAME-MoE-Traces)
+  (Apache-2.0, not gated).
+  - Three models, 64 routed experts, top-6, 11 checkpoints each; every capture routes the same
+    52M tokens.
+  - Fetched by `ra_training/fetch.py` as int8 into `ra_training/data/` (git-ignored, 1.4 GB):
+    - FLAME-1.7B: all 17 layers, first 1M tokens per checkpoint.
+    - FLAME-721M: the 8800/8815 pair.
+- **Planner:** `ra_training/v55c/`, an exact C port of the V5.5 policy (piggyback_generalized,
+  source_local_weighted_edge_balance_lookahead).
+  - `validate.py`: 77,824 tokens over 16–128 GPUs, top-6/8 and three cost regimes; all trees
+    identical, edge order included.
+  - 26–460× faster than Python on 4 threads (about 1 µs per token per thread).
+- **Driver:** `ra_training/train_rounds.py`.
+  - Per layer: 11 checkpoints × 4 batches = 44 rounds.
+  - Each batch is G GPUs × 4,096 tokens (whole sequences per GPU), experts placed contiguously.
+  - Uniform-prior weights follow MoX's trainer recipe exactly: 1 Monte Carlo sample, 1,000
+    tokens/rank, 30 iterations, lr 0.05, clamp [0.1, 10], best iteration kept.
+  - Round-based weights use MoX's update with η ∈ {0.05 (MoX's), 0.25, 1.0}.
+  - Reference: 4 in-call RA-V5.5 rounds (η=1, best round).
+- **Analysis:** `analyze.py`. Calibration: `calib.py`. Control test: `control.py`.
+
+### 12.3 Results (ratio of max link load to fixed-weight MoX; median over rounds)
+
+| | η=0.05 | η=0.25 | η=1.0 | 4 in-call rounds |
+|---|---|---|---|---|
+| 1.7B, 32 GPUs, all 731 rounds | 0.989 | 0.968 | 0.955 | 0.934 |
+| 1.7B, 64 GPUs, all 731 rounds | 0.986 | 0.963 | 0.944 | 0.934 |
+| 1.7B, 64 GPUs, short gap (11000→11029) | 0.963 | 0.944 | 0.934 | 0.937 |
+| 1.7B, 64 GPUs, collapse (ckpts 3300/4400), mean | 0.994 | 1.002 | 1.015 | 0.960 |
+| 721M, 64 GPUs, 8800→8815 | 0.987 | 0.960 | 0.944 | 0.941 |
+
+- **Size of the gain.** Learning across iterations gives a consistent gain at no runtime cost:
+  about 1–1.5% with MoX's η, 4.5–5.5% with η=1.
+  - With η=0.25–1 it is better than fixed weights in 79–87% of rounds.
+  - Across short checkpoint gaps it matches what 4 in-call rounds achieve (about 6–7%).
+- **Risk at sudden routing changes.** At the checkpoint-3300 collapse (one expert takes about
+  10× its share), larger η is worse on average (+0.2 to +4%); η=0.05 is safe.
+- **In-call rounds.** Starting them from the learned weights adds nothing over starting from
+  the fixed ones (0.934 for both).
+
+### 12.4 Why MoX is far from optimal on this traffic, and the co-selection finding
+
+- **Calibration** (`calib.py`; a dedicated 48-round exact MWU on one 721M batch):
+  - The LP optimum lies within 5% of the mean link load: [3,203, 3,375] at 32 GPUs and
+    [4,095, 4,324] at 64 GPUs.
+  - Fixed MoX is 1.32–1.39× the optimum at 32 GPUs and 1.88–1.98× at 64 GPUs.
+- **Not forced direct traffic.** Direct sends make up only 4–16% of the busiest link's load.
+- **The cause is co-selection funnels.**
+  - Layer 10, 64 GPUs: link 39→53 carries 8,624 copies against a mean of 4,174. 7,949 of them
+    are relayed for 57 other sources, and 86% of those tokens also go to 39, so the relay is
+    tax-free.
+  - P(53 | 39) = 0.40 against P(53) = 0.093, i.e. 4.3× chance. In layer 18 it is 6× chance.
+  - Mechanism: MoX's tax-first rule routes most of a hot GPU's incoming copies through one
+    neighbour that the same tokens also visit. Weights only break ties among equally cheap
+    options, so they cannot move this. The LP pays a little tax to spread the copies.
+- **Control test** (`control.py`, `results/control_resampled.json`): resample each token's
+  experts independently from its source GPU's counts, the MoX paper's methodology (its generator
+  draws Gumbel top-k from per-source traffic matrices, so co-selection is lost).
+  - The top co-selection lift falls to 0.9×.
+  - MoX's max/mean falls from 1.42–1.49 to 1.11–1.14 (32 GPUs) and from 1.78–2.21 to 1.10–1.14
+    (64 GPUs).
+  - So the MoX paper's near-switch results probably depend on traffic without co-selection.
+- **Implications:**
+  - Tax-for-balance: allow one extra copy when a relay link is hot.
+  - Co-selection-aware expert placement: co-locate experts that are picked together.
+  - Check real frontier-model routing (DeepSeek-R1 below).
+
+### 12.5 ISCA'26 inference traces (DeepSeek-R1), in progress
+
+- **Dataset:** [core12345/MoE_expert_selection_trace](https://huggingface.co/datasets/core12345/MoE_expert_selection_trace).
+  Companion to "Patterns behind Chaos" (arXiv 2510.05497, ISCA 2026).
+  - Gated; a Hugging Face read token is now saved on the user's Default environment for
+    huggingface.co.
+  - No license is stated. Checkpoints are quantized.
+  - DeepSeek-R1: 24,062 queries (48.5 GB of JSON); 58 MoE layers; 256 experts, top-8.
+  - Prompts are short: about 15 prefill tokens per query. Each query also has 128 decode tokens.
+- **Fetch:** `fetch_isca.py` streams the files and keeps only the expert ids:
+  `data/isca/deepseek-r1/{prefill,decode}.npy` (tokens, 58, 8) uint8, plus `meta.json`.
+- **Driver:** `isca_rounds.py`.
+  - Streams: `prefill` (prompts only) and `context` (prompt plus generated tokens per query, a
+    re-prefill proxy).
+  - Experts placed randomly and evenly, as in the MoX paper.
+  - Topologies: Exp-64 and Exp-128.
+  - Modes: `--control` (real vs resampled, all 58 layers) and `--rounds` (across-batch weights).
