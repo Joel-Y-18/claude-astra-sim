@@ -1,0 +1,409 @@
+{
+ "model": "flame-moe-1.7b",
+ "layer": "layer_18",
+ "G": 32,
+ "H": [
+  16,
+  1
+ ],
+ "eps": 0.5,
+ "gamma": 0.9,
+ "rows": [
+  {
+   "ckpt": 1100,
+   "batch": 0,
+   "rs_H16_max": 7282.0,
+   "rs_H16_copies": 837791.0,
+   "rs_H1_max": 7282.0,
+   "rs_H1_copies": 837791.0,
+   "seconds": 1.2687369020004553
+  },
+  {
+   "ckpt": 1100,
+   "batch": 1,
+   "rs_H16_max": 4718.0,
+   "rs_H16_copies": 837927.0,
+   "rs_H1_max": 6990.0,
+   "rs_H1_copies": 838026.0,
+   "seconds": 1.300184392999654
+  },
+  {
+   "ckpt": 1100,
+   "batch": 2,
+   "rs_H16_max": 4747.0,
+   "rs_H16_copies": 837967.0,
+   "rs_H1_max": 7829.0,
+   "rs_H1_copies": 837855.0,
+   "seconds": 1.2432536169999366
+  },
+  {
+   "ckpt": 1100,
+   "batch": 3,
+   "rs_H16_max": 4732.0,
+   "rs_H16_copies": 838131.0,
+   "rs_H1_max": 7224.0,
+   "rs_H1_copies": 838037.0,
+   "seconds": 1.1713484130004872
+  },
+  {
+   "ckpt": 2200,
+   "batch": 0,
+   "rs_H16_max": 4618.0,
+   "rs_H16_copies": 839240.0,
+   "rs_H1_max": 7095.0,
+   "rs_H1_copies": 839185.0,
+   "seconds": 1.3655999470001916
+  },
+  {
+   "ckpt": 2200,
+   "batch": 1,
+   "rs_H16_max": 4334.0,
+   "rs_H16_copies": 839724.0,
+   "rs_H1_max": 7464.0,
+   "rs_H1_copies": 839683.0,
+   "seconds": 1.1253880550002577
+  },
+  {
+   "ckpt": 2200,
+   "batch": 2,
+   "rs_H16_max": 4373.0,
+   "rs_H16_copies": 839943.0,
+   "rs_H1_max": 7283.0,
+   "rs_H1_copies": 839917.0,
+   "seconds": 1.3213501400005043
+  },
+  {
+   "ckpt": 2200,
+   "batch": 3,
+   "rs_H16_max": 4262.0,
+   "rs_H16_copies": 840279.0,
+   "rs_H1_max": 6747.0,
+   "rs_H1_copies": 840242.0,
+   "seconds": 0.943894101999831
+  },
+  {
+   "ckpt": 3300,
+   "batch": 0,
+   "rs_H16_max": 60932.0,
+   "rs_H16_copies": 806841.0,
+   "rs_H1_max": 65279.0,
+   "rs_H1_copies": 806837.0,
+   "seconds": 1.0154307729999346
+  },
+  {
+   "ckpt": 3300,
+   "batch": 1,
+   "rs_H16_max": 56720.0,
+   "rs_H16_copies": 814556.0,
+   "rs_H1_max": 44789.0,
+   "rs_H1_copies": 817218.0,
+   "seconds": 1.4825358990001405
+  },
+  {
+   "ckpt": 3300,
+   "batch": 2,
+   "rs_H16_max": 51669.0,
+   "rs_H16_copies": 816437.0,
+   "rs_H1_max": 44826.0,
+   "rs_H1_copies": 828152.0,
+   "seconds": 1.483954489000098
+  },
+  {
+   "ckpt": 3300,
+   "batch": 3,
+   "rs_H16_max": 47214.0,
+   "rs_H16_copies": 819163.0,
+   "rs_H1_max": 30024.0,
+   "rs_H1_copies": 846827.0,
+   "seconds": 1.3078957539992189
+  },
+  {
+   "ckpt": 4400,
+   "batch": 0,
+   "rs_H16_max": 5573.0,
+   "rs_H16_copies": 841045.0,
+   "rs_H1_max": 8297.0,
+   "rs_H1_copies": 842135.0,
+   "seconds": 0.9802468850002697
+  },
+  {
+   "ckpt": 4400,
+   "batch": 1,
+   "rs_H16_max": 5367.0,
+   "rs_H16_copies": 841481.0,
+   "rs_H1_max": 8085.0,
+   "rs_H1_copies": 840918.0,
+   "seconds": 1.3306737950006209
+  },
+  {
+   "ckpt": 4400,
+   "batch": 2,
+   "rs_H16_max": 5679.0,
+   "rs_H16_copies": 841625.0,
+   "rs_H1_max": 7613.0,
+   "rs_H1_copies": 840533.0,
+   "seconds": 1.320728591000261
+  },
+  {
+   "ckpt": 4400,
+   "batch": 3,
+   "rs_H16_max": 5327.0,
+   "rs_H16_copies": 841246.0,
+   "rs_H1_max": 7818.0,
+   "rs_H1_copies": 840104.0,
+   "seconds": 1.1046270900005766
+  },
+  {
+   "ckpt": 5500,
+   "batch": 0,
+   "rs_H16_max": 5688.0,
+   "rs_H16_copies": 845236.0,
+   "rs_H1_max": 7232.0,
+   "rs_H1_copies": 843907.0,
+   "seconds": 0.9442626299996846
+  },
+  {
+   "ckpt": 5500,
+   "batch": 1,
+   "rs_H16_max": 5918.0,
+   "rs_H16_copies": 845288.0,
+   "rs_H1_max": 5677.0,
+   "rs_H1_copies": 843795.0,
+   "seconds": 0.942175571000007
+  },
+  {
+   "ckpt": 5500,
+   "batch": 2,
+   "rs_H16_max": 5960.0,
+   "rs_H16_copies": 845657.0,
+   "rs_H1_max": 7155.0,
+   "rs_H1_copies": 844202.0,
+   "seconds": 1.0332365089998348
+  },
+  {
+   "ckpt": 5500,
+   "batch": 3,
+   "rs_H16_max": 6543.0,
+   "rs_H16_copies": 845329.0,
+   "rs_H1_max": 5613.0,
+   "rs_H1_copies": 844005.0,
+   "seconds": 0.9280031660000532
+  },
+  {
+   "ckpt": 6600,
+   "batch": 0,
+   "rs_H16_max": 6516.0,
+   "rs_H16_copies": 844719.0,
+   "rs_H1_max": 6363.0,
+   "rs_H1_copies": 843319.0,
+   "seconds": 0.9279991710000104
+  },
+  {
+   "ckpt": 6600,
+   "batch": 1,
+   "rs_H16_max": 6164.0,
+   "rs_H16_copies": 845035.0,
+   "rs_H1_max": 6022.0,
+   "rs_H1_copies": 843618.0,
+   "seconds": 0.921866167999724
+  },
+  {
+   "ckpt": 6600,
+   "batch": 2,
+   "rs_H16_max": 5968.0,
+   "rs_H16_copies": 845361.0,
+   "rs_H1_max": 6659.0,
+   "rs_H1_copies": 843956.0,
+   "seconds": 0.9246985350000614
+  },
+  {
+   "ckpt": 6600,
+   "batch": 3,
+   "rs_H16_max": 6049.0,
+   "rs_H16_copies": 844634.0,
+   "rs_H1_max": 6057.0,
+   "rs_H1_copies": 843355.0,
+   "seconds": 0.914234480000232
+  },
+  {
+   "ckpt": 7700,
+   "batch": 0,
+   "rs_H16_max": 6838.0,
+   "rs_H16_copies": 845181.0,
+   "rs_H1_max": 6346.0,
+   "rs_H1_copies": 843740.0,
+   "seconds": 0.9082051320001483
+  },
+  {
+   "ckpt": 7700,
+   "batch": 1,
+   "rs_H16_max": 6009.0,
+   "rs_H16_copies": 845075.0,
+   "rs_H1_max": 5968.0,
+   "rs_H1_copies": 843583.0,
+   "seconds": 0.9308900749992972
+  },
+  {
+   "ckpt": 7700,
+   "batch": 2,
+   "rs_H16_max": 5683.0,
+   "rs_H16_copies": 845399.0,
+   "rs_H1_max": 7530.0,
+   "rs_H1_copies": 844002.0,
+   "seconds": 0.9204580269997678
+  },
+  {
+   "ckpt": 7700,
+   "batch": 3,
+   "rs_H16_max": 5266.0,
+   "rs_H16_copies": 844694.0,
+   "rs_H1_max": 5989.0,
+   "rs_H1_copies": 843647.0,
+   "seconds": 0.9198726119993808
+  },
+  {
+   "ckpt": 8800,
+   "batch": 0,
+   "rs_H16_max": 4617.0,
+   "rs_H16_copies": 844885.0,
+   "rs_H1_max": 6389.0,
+   "rs_H1_copies": 844134.0,
+   "seconds": 0.9415659420001248
+  },
+  {
+   "ckpt": 8800,
+   "batch": 1,
+   "rs_H16_max": 4722.0,
+   "rs_H16_copies": 844935.0,
+   "rs_H1_max": 6133.0,
+   "rs_H1_copies": 844486.0,
+   "seconds": 0.9399583920003352
+  },
+  {
+   "ckpt": 8800,
+   "batch": 2,
+   "rs_H16_max": 4858.0,
+   "rs_H16_copies": 844780.0,
+   "rs_H1_max": 7706.0,
+   "rs_H1_copies": 844482.0,
+   "seconds": 1.2035563439994803
+  },
+  {
+   "ckpt": 8800,
+   "batch": 3,
+   "rs_H16_max": 5135.0,
+   "rs_H16_copies": 843837.0,
+   "rs_H1_max": 6476.0,
+   "rs_H1_copies": 843647.0,
+   "seconds": 0.9972263250001561
+  },
+  {
+   "ckpt": 9900,
+   "batch": 0,
+   "rs_H16_max": 4953.0,
+   "rs_H16_copies": 844845.0,
+   "rs_H1_max": 6578.0,
+   "rs_H1_copies": 844728.0,
+   "seconds": 1.2165137760002835
+  },
+  {
+   "ckpt": 9900,
+   "batch": 1,
+   "rs_H16_max": 4918.0,
+   "rs_H16_copies": 845045.0,
+   "rs_H1_max": 7448.0,
+   "rs_H1_copies": 844972.0,
+   "seconds": 1.1296805060001134
+  },
+  {
+   "ckpt": 9900,
+   "batch": 2,
+   "rs_H16_max": 4878.0,
+   "rs_H16_copies": 845421.0,
+   "rs_H1_max": 7217.0,
+   "rs_H1_copies": 845407.0,
+   "seconds": 1.171468864000417
+  },
+  {
+   "ckpt": 9900,
+   "batch": 3,
+   "rs_H16_max": 5075.0,
+   "rs_H16_copies": 844141.0,
+   "rs_H1_max": 7297.0,
+   "rs_H1_copies": 844139.0,
+   "seconds": 0.9752801929998896
+  },
+  {
+   "ckpt": 11000,
+   "batch": 0,
+   "rs_H16_max": 5155.0,
+   "rs_H16_copies": 845102.0,
+   "rs_H1_max": 6490.0,
+   "rs_H1_copies": 845102.0,
+   "seconds": 0.9365893069998492
+  },
+  {
+   "ckpt": 11000,
+   "batch": 1,
+   "rs_H16_max": 5178.0,
+   "rs_H16_copies": 845472.0,
+   "rs_H1_max": 5911.0,
+   "rs_H1_copies": 845472.0,
+   "seconds": 0.9463176600002043
+  },
+  {
+   "ckpt": 11000,
+   "batch": 2,
+   "rs_H16_max": 4903.0,
+   "rs_H16_copies": 845701.0,
+   "rs_H1_max": 7069.0,
+   "rs_H1_copies": 845701.0,
+   "seconds": 0.9295908750000308
+  },
+  {
+   "ckpt": 11000,
+   "batch": 3,
+   "rs_H16_max": 4972.0,
+   "rs_H16_copies": 845054.0,
+   "rs_H1_max": 7534.0,
+   "rs_H1_copies": 845054.0,
+   "seconds": 0.9305229179999515
+  },
+  {
+   "ckpt": 11029,
+   "batch": 0,
+   "rs_H16_max": 5170.0,
+   "rs_H16_copies": 845296.0,
+   "rs_H1_max": 6392.0,
+   "rs_H1_copies": 845296.0,
+   "seconds": 0.9242062460007219
+  },
+  {
+   "ckpt": 11029,
+   "batch": 1,
+   "rs_H16_max": 4899.0,
+   "rs_H16_copies": 845335.0,
+   "rs_H1_max": 6859.0,
+   "rs_H1_copies": 845335.0,
+   "seconds": 0.9427765089994864
+  },
+  {
+   "ckpt": 11029,
+   "batch": 2,
+   "rs_H16_max": 4731.0,
+   "rs_H16_copies": 845764.0,
+   "rs_H1_max": 6901.0,
+   "rs_H1_copies": 845764.0,
+   "seconds": 0.9122666690000187
+  },
+  {
+   "ckpt": 11029,
+   "batch": 3,
+   "rs_H16_max": 4619.0,
+   "rs_H16_copies": 845139.0,
+   "rs_H1_max": 7912.0,
+   "rs_H1_copies": 845139.0,
+   "seconds": 0.917328711000664
+  }
+ ]
+}

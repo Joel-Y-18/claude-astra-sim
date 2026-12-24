@@ -56,9 +56,9 @@ setsid nohup timeout 5400 /home/user/venvs/astra/bin/python fetch_isca.py deepse
 ```
 
 **What the user is waiting for:**
-1. RA-Steiner across training iterations vs MoX. The 721M smoke test (8 rounds) was very promising,
-   but the full 1.7B run is **negative so far** (12–31% worse than MoX). Likely cause: the sliding
-   window over increasingly extreme prices (§9.12). A discounted-load fix is the next test.
+1. RA-Steiner across training iterations vs MoX: **done** (§9.12). Mixed: 21–37% better than MoX at 64
+   GPUs on funnel-heavy layers, worse at 32 GPUs. Per-iteration switching gives 18% below fixed MoX at
+   64 GPUs with no loss at 32. Discounted loads help only partly. Not yet reported to the user.
 2. The DeepSeek-R1 co-selection control: **done** (§9.13). Real routing makes MoX 10% (64 GPUs) and
    13.5% (128 GPUs) worse than paper-style resampled traffic. That is smaller than FLAME's effect;
    DeepSeek is dominated by popularity skew. Not yet reported to the user.
@@ -1234,7 +1234,7 @@ matrices, then "Sure try it"):
 **Caveat:** DeepSeek-V3 uses group-limited routing (≤ 4 of 8 groups) and a different balance method
 than FLAME, so its co-selection may differ. The DeepSeek-R1 control answers this.
 
-### 9.12 RA-Steiner across iterations (`ra_across.py`), in progress
+### 9.12 RA-Steiner across iterations (`ra_across.py`), done
 
 **The problem:** RA-Steiner's output is per-token sampling from the token's own history, but across
 iterations the tokens are new.
@@ -1264,30 +1264,45 @@ each token draws one; take the exact min-price tree. This plays the time-average
 **Full run:** 1.7B layers 02 06 10 12 14 18, G=32 and 64, 44 rounds each; about 1 s per round at 32
 GPUs and about 7–9 s at 64.
 
-**Preliminary result (all 6 layers at 32 GPUs, layers 02 and 06 at 64; rounds 4+): the opposite of
-the smoke test.**
-- H=16 vs fixed MoX, median: 1.31, 1.12, 1.18, 1.19, 1.00, 1.15 at 32 GPUs (layers 02 06 10 12 14 18;
-  win rate 2–57%); 1.21 and 1.15 at 64 GPUs (layers 02, 06).
-- H=1 is similar or worse at 32 GPUs (1.03–1.38), but 0.98–1.06 at 64.
-- Copies equal MoX's (0.99–1.005), so it is not paying tax to balance.
-- RA-Steiner ÷ floor is about 1.75–2.2, against MoX's 1.4–1.8.
-- **Trajectory** (H16/MoX every second round):
-  - Layer 02, 32 GPUs: 1.59 1.06 1.41 1.09 1.27 1.06 1.21 1.21 1.34 … 1.5. It gets worse over
-    time, with a jump at the checkpoint-3300 collapse (round 8).
-  - Layer 14 hovers around 0.9–1.05.
-- **Likely cause:**
-  - C is cumulative and η = ε/W is fixed, so the exponent εC/W grows linearly with the number of
-    rounds and prices become extreme.
-  - The MWU guarantee is for the uniform average over **all** rounds since the start. A sliding
-    window of the last 16 vectors is a mixture of extreme best responses, so it herds.
-  - In the 8-round smoke test the window still covered every round, i.e. the true time average,
-    and the prices were mild.
-- **Fix to test next:** discounted cumulative loads, C ← γC + L with γ ≈ 0.9 (effective horizon 1/(1−γ)
-  matching H). This bounds the exponent, and also tracks drift and forgets the collapse.
-  Alternatives:
-  - normalise by rounds: prices exp(εC/(W·t)), FTRL at a fixed temperature;
-  - H = all rounds;
-  - fixed-share mixing.
+**Final result** (FLAME-1.7B, layers 02 06 10 12 14 18; rounds 4–43; `ra_summary.py ra_across`; ratio
+to fixed-weight MoX, median over rounds):
+
+| Layer | 32 GPUs, H16 | 32 GPUs, H1 | 64 GPUs, H16 | 64 GPUs, H1 | MoX ÷ floor (32 / 64) |
+|---|---|---|---|---|---|
+| 02 | 1.31 | 1.38 | 1.21 | 0.98 | 1.39 / 1.76 |
+| 06 | 1.12 | 1.25 | 1.15 | 1.06 | 1.62 / 1.69 |
+| 10 | 1.18 | 1.27 | 0.79 | **0.63** | 1.50 / 2.69 |
+| 12 | 1.19 | 1.27 | 0.90 | **0.79** | 1.44 / 2.14 |
+| 14 | 1.00 | 1.03 | 0.82 | **0.67** | 1.75 / 2.87 |
+| 18 | 1.15 | 1.21 | 0.95 | **0.70** | 1.46 / 2.32 |
+
+- **At 64 GPUs, on layers with severe funnels** (MoX ÷ floor > 2.1), RA-Steiner with current prices
+  (H1) cuts the busiest link 21–37% vs fixed MoX, and 16–34% vs MoX's own across-iteration learning
+  (η=1).
+- **At 32 GPUs, and on milder 64-GPU layers, it loses** by 0–38%.
+- Copies equal MoX's (0.98–1.005), so the gain comes from choosing different relays, not from extra
+  tax.
+- **H1 beats H16 at 64 GPUs; H16 beats H1 at 32.** The herding story is therefore incomplete:
+  responding to current prices is strong where funnels dominate.
+- **Discounted loads** (γ=0.9, 32 GPUs, `results/ra_across_g0.9/`): H16 improves 7–13% (median about
+  1.16 → 1.09; layers 06 and 14 drop below MoX at 0.98 and 0.87), but it doesn't flip 32 GPUs
+  overall. H1 gets worse with discounting.
+- **Per-iteration switching** (choose, per layer and iteration, the method with the lowest busiest-link
+  load in the previous iteration among MoX η=1, RA H1 and RA H16, all planned in shadow):
+
+  | | MoX η=1 | RA H1 | RA H16 | Switch (previous best) | Per-round oracle best |
+  |---|---|---|---|---|---|
+  | 32 GPUs (median / mean) | 0.957 / 0.970 | 1.257 / 1.293 | 1.160 / 1.179 | 0.954 / 0.978 | 0.950 / 0.955 |
+  | 64 GPUs (median / mean) | 0.938 / 0.947 | 0.838 / 0.926 | 0.942 / 0.998 | **0.820 / 0.828** | 0.796 / 0.802 |
+
+  The switch captures most of RA-Steiner's 64-GPU wins with no loss at 32 GPUs: 18% below fixed MoX at
+  64 GPUs.
+- **Caveats:**
+  - The exact Dreyfus–Wagner oracle is not runtime-feasible on CPU. A GPU exact DP for top-6/8, or the
+    fast KMB oracle, is needed and untested here.
+  - Shadow planning multiplies planning cost.
+  - Shadow loads can share the all-reduce (the multi-candidate idea, §9.6).
+  - One token stream per layer; FLAME only.
 
 **Analysis to do:**
 - Join with `results/flame-moe-1.7b_<layer>_G<G>_T4096.json` on (ckpt, batch).
@@ -1581,9 +1596,12 @@ FLAME measurements (§9.10). These summaries are abstract-level, from search res
 1. **Finish and report the running jobs** (§0): RA-Steiner across iterations (§9.12, with the
    preliminary negative result and its diagnosis), the DeepSeek control and rounds (§9.13). Add the
    results here, commit, push, and tell the user.
-2. **RA-Steiner across iterations, fixed:** discounted cumulative loads (γ ≈ 0.9), or FTRL
-   normalisation, or full-history mixing; warm start from MoX loads. Quick at 32 GPUs (about 1 s per
-   round).
+2. **RA-Steiner across iterations, next steps:**
+   - The fast KMB oracle (runtime-feasible) in place of the exact one.
+   - The switching policy with real shadow costs.
+   - Why H1 wins at 64 GPUs and H16 at 32.
+   - A warm start from MoX's loads.
+   - DeepSeek-R1 (k=8 makes the exact oracle slow at 128 GPUs; use 64).
 3. **Attack the co-selection funnels**, the biggest lever found: MoX is 1.3–2× the optimum on real
    traffic.
    - **Co-selection-aware expert placement:** partition the co-selection graph so co-selected
