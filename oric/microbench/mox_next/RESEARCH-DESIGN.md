@@ -45,6 +45,8 @@ reproduce · 7 open questions and limits · 8 pitfalls.
 | Qwen3-30B coding-agent sequences, 64 GPUs, 4 layers (÷ floor) | 1.32–2.29 | **1.11–1.15** |
 | DeepSeek-R1 prefill, 64 GPUs, 3 layers (÷ floor) | 1.17–1.62 | **1.06–1.11** |
 | Qwen3-30B / DeepSeek-R1, 128 GPUs, degree 8 (÷ floor) | 1.93–2.09 / 1.43 | **1.10–1.12 / 1.10** |
+| Qwen3-235B prefill, 64 GPUs, 3 layers (few calls; ÷ floor) | 1.88–3.35 | **1.15–1.19** |
+| Kimi-K2 prefill, 64 GPUs, 3 layers (few calls; ÷ floor) | 1.15–1.22 | 1.12–1.16 |
 | uniform traffic (the MoX paper's model), 16 / 32 / 64 GPUs, T=1024 (÷ floor) | 1.05 / 1.12 / 1.40 | 1.13 / 1.20 / 1.43 |
 | uniform, T=5120, 16 / 32 GPUs | 1.03 / 1.11 | 1.07 / 1.13 |
 
@@ -63,8 +65,10 @@ reproduce · 7 open questions and limits · 8 pitfalls.
   saved by moving the rounds off the critical path, onto the previous call's tokens.
 - G6 other topologies: tori and hypercube 7–18% from the LP bound, Dragonfly better than MoX,
   BoardFly 1.54× LB on uniform traffic and 1.13× the floor on DeepSeek (F20, F21).
-- Confirmations: ASTRA-sim follows the proxy for MoX-T trees within 0.33% (F19). GPU kernel
-  timing on the V100: see F26.
+- Confirmations: ASTRA-sim follows the proxy for MoX-T trees within 0.33% (F19). A CUDA kernel
+  of the planner, validated edge for edge, plans one source's 5,120 tokens in about 50 µs on the
+  V100, against 24 / 41 / 105 µs for the existing counter-free V5.5 kernel at 16 / 32 / 64 ranks
+  (F26).
 
 **Not solved / limits** (§7): the gap to hindsight training (4–12% at degree 8, ~30% at degree
 64) needs in-call feedback that two cheap schemes did not deliver (F18); the theorem's constants
@@ -132,6 +136,7 @@ Conventions: "load" = copies on the busiest directed link ÷ capacity. "floor" =
 |---|---|---|
 | FLAME-MoE-1.7B / 721M | `../ra_training/data/flame-moe-*` (1.4 GB) | 64 experts, top-6, 11 training checkpoints; row group 0 of every layer |
 | DeepSeek-R1 (ISCA'26) | `../ra_training/data/isca2/deepseek-r1/` | 568,416 real prefill tokens + 388,413 decode tokens, 8 of 58 MoE layers, from the 3,287 largest files (11.3 GB streamed). 256 experts, top-8 |
+| Kimi-K2-Thinking, Qwen3-235B (ISCA'26) | `../ra_training/data/isca2/kimi-k2/`, `qwen3-235b/` | 389,993 and 255,536 real prefill tokens from the largest files (7 GB streamed each), 8 layers; 384 and 128 experts, top-8. Short prompts, few calls: indications only (F27) |
 | Qwen3-30B-A3B coding-agent trajectories | `../ra_training/data/isca2/qwen3-30b-swe/` (201 MB; `fetch_qwen30b.py`) | 1,536 windows × 2,048 consecutive tokens from 768 trajectories (system prompt skipped), layers 0 7 13 20 27 34 40 47 of 48, 128 experts, top-8. Real long contexts: with T=2048 every GPU holds one window. Fine-tune `nebius/SWE-rebench-openhands-Qwen3-30B-A3B`, dataset by an individual uploader, CC-BY-4.0 |
 
 Character of the traces at 64 GPUs (one call; lift = P(u and v both destinations) ÷ P(u)P(v),
@@ -567,6 +572,55 @@ sparse graphs the floor is loose, because relays lift the mean load well above i
   threads): about 5 s per pass at degree 64 (27 µs per token per thread) and 1.4 s at degree 16
   (8 µs). At degree 8 and 64 nodes it is 2–4 µs per token per thread (F3).
 
+**F26. GPU kernel of the planner, timed on the V100** (benchmark repo
+`claude-connectx-relay-msgrate-benchmark`, branch `mox-next`, `mox_planner/`: `--algo hl`,
+`HL_NOTES.md`, `run_hl.sh`, raw output `results/v100_hl_2026-12-27.txt`; written and run by a
+subagent). The kernel-shaped planner (F14) was ported into the existing benchmark, one thread per
+token, a pool of 32 cost tables, table = token position mod 32.
+- **Correct:** GPU output equals a CPU reference edge for edge on every source for 16d8, 32d8, 64d8
+  and 16d4 (655,360 tokens, T = 5120, K = 8), also with tie-heavy cost pools; the reference equals
+  the lab's `pg_plan_hl` on 1.4 M tokens.
+- **Time** (in-kernel span for one source's 5,120 tokens, median µs, warm Quadro GV100; each
+  kernel at its best tokens-per-warp):
+
+  | Topology | existing counter-free V5.5 kernel (`mox`) | new planner (`hl`) | ratio |
+  |---|---|---|---|
+  | 16 ranks, degree 8 | 23.6 | 46.9 | 1.99 |
+  | 32 ranks, degree 8 | 41.0 | 47.1 | 1.15 |
+  | 64 ranks, degree 8 | 104.5 | 53.2 | 0.51 |
+
+- The new planner's pass costs about 50 µs on this GPU at every size tested; the existing kernel
+  grows with the rank count. So full parallelism costs no extra planning time at 32 ranks and less
+  at 64. The lookahead scoring of rule b is 65–77% of the loop; without it (different trees) the
+  kernel is 24–35% faster.
+- These spans are well below the ~200 µs the project had on record for a planning pass. The
+  GV100 idles at a low clock and the first rows of a cold run are 15–30% slow; the agent added a
+  warm-up option. Which kernel, GPU and conditions the 200 µs referred to is not recorded.
+- Limits of this kernel: ≤ 64 ranks, degree ≤ 8, K ≤ 8, diameter ≤ 3 (a comment in the source
+  says what must change). With exactly equal costs every decision takes the slow tie path
+  (~220 µs at 64 ranks): train or perturb the tables so that ties are rare.
+- V100 usage note: about 11 minutes of GPU time in total, including about 2.5 minutes in which
+  three runs of a faulty first version spun until their 55 s timeouts. No other process was on
+  the GPU at any check; `~/mox_planner_hl` (15 MB) was left there, nothing else touched.
+
+**F27. Two more flagship-model traces** (ISCA set, fetched late: Kimi-K2 390k and Qwen3-235B 256k
+real prefill tokens, 8 layers each; only 4–6 calls per case, so treat as indications; expander,
+degree 8, load ÷ floor):
+
+| Trace | GPUs (experts per GPU) | MoX fixed | MoX η=0.25 | **MoX-T** | MoX-T, HL planner |
+|---|---|---|---|---|---|
+| Qwen3-235B, layers 13 / 53 / 80 | 64 (2) | 3.35 / 1.88 / 2.54 | 3.35 / 1.83 / 2.52 | **1.19 / 1.15 / 1.16** | 1.15 / 1.10 / 1.15 |
+| Qwen3-235B, layer 53, T=512 | 128 (1) | 1.27 | 1.22 | **1.12** | 1.11 |
+| Kimi-K2, layers 9 / 35 / 52 | 64 (6) | 1.18 / 1.22 / 1.15 | 1.17 / 1.17 / 1.12 | 1.13 / 1.12 / 1.16 | 1.13 / 1.15 / 1.17 |
+| Kimi-K2, layer 35, T=512 | 128 (3) | 1.31 | 1.21 | **1.16** | 1.15 |
+
+- Qwen3-235B is the model whose expert popularity the MoX paper used. With its real per-token
+  routing MoX is 1.9–3.4× the floor at 64 GPUs; MoX-T 1.15–1.19×.
+- Kimi-K2 with 6 experts per GPU is the mild case (like DeepSeek's middle layers): MoX is already
+  within 15–22% of the floor and MoX-T gains 0–8%; on one layer it is 1% behind.
+- Pattern over all traces: the fewer experts per GPU and the more skewed or co-selected the
+  routing, the larger MoX's loss and MoX-T's gain.
+
 ## 6. Experiment log and how to reproduce
 
 All from this folder with `../../../.venv-mox/bin/python`; every run prints load ÷ floor per call
@@ -617,7 +671,7 @@ cases at 1,024 nodes several minutes each.
 6. **Trainer placement.** Decentralised (each rank plans its slice, 32 background all-reduces of
    m integers) or central (gather about 8 bytes per token once). Not built; only the cost is
    estimated (§0). With the kernel-shaped planner the trainer needs no shortest-path tables.
-7. **Not done:** Kimi-K2 and Qwen3-235B traces (listed, not fetched); co-selection-aware expert
+7. **Not done:** more than a few calls of Kimi-K2 and Qwen3-235B (F27); co-selection-aware expert
    placement (design.md §13 idea 2), which is complementary; top-k 10/12; a full MoE-block
    simulation at 64+ GPUs (memory); an optimum bracket for the Qwen and DeepSeek calls (the floor
    was used as the bound, which is conservative for MoX-T's gap).
