@@ -1,0 +1,54 @@
+{
+ "inst": "uniform_G1024_E4096_K8_T1024",
+ "graph": "rr1024d16",
+ "rows": [
+  {
+   "call": 0,
+   "label": "0",
+   "floor": 529.5,
+   "R": 1048576,
+   "MThl_max": 1211.0,
+   "MThl_copies": 16064166.0,
+   "MThl_sec": 2.7759761280030943,
+   "flat_max": 1264.0,
+   "flat_copies": 16060776.0,
+   "flat_sec": 3.138266339999973,
+   "MTg_max": 1211.0,
+   "MTg_copies": 16064166.0,
+   "MTg_flat": 0,
+   "MTg_sec": 4.3135196430012
+  },
+  {
+   "call": 1,
+   "label": "1",
+   "floor": 526.375,
+   "R": 1048576,
+   "MThl_max": 1144.0,
+   "MThl_copies": 16060749.0,
+   "MThl_sec": 2.820959683998808,
+   "flat_max": 1218.0,
+   "flat_copies": 16056792.0,
+   "flat_sec": 2.701098189001641,
+   "MTg_max": 1144.0,
+   "MTg_copies": 16060749.0,
+   "MTg_flat": 0,
+   "MTg_sec": 4.124085450999701
+  },
+  {
+   "call": 2,
+   "label": "2",
+   "floor": 527.4375,
+   "R": 1048576,
+   "MThl_max": 1153.0,
+   "MThl_copies": 16061589.0,
+   "MThl_sec": 2.8201268990014796,
+   "flat_max": 1260.0,
+   "flat_copies": 16057522.0,
+   "flat_sec": 2.674852463998832,
+   "MTg_max": 1153.0,
+   "MTg_copies": 16061589.0,
+   "MTg_flat": 0,
+   "MTg_sec": 4.108545821000007
+  }
+ ]
+}

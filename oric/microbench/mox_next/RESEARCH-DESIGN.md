@@ -10,6 +10,68 @@ Contents: 1 goals · 2 setup and rules · 3 the lab (code) · 4 data · 5 findin
 
 ---
 
+## 0. Summary (read this first)
+
+**Result.** A new planner, **MoX-T**, replaces MoX's tree builder and its weights:
+
+- *Planning a call* (the only step on the critical path; every token independent, one pass):
+  token i takes one of R = 32 link-cost tables, table hash(source, position) mod R, and builds its
+  tree with one greedy rule under that table:
+  1. **Free first.** If a remaining destination can be attached by one arc from the tree that is
+     (within 30% of) its cheapest way in, attach the one with the cheapest such arc.
+  2. **Otherwise the best relay step.** For every remaining destination v and every in-neighbour u
+     of v: value = (cost of the cheapest path from the tree to u, plus the arc u→v) − (v's current
+     cheapest cost from the tree) − (how much closer the other remaining destinations get to the
+     tree through u and v). Take the smallest value. Exact ties: a hash of (token, arc).
+  With unit costs this is MoX's V5.5 order (direct, free relays, taxed relays by lookahead) and
+  gives V5.5's copy counts; with learned costs it pays a relay copy where that relieves a link.
+- *Training the tables* (in the background, between calls): R rounds of multiplicative weights on
+  the previous call's tokens. Round r plans only the tokens with position ≡ r (mod R) under the
+  current prices and adds their link loads to a running total C; the next prices are
+  ∝ exp(0.5·C/W), W the largest slice load so far. The R price vectors, divided by capacity, are
+  the R tables. All rounds together cost one planning pass. Retraining can be rare.
+- No per-source counters, no in-call rounds, no all-reduce before dispatch. Any degree, any
+  diameter, any capacities. Two knobs in the planner (30%, lookahead weight 1), neither sensitive
+  (±2% over wide ranges), and ε, which makes no difference between 0.25 and 1.
+
+**Headline numbers** (busiest link ÷ lower bound; lower is better; details in §5):
+
+| Setting | MoX (fixed / updated every call) | MoX-T |
+|---|---|---|
+| FLAME-1.7B training traces, 32 GPUs, 6 layers × 44 calls (÷ LP bound) | 1.50 / 1.44 | **1.17** |
+| FLAME-1.7B, 64 GPUs, 4 layers (÷ LP bound) | 1.96 / 1.83 | **1.19** |
+| same, last call ÷ dedicated optimum | 1.36–2.58 | **1.08–1.28** |
+| Qwen3-30B coding-agent sequences, 64 GPUs, 4 layers (÷ floor) | 1.32–2.29 | **1.11–1.15** |
+| DeepSeek-R1 prefill, 64 GPUs, 3 layers (÷ floor) | 1.17–1.62 | **1.06–1.11** |
+| Qwen3-30B / DeepSeek-R1, 128 GPUs, degree 8 (÷ floor) | 1.93–2.09 / 1.43 | **1.10–1.12 / 1.10** |
+| uniform traffic (the MoX paper's model), 16 / 32 / 64 GPUs, T=1024 (÷ floor) | 1.05 / 1.12 / 1.40 | 1.13 / 1.20 / 1.43 |
+| uniform, T=5120, 16 / 32 GPUs | 1.03 / 1.11 | 1.07 / 1.13 |
+
+**What each goal got** (§1 has the list):
+- G1 parallel: done. The cost of planning every token independently is visible only on uniform
+  traffic: 2–8% behind MoX's counters (F13, F24), shrinking with batch size. It is noise that no
+  planner without in-call feedback can remove (theory note §7).
+- G2 simpler: one tree rule and one training rule replace the stages, counters, round-robin keys,
+  3-hop special case and separate weight trainer.
+- G3 degree and scale: the planner runs unchanged on degree 4–64 and 16–1,024 nodes (F25). Quality
+  at degree 64 is limited by small per-link loads: still far ahead of MoX on real traces, behind a
+  plain uniform table on uniform traffic; the guard picks the better of the two (F17).
+- G4 co-selection: fixed. MoX-T is 1.08–1.28× the optimum where MoX was 1.4–2.6× (F11).
+- G5 theory: a 10-page note with a full proof for the sample-split trainer, impossibility results
+  that explain why a pool is needed, and an honest list of gaps (F16). The round-based idea is
+  saved by moving the rounds off the critical path, onto the previous call's tokens.
+- G6 other topologies: tori and hypercube 7–18% from the LP bound, Dragonfly better than MoX,
+  BoardFly 1.54× LB on uniform traffic and 1.13× the floor on DeepSeek (F20, F21).
+- Confirmations: ASTRA-sim follows the proxy for MoX-T trees within 0.33% (F19). GPU kernel
+  timing on the V100: see F26.
+
+**Not solved / limits** (§7): the gap to hindsight training (4–12% at degree 8, ~30% at degree
+64) needs in-call feedback that two cheap schemes did not deliver (F18); the theorem's constants
+are far from the measured behaviour; MoX-T's first call after start-up uses tables trained on
+uniform traffic.
+
+---
+
 ## 1. Goals (from the user, 2026-12-27)
 
 Improve MoX (multicast-tree routing of MoE expert-parallel traffic on direct-connect networks):
@@ -452,33 +514,109 @@ median over calls; the floor is a lower bound, so the MoX-T column bounds its ga
   are within a few percent: MoX-T is 0–4% better on the resampled traces and 2–8% worse on
   uniform traffic (the parallel-planning noise; the guard recovers part of it at 16 GPUs).
 
-## 6. Experiment log
+**F25. Scale and degree** (`suite_scale.sh`, after the tie fix; load ÷ floor, median over calls.
+"rr" = random regular graph, "hgx" = the repo's degree-64 diameter-2 graphs. MoX's C port stops at
+128 nodes. From 512 nodes only the kernel-shaped planner was run. With uniform traffic on large
+sparse graphs the floor is loose, because relays lift the mean load well above it):
 
-| Date | Experiment | Command / file | Outcome |
-|---|---|---|---|
-| 12-27 | Lab validation | `xp.py --inst flame:layer_10 --G 32 --methods mox moxu1 B:oracle=exact` | exact match with committed results |
-| 12-27 | Builders vs exact | scratch `oracle_test.py` | F3 |
-| 12-27 | B with fast oracle, shadow vs subsample | `xp.py --inst flame:layer_10 --G {64,32} --methods mox moxu1 B:oracle=sf B:oracle=sf:est=sub` | F1, F2 |
-| 12-27 | Oracle swap on a fixed pool | scratch `pool_probe.py 32 layer_10 30 2` | F5 |
-| 12-27 | Q: one price vector, soft-min trees | `xp.py ... --methods Q:beta=4 Q:beta=8 Q:beta=16 Q:beta=8:eta=1 Q:beta=0` | F7 (negative) |
-| 12-27 | Hybrids and first T | `xp.py --inst flame:layer_10 --G 32 --methods B:oracle=exact:deploy=sf B:oracle=sf:deploy=exact T:train=exact:plan=sf:R=16 T:train=sf:plan=sf:R=32` | F6, F8 |
-| 12-27 | E4: T sweep (R, sample, builder, ε, warm) | scratch `e4.sh` | F8 |
-| 12-27 | Qwen3-30B and DeepSeek prefill, 64 GPUs | `xp.py --inst isca:qwen3-30b-swe:3 --G 64 --T 2048 --calls 12 ...`, `--inst isca:deepseek-r1:3 --G 64 --T 1024` | F9 |
+| Nodes, graph (degree) | Traffic | MoX fixed | flat | MoX-T | MoX-T, HL planner | with guard |
+|---|---|---|---|---|---|---|
+| 128, expander (8) | Qwen3-30B L20 / L47 | 2.09 / 1.93 | 3.10 / 2.22 | **1.10 / 1.12** | 1.16 / 1.20 | 1.10 / 1.13 |
+| | DeepSeek-R1, T=512 | 1.43 | 1.59 | **1.10** | 1.12 | 1.10 |
+| | uniform, T=1024 | 1.78 | 2.22 | 1.75 | 1.72 | 1.75 |
+| 128, rr (16) | Qwen3-30B L20 | 2.76 | 3.26 | **1.17** | 1.15 | 1.19 |
+| | DeepSeek-R1, T=512 | 1.82 | 2.15 | **1.18** | 1.18 | 1.18 |
+| | uniform, T=1024 | 1.46 | 1.70 | 1.52 | 1.49 | 1.52 |
+| 128, hgx (64) | Qwen3-30B L20 | 2.43 | 7.3 | **1.60** | 1.64 | 1.61 |
+| | DeepSeek-R1, T=512 | 1.77 | 4.8 | **1.65** | 1.69 | 1.65 |
+| | uniform, T=1024 | 1.41 | **1.30** | 1.47 | 1.49 | 1.30 |
+| 256, rr (16) | DeepSeek-R1, T=512 | n/a | 2.10 | **1.15** | 1.21 | 1.15 |
+| | uniform, T=1024 | n/a | 1.92 | 1.78 | 1.77 | 1.78 |
+| 256, hgx (64) | DeepSeek-R1, T=512 | n/a | 3.19 | **1.45** | 1.43 | 1.45 |
+| | uniform, T=1024 | n/a | **1.48** | 1.65 | 1.65 | 1.50 |
+| 512, hgx (64) | uniform, T=1024 | n/a | **1.70** | | 1.80 | 1.70 |
+| 1,024, hgx (64) | uniform, T=1024 | n/a | **1.86** | | 2.03 | 1.89 |
+| 1,024, rr (16) | uniform, T=1024 | n/a | 2.39 | | **2.19** | 2.19 |
 
-## 7. Open questions and queue
+- The same code plans 16 to 1,024 nodes and degree 4 to 64 (F20 has degree 4–7); nothing in the
+  planner depends on the degree or the diameter. The reference planner needs R all-pairs tables
+  (32 × n² entries: 270 MB at n = 1,024, the reason it was not run there); the kernel-shaped planner
+  needs only R × (number of links) costs and one n × n byte table of hop distances.
+- Degree 8–16, real traces: 1.10–1.18× the floor at 128–256 GPUs, MoX 1.4–2.8×.
+- Degree 64: per-link loads are 70–280 copies per call, and MoX-T is 1.45–1.65 on real traces
+  (MoX 1.8–2.4). On uniform traffic the flat table wins and the guard selects it.
+- A full planning pass at 1,024 nodes (1 M tokens, degree 64) takes about 10 s on 6 laptop
+  threads with the kernel-shaped planner (about 30–60 µs per token per thread).
 
-1. Q: one mild price vector + soft-min tree sampling (running). Does it reach B-exact's quality
-   without a pool or an exact oracle?
-2. Why does B need extreme prices? Can the pool be built from mild prices?
-3. Fully parallel noise: measure it; try stratified randomness.
-4. Degree 16/64 and 128–1024 nodes (graphs exist: `generalized_expander/generated/hgx_degree64_optimized/`).
-5. BoardFly (capacities 1 or 2; LP bound 1.81× the floor; bottleneck = inter-group cables).
-6. Theory: the survey recommends B as "stochastic Dantzig–Wolfe with a certified pool"; a single
-   deterministic response to one price vector provably cannot be near-optimal.
+## 6. Experiment log and how to reproduce
+
+All from this folder with `../../../.venv-mox/bin/python`; every run prints load ÷ floor per call
+and merges into `results/<instance>_<graph><tag>.json`; `summ.py <file> [--ref ...]` summarises.
+Method specs: `mox`, `moxu<eta>`, `MT` (MoX-T), `MT:train=hl:plan=hl` (kernel-shaped planner),
+`MT:R=1` (flat: one uniform table), `MT:guard=1`, `MT:same=1` (hindsight), `MT:hist=4`,
+`MT:split=0:stride=1` (full rounds), `MT:lb=1` (adds the exact LP bound), `B:oracle=exact|sf`,
+`Q:beta=8`, `MW:K=4` / `MG:K=4` (in-call waves).
+
+| Suite / script | What | Findings |
+|---|---|---|
+| `xp.py --inst flame:layer_10 --G 32 --methods mox moxu1 B:oracle=exact` | lab validation against the committed study | exact match |
+| scratch `oracle_test.py`, `pool_probe.py` (not kept) | builders vs exact oracle; oracle swap on a fixed pool | F3, F5 |
+| `suite_flame.sh` + `report_flame.py` | FLAME-1.7B, 10 layer × size cases, 44 calls | F11 |
+| `suite_traces.sh` | Qwen3-30B, DeepSeek-R1 at 64/128 GPUs; resampled controls; uniform | F9, F13, F24 |
+| `suite_tsweep.sh` | tokens per GPU 256–2048 | F22 |
+| `suite_scale.sh` | 128–1,024 nodes, degree 8/16/64 | F17, F25 |
+| `suite_topo.sh` | Slim Fly, Dragonfly, tori, hypercube, BoardFly, with LP bounds | F20, F21 |
+| `astra_confirm.py --G 32 --T 1024 --layer layer_10 --call 5` | ASTRA-sim vs proxy | F19 |
+| `depth_probe.py flame:layer_10 expander64 64 4096` | tax and depth of trees | F23 |
+| ad-hoc `xp.py` runs (tags `_builders`, `_keep`, `_thy`, `_tie`, `_waves`, `_diag`, `_knobs`) | builder choice, pooling/staleness, theory variants, tie fix, in-call waves, degree-64 diagnosis, knob sweep | F8, F12, F14–F18, F22 |
+| `../../../../claude-connectx-relay-msgrate-benchmark/mox_planner` (`--algo hl`) | GPU kernel on the V100 | F26 |
+
+Run times on this laptop (4 threads): a FLAME case at 64 GPUs with MoX + MoX-T about 1–2 minutes;
+`suite_flame.sh` 15 minutes; `suite_traces.sh` 25; `suite_topo.sh` 40 (exact bounds); the degree-64
+cases at 1,024 nodes several minutes each.
+
+## 7. Open questions, limits and suggested next steps
+
+1. **The hindsight gap.** A pool trained on the call itself is 4–12% better at degree 8 and ~30%
+   at degree 64 (F12, F17). Two cheap in-call schemes failed (F18). What is left: (a) tens of
+   in-call rounds if a planning pass ever drops to ~10 µs; (b) placing sequences on GPUs so that
+   per-GPU traffic is more alike from call to call; (c) accepting it.
+2. **Uniform traffic and small loads.** MoX's counters are 2–8% better on uniform traffic, more
+   at degree 16 (10%). A parallel planner cannot see the call's realised traffic; the theory note
+   (§7) has the lower bound for private randomisation. The guard (flat table when it did better
+   on the previous call) is a crude but effective protection; a trainer that only moves prices
+   where the evidence is significant would be the principled version (not built).
+3. **Start-up.** The first call uses tables trained on uniform-random tokens (poor on skewed
+   traffic: 2.1× on Qwen). Use MoX's trees, or a pool saved from an earlier run, for call 0.
+4. **Theory vs practice.** The proven bound needs R in the thousands; R = 32 works. The lookahead
+   builder has no worst-case constant beyond k; plain TM has an aggregate 4. The code uses a
+   running-maximum width; the theorem's fixed width with clipping costs 4–5% on Qwen (1.20 vs
+   1.15) and nothing on FLAME (F16, tag `_thy`). Slicing by contiguous blocks instead of mod R,
+   which the proof prefers for correlated tokens, is as good or 1% better.
+5. **Relay hop latency and planning time are not in the proxy.** MoX-T's trees are not deeper
+   than MoX's at 32–64 GPUs (F23), and its planning pass is one pass like counter-free MoX (F26).
+6. **Trainer placement.** Decentralised (each rank plans its slice, 32 background all-reduces of
+   m integers) or central (gather about 8 bytes per token once). Not built; only the cost is
+   estimated (§0). With the kernel-shaped planner the trainer needs no shortest-path tables.
+7. **Not done:** Kimi-K2 and Qwen3-235B traces (listed, not fetched); co-selection-aware expert
+   placement (design.md §13 idea 2), which is complementary; top-k 10/12; a full MoE-block
+   simulation at 64+ GPUs (memory); an optimum bracket for the Qwen and DeepSeek calls (the floor
+   was used as the bound, which is conservative for MoX-T's gap).
 
 ## 8. Pitfalls
 
 - A cheapest path to a relay can run through the destination being attached; the commit step must
   walk the path first and add the last arc only if the destination is still outside the tree
   (otherwise the "tree" has a cycle and the polish pass never terminates).
+- **Tie-breaking by node order skews relay traffic** (F15). Any "first found" rule in a builder is
+  suspect; break exact ties by a hash of (token, arc).
+- **Do not thin an MWU trajectory** (F8): consecutive price vectors balance each other.
+- Train and plan with the same builder (F6); a pool trained with the exact oracle is worse when
+  deployed with a fast one than a pool trained with the fast one.
+- Sample-split slices need enough copies per link per slice (tens). At degree 64 with ~130 copies
+  per link per call they are noise (F17): use more calls or full rounds there.
 - `tail` on a pipeline hides output until the command ends; long runs should write to a file.
+- The lab's `MoX` (C port of V5.5) handles at most 128 nodes and drops destinations more than
+  3 hops away (expander128 has diameter 4), so its loads are slightly undercounted there.
+- Thread budget on the laptop: every `xp.py` takes `--threads`; suites take `TH=`. Two suites at
+  4 threads each is the limit.

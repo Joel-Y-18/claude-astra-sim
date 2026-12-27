@@ -97,7 +97,11 @@ def make_methods(specs, g, inst, threads):
             for key in ("oracle", "deploy", "train", "plan"):
                 if key in kw:
                     nm = str(kw[key])
-                    if nm.startswith("sfq"):      # sfq<delta>: safe-first lookahead greedy, prices rounded to e^delta
+                    if nm.startswith("sft"):      # sft<theta>: safe-first tolerance
+                        kw[key] = lab.Greedy(g, threads, mode=2, safe_first=1.0 + float(nm[3:]))
+                    elif nm.startswith("sfg"):    # sfg<gamma>: weight of the lookahead gain
+                        kw[key] = lab.Greedy(g, threads, mode=2, safe_first=1.3, gamma=float(nm[3:]))
+                    elif nm.startswith("sfq"):      # sfq<delta>: safe-first lookahead greedy, prices rounded to e^delta
                         kw[key] = lab.Greedy(g, threads, mode=2, safe_first=1.3, quant=float(nm[3:]))
                     elif nm.startswith("sfb"):      # sfb<beta>: safe-first lookahead greedy with soft-min step choice
                         kw[key] = lab.Greedy(g, threads, mode=2, safe_first=1.3, beta=float(nm[3:]))
