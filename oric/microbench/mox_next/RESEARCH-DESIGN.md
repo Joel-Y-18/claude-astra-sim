@@ -412,15 +412,15 @@ FLAME, call 5, one MoE block: dispatch, expert compute, combine on the reversed 
 **F20. Other topologies, uniform traffic** (4 experts per node, top-8, T=1024, 5 calls;
 load ÷ certified LB = max(floor, exact-oracle LP dual); `suite_topo.sh`):
 
-| Topology (nodes, degree, diameter) | MoX fixed | flat | **MoX-T** | MoX-T + guard |
-|---|---|---|---|---|
-| Slim Fly (50, 7, 2) | 1.06 | 1.09 | 1.13 | 1.09 |
-| expander (64, 16, 2) | 1.11 | 1.24 | 1.22 | 1.23 |
-| Dragonfly (114, 8, 3) | 1.31 | 1.52 | **1.27** | 1.27 |
-| torus 4×4 (16, 4, 4) | n/a | 1.06 | 1.07 | 1.08 |
-| torus 4×8 (32, 4, 6) | n/a | 1.25 | **1.15** | 1.15 |
-| torus 4×4×4 (64, 6, 6) | n/a | 1.23 | **1.18** | 1.18 |
-| hypercube (64, 6, 6) | n/a | 1.25 | **1.15** | 1.15 |
+| Topology (nodes, degree, diameter) | MoX fixed | flat | **MoX-T** | MoX-T, HL planner | MoX-T + guard |
+|---|---|---|---|---|---|
+| Slim Fly (50, 7, 2) | 1.06 | 1.09 | 1.13 | 1.13 | 1.09 |
+| expander (64, 16, 2) | 1.11 | 1.24 | 1.22 | | 1.23 |
+| Dragonfly (114, 8, 3) | 1.31 | 1.52 | **1.27** | 1.29 | 1.27 |
+| torus 4×4 (16, 4, 4) | n/a | 1.06 | 1.07 | | 1.08 |
+| torus 4×8 (32, 4, 6) | n/a | 1.25 | 1.15 | **1.13** | 1.15 |
+| torus 4×4×4 (64, 6, 6) | n/a | 1.23 | 1.18 | **1.14** | 1.18 |
+| hypercube (64, 6, 6) | n/a | 1.25 | 1.15 | **1.12** | 1.15 |
 
 - MoX-T runs unchanged on every topology, including the tori and the hypercube where V5.5 does
   not work at all, and is within 7–18% of the LP bound there with one planning pass (the earlier
@@ -429,6 +429,10 @@ load ÷ certified LB = max(floor, exact-oracle LP dual); `suite_topo.sh`):
 - On small-diameter graphs with uniform traffic there is nothing for prices to learn, and MoX's
   counters win by 3–10% (the parallel-planning noise, larger at degree 16 where links carry fewer
   copies). The guard recovers the flat planner where that is better.
+- The kernel-shaped HL planner is 2–3% better than the reference planner on tori and the
+  hypercube (it wastes fewer copies on long routes: 1.8% above the minimum copy count on the 3D
+  torus against 4.1%), equal on Slim Fly, 1% worse on Dragonfly, and clearly worse on BoardFly
+  (F21). Neither planner dominates; on expanders they are within 0–6% (F11, F24, F25).
 
 **F21. BoardFly-256** (32 groups × 8 boards, cables of capacity 1 or 2; `suite_topo.sh`):
 
@@ -443,6 +447,10 @@ load ÷ certified LB = max(floor, exact-oracle LP dual); `suite_topo.sh`):
   inter-group cables, which V5.5 cannot do. (Different traffic sample, so compare with care.)
 - On the skewed DeepSeek traffic the busiest links are those into the hot boards, and MoX-T is
   within 13% of the in-degree floor.
+- Uniform, T=256, further variants: the kernel-shaped HL planner is clearly worse here, 1.68× LB
+  (its far-destination rule steps along hop-shortest directions and cannot take a cheaper longer
+  route); hindsight training with 32 full rounds reaches 1.44× LB, so 1.54 is close to what this
+  builder can do at this batch size. **On BoardFly use the reference planner, not HL.**
 - The V5.5 C port stops at 128 nodes, so MoX itself was not rerun here.
 
 **F22. Batch size** (64 GPUs, load ÷ floor, median over 24 / 16 calls; `suite_tsweep.sh`):
@@ -507,6 +515,10 @@ median over calls; the floor is a lower bound, so the MoX-T column bounds its ga
 | T=5120 | 32 | 1.11 | 1.10 | 1.18 | 1.13 | 1.13 |
 
 - On every real trace MoX-T is within 6–15% of the floor at 64 and 128 GPUs; MoX is 17–129% above.
+- The floor is nearly tight on these traces: trained in hindsight the same planner reaches
+  1.03–1.05× the floor (Qwen layer 20, DeepSeek two layers; tag `_lb`), so the optimum is at most
+  5% above the floor and MoX-T's deployable 1.06–1.15 is 5–10% above its own hindsight. (The LP
+  dual at the pool's mean price is only 0.45–0.65× the floor here and adds nothing.)
 - **Popularity skew alone is enough**: on the resampled Qwen traffic (no co-selection) MoX is still
   1.70 and MoX-T 1.16. MoX's weights cannot move traffic off the links into a hot GPU's neighbours
   without paying tax; prices can.
@@ -545,8 +557,9 @@ sparse graphs the floor is loose, because relays lift the mean load well above i
 - Degree 8–16, real traces: 1.10–1.18× the floor at 128–256 GPUs, MoX 1.4–2.8×.
 - Degree 64: per-link loads are 70–280 copies per call, and MoX-T is 1.45–1.65 on real traces
   (MoX 1.8–2.4). On uniform traffic the flat table wins and the guard selects it.
-- A full planning pass at 1,024 nodes (1 M tokens, degree 64) takes about 10 s on 6 laptop
-  threads with the kernel-shaped planner (about 30–60 µs per token per thread).
+- Measured CPU cost of the kernel-shaped planner at 1,024 nodes (1.05 M tokens per call, 6 laptop
+  threads): about 5 s per pass at degree 64 (27 µs per token per thread) and 1.4 s at degree 16
+  (8 µs). At degree 8 and 64 nodes it is 2–4 µs per token per thread (F3).
 
 ## 6. Experiment log and how to reproduce
 
