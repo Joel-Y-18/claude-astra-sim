@@ -5,8 +5,9 @@ Started 2026-12-27. Written for the user and for any agent that resumes this wor
 Earlier knowledge: `../routing_baselines/design.md` (read §0, §4, §5, §9.10–§9.15 first) and the
 notes in `notes/` (digest of the guides and the GPU planner, trace survey, theory survey).
 
-Contents: 1 goals · 2 setup and rules · 3 the lab (code) · 4 data · 5 findings (numbered, dated)
-· 6 experiment log · 7 open questions and queue · 8 pitfalls.
+Contents: 0 summary · 1 goals · 2 setup and rules · 3 the lab (code) · 4 data · 5 findings
+(F1–F26, in the order they were found; negative results are marked) · 6 experiment log and how to
+reproduce · 7 open questions and limits · 8 pitfalls.
 
 ---
 
@@ -80,10 +81,10 @@ Improve MoX (multicast-tree routing of MoE expert-parallel traffic on direct-con
 |---|---|---|
 | G1 | Fully parallel planning (one independent thread per token), minimal loss | done in the lab: MoX-T (F10); cost on uniform traffic 2–6% (F13); GPU timing open |
 | G2 | Simpler, conceptually pleasing algorithm instead of a stack of heuristics | MoX-T: one tree rule + one training rule (F10) |
-| G3 | Arbitrary degree; scale to 128+ GPUs and high-degree expanders | open |
+| G3 | Arbitrary degree; scale to 128+ GPUs and high-degree expanders | runs on degree 4–64, 16–1,024 nodes (F25); degree 64 limited by small per-link loads (F17) |
 | G4 | Fix the co-selection failure (MoX 1.9x the optimum on real FLAME routing) | done: 1.09–1.28× the optimum on FLAME (F11); 1.14× the floor on Qwen3-30B (F9) |
-| G5 | A theoretical basis (in-call rounds are out: a planning pass takes ~200 us) | survey done; proof note being written (`theory/`) |
-| G6 | Work on topologies other than random expanders (BoardFly converges poorly) | open |
+| G5 | A theoretical basis (in-call rounds are out: a planning pass takes ~200 us) | proof note `theory/moxt_theory.pdf` (F16); rounds moved to the background |
+| G6 | Work on topologies other than random expanders (BoardFly converges poorly) | done: F20, F21 |
 
 Method rules from the user: analytical max-link-load is the main proxy; ASTRA-sim only for small
 final confirmations; commit occasionally; keep this file; use subagents; do not loop in thought.
@@ -106,11 +107,15 @@ were artificial): better traces are welcome if cheap in disk and time.
 
 | File | What |
 |---|---|
-| `pg.c` | C library, OpenMP over tokens. `pg_apsp`: all-pairs cheapest paths for V cost vectors. `pg_plan`: TM greedy ("nearest destination first") or shortest-path tree. `pg_plan_lg`: lookahead greedy with optional safe-first rule, soft-min sampling and polish (see §5 F3–F5). Built automatically into `build/libpg.so`. |
+| `pg.c` | C library, OpenMP over tokens. `pg_apsp`: all-pairs cheapest paths for V cost vectors. `pg_plan`: TM greedy ("nearest destination first") or shortest-path tree. `pg_plan_lg`: lookahead greedy with the safe-first rule (**the reference planner**), optional soft-min sampling and polish (F3–F5, F15). `pg_plan_hl`: hop-lookahead planner, link costs and hop distances only (**the kernel-shaped planner**, F14). Built automatically into `build/libpg.so`. |
 | `lab.py` | `Graph` (named graphs of the earlier studies, random regular), `Batch` (one call: sources and destination sets, in-degree floor, token striping), planners `Greedy`, `Exact` (Dreyfus–Wagner, also LP dual bounds), `MoX` (exact V5.5 port + its offline prior), instances `Flame`, `Isca`, `Uniform`. |
-| `methods.py` | Across-call methods: `MoXFixed`, `MoXUpdated(eta)`, `Pool` (= algorithm B of design.md §9.15, generalised), `Quantal` (one price vector + randomised trees). |
+| `methods.py` | Across-call methods: `MoXFixed`, `MoXUpdated(eta)`, `Trained` (**MoX-T**; options for sampling, history, guard, hindsight, LP bound), `Pool` (= algorithm B of design.md §9.15, generalised), `Quantal` (one price vector + randomised trees, negative), `Waves` / `GWaves` (in-call adaptation, negative). |
 | `xp.py` | Runner: `xp.py --inst flame:layer_10 --G 64 --methods mox moxu1 B:oracle=exact Q:beta=8`. Prints load ÷ in-degree floor per call, saves `results/<instance>_<graph>.json` (merged by call). |
-| `fetch_isca2.py` | ISCA trace fetch (largest files first, 8 layers kept). |
+| `fetch_isca2.py`, `fetch_qwen30b.py` | Trace fetches (ISCA: largest files first, 8 layers kept; Qwen3-30B: range reads of 2,048-token windows). |
+| `topos.py` | `load(name)`: expanders, `rr<n>d<d>`, `exp64d16`, `hgx<n>` (degree 64), Slim Fly, Dragonfly, tori, hypercube, BoardFly; `describe`, `check`. |
+| `suite_*.sh`, `report_flame.py`, `summ.py` | The suites of §6 and their summaries. |
+| `astra_confirm.py`, `depth_probe.py`, `selftest.py` | Simulator check (F19), tree shapes (F23), self-test of the lab (reference numbers, tree validity on 7 graphs, copy efficiency). |
+| `theory/` | `moxt_theory.tex/.pdf` (copy in `Outputs/`). |
 | `notes/` | `digest.md`, `traces_survey.md`, `theory_survey.md` (subagent reports; claims there are marked verified/unverified). |
 
 Validation (2026-12-27): on FLAME layer 10, 32 and 64 GPUs, the lab reproduces the committed
@@ -439,6 +444,7 @@ load ÷ certified LB = max(floor, exact-oracle LP dual); `suite_topo.sh`):
 | Traffic | floor | certified LB | flat | **MoX-T** | MoX-T, 32 full rounds |
 |---|---|---|---|---|---|
 | uniform, 4 experts per board, T=256 | 134 | 288 (2.14× floor) | 1.65× LB | **1.54× LB** | 1.52× LB |
+| uniform, 4 experts per board, T=1024 | 538 | 1,217 (2.26× floor) | 1.54× LB | **1.39× LB** | |
 | DeepSeek-R1 prefill, 1 expert per board, T=512 | | (floor only) | 3.66× floor | **1.13× floor** | |
 
 - For reference, the earlier study on its file traffic at T=256 had V5.5 at 1.71× LB, RA-V5.5
