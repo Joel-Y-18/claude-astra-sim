@@ -18,6 +18,12 @@ dispatch-only wall time, and from the same trees max / mean link load and total 
   ../../../.venv-mox/bin/python astra_confirm.py --G 16 --T 1024 --layer layer_10 --call 5
 
 Output: a table on stdout and results/astra/<case>.json. Traces are deleted after each simulation.
+`--report` re-prints the table of a saved case; `--plan-only` gives the analytical columns alone.
+
+Columns: max / mean / copies = copies per directed link of the trees and their total; "vs max*tau" =
+dispatch-only time against max load x 14,336 B / 12.5 GB/s (the proxy; the simulator truncates the
+1,146.88 ns per copy to 1,146 ns); est = max over GPUs of (2 x its busiest in-link x tau + its expert
+compute); fixed = expert compute of the GPU at the head of the busiest link; us/copy = (MoE - fixed) / max.
 """
 from __future__ import annotations
 
@@ -263,8 +269,10 @@ def main() -> int:
     log = lambda s: print(s, flush=True)   # noqa: E731
     G, T = a.G, a.T
     name = f"flame_{a.layer}_G{G}_T{T}_call{a.call}"
-    if a.report:
-        report(json.loads((a.output / f"{name}.json").read_text()), log)
+    if a.report:                            # re-derive from the saved raw numbers
+        out = json.loads((a.output / f"{name}.json").read_text())
+        report(out, log)
+        (a.output / f"{name}.json").write_text(json.dumps(out, indent=1, default=float))
         return 0
     log(f"[case] {name}")
     t0 = time.monotonic()
@@ -354,6 +362,10 @@ def report(out: dict, log) -> None:
         log(f"  {p}: busiest link {an['busiest_arc'][0]}->{an['busiest_arc'][1]}; the estimate's critical GPU is "
             f"{an['est_moe_rank']} (busiest in-link {an['est_moe_inlink_max']} copies, compute {an['est_moe_compute_ms']:.4f} ms)"
             + (f"; last GPU to finish in the simulation: {d['sims']['moe']['last_rank']}" if "moe" in d["sims"] else ""))
+        if "moe" in d["sims"]:      # the same per-copy time, taken at the critical GPU instead of the busiest link
+            d["derived"]["us_per_copy_at_critical"] = ((d["sims"]["moe"]["wall_ms"] - an["est_moe_compute_ms"])
+                                                       / an["est_moe_inlink_max"] * 1e3)
+            log(f"     (MoE time - its compute) / its busiest in-link = {d['derived']['us_per_copy_at_critical']:.4f} us per copy")
     if "switch" in out:
         s = out["switch"]
         log(f"{'switch':8s} {'':6s} {'':8s} {c['destinations']:8d} {0.0:6.1f} "

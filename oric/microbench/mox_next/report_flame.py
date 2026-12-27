@@ -9,8 +9,8 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 REF = HERE.parent / "ra_training" / "results"
 calib = json.loads((REF / "calib_flame17b_11029_b3.json").read_text())
-print("| GPUs | Layer | MoX fixed | MoX η=0.25 | MoX η=1 | B exact (earlier) | **MoX-T** | MoX-T ÷ MoX fixed | last call ÷ optimum: MoX fixed | MoX-T |")
-print("|---|---|---|---|---|---|---|---|---|---|")
+print("| GPUs | Layer | MoX fixed | MoX η=0.25 | MoX η=1 | B exact (earlier) | **MoX-T** | MoX-T, HL planner | MoX-T ÷ MoX fixed | last call ÷ optimum: MoX fixed | MoX-T |")
+print("|---|---|---|---|---|---|---|---|---|---|---|")
 agg = {}
 for G in (32, 64):
     for layer in ("layer_02", "layer_06", "layer_10", "layer_12", "layer_14", "layer_18"):
@@ -24,12 +24,13 @@ for G in (32, 64):
         c = calib[f"{layer}_G{G}"]
         last = rows[-1]
         cells = [med("mox_max"), med("moxu0.25_max"), med("moxu1_max"), med("B_max", ref), med("MT_max")]
+        hl = med("MThl_max") if "MThl_max" in rows[-1] else float("nan")
         ratio = float(np.median([r["MT_max"] / r["mox_max"] for r in rows[4:]]))
-        for k, v in zip(("mox", "moxu0.25", "moxu1", "B", "MT", "ratio"), cells + [ratio]):
+        for k, v in zip(("mox", "moxu0.25", "moxu1", "B", "MT", "ratio", "hl"), cells + [ratio, hl]):
             agg.setdefault((G, k), []).append(v)
-        print(f"| {G} | {layer[-2:]} | " + " | ".join(f"{x:.2f}" for x in cells[:4]) + f" | **{cells[4]:.2f}** | {ratio:.2f} | "
+        print(f"| {G} | {layer[-2:]} | " + " | ".join(f"{x:.2f}" for x in cells[:4]) + f" | **{cells[4]:.2f}** | {hl:.2f} | {ratio:.2f} | "
               f"{last['mox_max'] / c['frac_ub']:.2f}–{last['mox_max'] / c['lb']:.2f} | {last['MT_max'] / c['frac_ub']:.2f}–{last['MT_max'] / c['lb']:.2f} |")
 for G in (32, 64):
     if (G, "MT") in agg:
         print(f"| {G} | mean | " + " | ".join(f"{np.mean(agg[(G, k)]):.2f}" for k in ("mox", "moxu0.25", "moxu1", "B")) +
-              f" | **{np.mean(agg[(G, 'MT')]):.2f}** | {np.mean(agg[(G, 'ratio')]):.2f} | | |")
+              f" | **{np.mean(agg[(G, 'MT')]):.2f}** | {np.mean(agg[(G, 'hl')]):.2f} | {np.mean(agg[(G, 'ratio')]):.2f} | | |")

@@ -65,7 +65,18 @@ Conventions: "load" = copies on the busiest directed link ÷ capacity. "floor" =
 |---|---|---|
 | FLAME-MoE-1.7B / 721M | `../ra_training/data/flame-moe-*` (1.4 GB) | 64 experts, top-6, 11 training checkpoints; row group 0 of every layer |
 | DeepSeek-R1 (ISCA'26) | `../ra_training/data/isca2/deepseek-r1/` | 568,416 real prefill tokens + 388,413 decode tokens, 8 of 58 MoE layers, from the 3,287 largest files (11.3 GB streamed). 256 experts, top-8 |
-| Qwen3-30B-A3B coding-agent trajectories | `../ra_training/data/isca2/qwen3-30b-swe/` | being fetched (agent): 1,536 windows × 2,048 consecutive tokens, 8 of 48 layers, 128 experts, top-8. Real long contexts, one sequence per GPU; individual uploader, CC-BY-4.0 |
+| Qwen3-30B-A3B coding-agent trajectories | `../ra_training/data/isca2/qwen3-30b-swe/` (201 MB; `fetch_qwen30b.py`) | 1,536 windows × 2,048 consecutive tokens from 768 trajectories (system prompt skipped), layers 0 7 13 20 27 34 40 47 of 48, 128 experts, top-8. Real long contexts: with T=2048 every GPU holds one window. Fine-tune `nebius/SWE-rebench-openhands-Qwen3-30B-A3B`, dataset by an individual uploader, CC-BY-4.0 |
+
+Character of the traces at 64 GPUs (one call; lift = P(u and v both destinations) ÷ P(u)P(v),
+maximised over GPU pairs; "resampled" = each token's experts redrawn independently from its
+source's counts, the MoX paper's method):
+
+| Trace | max lift (99th percentile) | resampled | hottest destination ÷ mean | destinations per token |
+|---|---|---|---|---|
+| FLAME layer 10 (1 expert per GPU) | 3.2 (2.1) | 0.9 | 1.17 | 5.9 |
+| Qwen3-30B layer 20 (2 per GPU) | 56 (5.9) | 15 (1.7) | 2.97 | 7.7 |
+| DeepSeek-R1 layer 27 prefill (4 per GPU) | 2.2 (1.5) | 1.0 | 2.28 | 7.6 |
+| uniform, 256 experts | 1.0 | | 1.03 | 7.6 |
 
 Trace survey verdict (`notes/traces_survey.md`): nothing public beats ISCA for flagship models,
 and FLAME is the only real training trajectory; the Qwen3-30B SWE-rebench set is the best source of
@@ -183,25 +194,28 @@ median over calls after the first; the floor is a lower bound, so these bound th
 - In `xp.py`: method spec `MT` (= `T:train=sfn:plan=sfn:R=32:split=1`).
 
 **F11. FLAME-1.7B suite** (`suite_flame.sh`, `report_flame.py`; 44 calls per layer; medians over
-calls 4–43 of load ÷ LB; last two columns: the last call against its dedicated optimum bracket):
+calls 4–43 of load ÷ LB; last two columns: the last call against its dedicated optimum bracket;
+rerun after the tie-breaking fix F15, numbers moved by ≤ 0.01; "HL planner" = F14's kernel-shaped
+builder used for both training and planning):
 
-| GPUs | Layer | MoX fixed | MoX η=0.25 | MoX η=1 | B exact (earlier) | **MoX-T** | MoX-T ÷ MoX fixed | last call ÷ optimum: MoX fixed | MoX-T |
-|---|---|---|---|---|---|---|---|---|---|
-| 32 | 02 | 1.39 | 1.37 | 1.37 | 1.53 | **1.11** | 0.85 | 1.43–1.49 | 1.11–1.16 |
-| 32 | 06 | 1.59 | 1.55 | 1.54 | 1.45 | **1.14** | 0.73 | 1.63–1.67 | 1.09–1.11 |
-| 32 | 10 | 1.45 | 1.40 | 1.37 | 1.45 | **1.19** | 0.83 | 1.44–1.49 | 1.20–1.24 |
-| 32 | 12 | 1.39 | 1.37 | 1.35 | 1.40 | **1.17** | 0.84 | 1.41–1.46 | 1.10–1.14 |
-| 32 | 14 | 1.73 | 1.70 | 1.70 | 1.44 | **1.22** | 0.73 | 1.71–1.78 | 1.14–1.19 |
-| 32 | 18 | 1.43 | 1.33 | 1.32 | 1.53 | **1.21** | 0.86 | 1.36–1.43 | 1.16–1.21 |
-| 64 | 02 | 1.75 | 1.71 | 1.68 | 2.06 | **1.16** | 0.71 | 1.71–1.81 | 1.12–1.18 |
-| 64 | 06 | 1.45 | 1.37 | 1.31 | 1.50 | **1.17** | 0.83 | 1.44–1.47 | 1.12–1.15 |
-| 64 | 10 | 2.17 | 2.08 | 2.05 | 1.49 | **1.19** | 0.56 | 2.00–2.10 | 1.10–1.16 |
-| 64 | 14 | 2.45 | 2.27 | 2.28 | 1.76 | **1.22** | 0.50 | 2.43–2.58 | 1.20–1.28 |
-| 32 | mean | 1.50 | 1.45 | 1.44 | 1.47 | **1.17** | 0.81 | | |
-| 64 | mean | 1.96 | 1.86 | 1.83 | 1.70 | **1.18** | 0.65 | | |
+| GPUs | Layer | MoX fixed | MoX η=0.25 | MoX η=1 | B exact (earlier) | **MoX-T** | MoX-T, HL planner | MoX-T ÷ MoX fixed | last call ÷ optimum: MoX fixed | MoX-T |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 32 | 02 | 1.39 | 1.37 | 1.37 | 1.53 | **1.11** | 1.13 | 0.85 | 1.43–1.49 | 1.10–1.14 |
+| 32 | 06 | 1.59 | 1.55 | 1.54 | 1.45 | **1.14** | 1.14 | 0.73 | 1.63–1.67 | 1.08–1.11 |
+| 32 | 10 | 1.45 | 1.40 | 1.37 | 1.45 | **1.19** | 1.19 | 0.82 | 1.44–1.49 | 1.17–1.21 |
+| 32 | 12 | 1.39 | 1.37 | 1.35 | 1.40 | **1.17** | 1.18 | 0.85 | 1.41–1.46 | 1.11–1.15 |
+| 32 | 14 | 1.73 | 1.70 | 1.70 | 1.44 | **1.21** | 1.22 | 0.73 | 1.71–1.78 | 1.14–1.19 |
+| 32 | 18 | 1.43 | 1.33 | 1.32 | 1.53 | **1.22** | 1.22 | 0.85 | 1.36–1.43 | 1.14–1.19 |
+| 64 | 02 | 1.75 | 1.71 | 1.68 | 2.06 | **1.16** | 1.17 | 0.71 | 1.71–1.81 | 1.11–1.18 |
+| 64 | 06 | 1.45 | 1.37 | 1.31 | 1.50 | **1.17** | 1.16 | 0.83 | 1.44–1.47 | 1.10–1.13 |
+| 64 | 10 | 2.17 | 2.08 | 2.05 | 1.49 | **1.19** | 1.20 | 0.56 | 2.00–2.10 | 1.11–1.17 |
+| 64 | 14 | 2.45 | 2.27 | 2.28 | 1.76 | **1.23** | 1.24 | 0.50 | 2.43–2.58 | 1.20–1.28 |
+| 32 | mean | 1.50 | 1.45 | 1.44 | 1.47 | **1.17** | 1.18 | 0.80 | | |
+| 64 | mean | 1.96 | 1.86 | 1.83 | 1.70 | **1.19** | 1.20 | 0.65 | | |
 
-- The busiest link is 19% lower than MoX at 32 GPUs and 35% lower at 64 GPUs, on every layer.
-- MoX is 1.4–2.6× the optimum on these batches; MoX-T is 1.09–1.28×.
+- The busiest link is 20% lower than MoX at 32 GPUs and 35% lower at 64 GPUs, on every layer.
+- MoX is 1.4–2.6× the optimum on these batches; MoX-T is 1.08–1.28×.
+- The kernel-shaped HL planner is within 0.01–0.02 of the reference planner everywhere.
 
 **F12. How much training, and what is left** (FLAME layer 10; load ÷ LB, median over all calls):
 
@@ -314,6 +328,129 @@ a human; every citation there is marked read / abstract / secondary / not verifi
   rounds (32 in hindsight); 2–8 large ones oscillate, as the feasibility study found (19 ↔ 224).
 - So the hindsight gap is the price of one planning pass per call; closing it needs tens of
   in-call rounds, which the 200 µs kernel rules out.
+
+**F19. ASTRA-sim confirms the proxy for MoX-T trees** (`astra_confirm.py`, `results/astra/`;
+FLAME, call 5, one MoE block: dispatch, expert compute, combine on the reversed trees):
+
+| Case | Max load MoX → MoX-T (ratio) | Simulated dispatch time ratio | MoE block ms MoX → MoX-T (ratio) |
+|---|---|---|---|
+| 16 GPUs, T=1024, layer 10 | 750 → 770 (1.027) | 1.027 | 2.477 → 2.512 (1.014) |
+| 32 GPUs, T=1024, layer 10 | 1066 → 983 (0.922) | 0.922 | 3.171 → 2.988 (0.942) |
+| 32 GPUs, T=1024, layer 14 | 1256 → 1101 (0.877) | 0.876 | 3.580 → 3.318 (0.927) |
+| 32 GPUs, T=2048, layer 10 | 2144 → 1979 (0.923) | 0.923 | 6.378 → 6.006 (0.942) |
+
+- Simulated dispatch time ÷ (max load × 1.147 µs) is within 0.12% for both planners; the time
+  ratio and the max-load ratio agree within 0.1% (dispatch) and 0.33% (MoE block minus compute).
+- MoX-T's trees are deeper at 16 GPUs (mean copy depth 2.00 vs 1.64) with no effect on agreement
+  (the simulator charges 500 ns per hop; a real relay hop costs more: see the limits in §7).
+- Expert compute is 20–30% of the block here, so an 8–12% lower busiest link is 6–7% less MoE time.
+- At 16 GPUs and T=1024 MoX-T is 2.7% worse than MoX on this call (small batch, 4 experts per GPU:
+  little co-selection structure left, and the parallel-planning noise of F13).
+
+**F20. Other topologies, uniform traffic** (4 experts per node, top-8, T=1024, 5 calls;
+load ÷ certified LB = max(floor, exact-oracle LP dual); `suite_topo.sh`):
+
+| Topology (nodes, degree, diameter) | MoX fixed | flat | **MoX-T** | MoX-T + guard |
+|---|---|---|---|---|
+| Slim Fly (50, 7, 2) | 1.06 | 1.09 | 1.13 | 1.09 |
+| expander (64, 16, 2) | 1.11 | 1.24 | 1.22 | 1.23 |
+| Dragonfly (114, 8, 3) | 1.31 | 1.52 | **1.27** | 1.27 |
+| torus 4×4 (16, 4, 4) | n/a | 1.06 | 1.07 | 1.08 |
+| torus 4×8 (32, 4, 6) | n/a | 1.25 | **1.15** | 1.15 |
+| torus 4×4×4 (64, 6, 6) | n/a | 1.23 | **1.18** | 1.18 |
+| hypercube (64, 6, 6) | n/a | 1.25 | **1.15** | 1.15 |
+
+- MoX-T runs unchanged on every topology, including the tori and the hypercube where V5.5 does
+  not work at all, and is within 7–18% of the LP bound there with one planning pass (the earlier
+  study needed 32 in-call rounds of the exact oracle for 8–13%).
+- Dragonfly: better than MoX (1.27 vs 1.31), because global links can be relieved by paying tax.
+- On small-diameter graphs with uniform traffic there is nothing for prices to learn, and MoX's
+  counters win by 3–10% (the parallel-planning noise, larger at degree 16 where links carry fewer
+  copies). The guard recovers the flat planner where that is better.
+
+**F21. BoardFly-256** (32 groups × 8 boards, cables of capacity 1 or 2; `suite_topo.sh`):
+
+| Traffic | floor | certified LB | flat | **MoX-T** | MoX-T, 32 full rounds |
+|---|---|---|---|---|---|
+| uniform, 4 experts per board, T=256 | 134 | 288 (2.14× floor) | 1.65× LB | **1.54× LB** | 1.52× LB |
+| DeepSeek-R1 prefill, 1 expert per board, T=512 | | (floor only) | 3.66× floor | **1.13× floor** | |
+
+- For reference, the earlier study on its file traffic at T=256 had V5.5 at 1.71× LB, RA-V5.5
+  (16 in-call rounds) 1.68 and in-call RA-Steiner (32 rounds) 1.45, with the LP optimum somewhere
+  in [1, 1.35]× LB. MoX-T's single pass lands between them: pricing lets it pay tax to relieve the
+  inter-group cables, which V5.5 cannot do. (Different traffic sample, so compare with care.)
+- On the skewed DeepSeek traffic the busiest links are those into the hot boards, and MoX-T is
+  within 13% of the in-degree floor.
+- The V5.5 C port stops at 128 nodes, so MoX itself was not rerun here.
+
+**F22. Batch size** (64 GPUs, load ÷ floor, median over 24 / 16 calls; `suite_tsweep.sh`):
+
+| Tokens per GPU | FLAME L10: MoX / MoX-T | Qwen3-30B L20: MoX / MoX-T |
+|---|---|---|
+| 256 | 2.09 / 1.62 | 2.01 / 1.34 |
+| 512 | 2.35 / 1.57 | 1.98 / 1.27 |
+| 1024 | 2.35 / 1.51 | 1.99 / 1.19 |
+| 2048 | 2.41 / 1.49 | 1.91 / 1.15 |
+| 4096 | 2.66 / 1.45 | |
+
+- MoX-T keeps a 22–45% lower busiest link down to 256 tokens per GPU. Its own gap to the floor
+  grows as batches shrink (fewer copies per link: noisier training and noisier calls).
+- Training on the last 4 calls instead of the last one (`hist=4`) helps slightly on the stationary
+  Qwen stream (1–2%; 6% at degree 64, F17) and hurts on FLAME, where consecutive calls can be
+  1,100 training iterations apart (1.58 vs 1.51 at T=1024). Default stays: the previous call.
+- A pool trained once on the first call and never again is 2.5% worse than retraining every call
+  on Qwen (1.18 vs 1.15 over 16 calls); retraining every 4th call 1.17. The trainer can be lazy.
+
+**F23. Tree shape: MoX-T pays at most a few percent more copies and its trees are shallower**
+(`depth_probe.py`; one call each):
+
+| Case | Planner | busiest link ÷ floor | copies per destination | mean copy depth (hops) | deepest copy: mean / 99th pct / max |
+|---|---|---|---|---|---|
+| FLAME L10, 64 GPUs | MoX | 1.56 | 1.390 | 3.18 | 5.2 / 8 / 11 |
+| | MoX-T | 1.33 | 1.399 | 2.81 | 4.5 / 7 / 10 |
+| Qwen3-30B L20, 64 GPUs | MoX | 1.83 | 1.289 | 3.25 | 5.3 / 8 / 11 |
+| | MoX-T | 1.22 | 1.342 | 2.96 | 4.9 / 8 / 10 |
+| FLAME L10, 32 GPUs | MoX | 1.37 | 1.136 | 2.54 | 4.1 / 6 / 8 |
+| | MoX-T | 1.23 | 1.138 | 2.38 | 3.8 / 6 / 7 |
+
+- The gain is not bought with tax: +0.1% to +4% copies. It comes from choosing different relays,
+  and from paying a relay copy exactly where a free relay would create a funnel.
+- Trees are 6–12% shallower on average, so per-hop relay latency (which the analytical proxy
+  ignores) does not work against MoX-T. (At 16 GPUs, F19, they were deeper: 2.00 vs 1.64.)
+
+**F24. Real inference traces and controls** (`suite_traces.sh`; expander, degree 8; load ÷ floor,
+median over calls; the floor is a lower bound, so the MoX-T column bounds its gap to optimal):
+
+| Traffic | GPUs | MoX fixed | MoX η=0.25 | flat | **MoX-T** | MoX-T, HL planner |
+|---|---|---|---|---|---|---|
+| Qwen3-30B sequences, layer 7 | 64 | 2.29 | 2.27 | 2.50 | **1.11** | 1.13 |
+| layer 20 | 64 | 1.91 | 1.87 | 2.22 | **1.15** | 1.18 |
+| layer 34 | 64 | 1.32 | 1.29 | 1.48 | **1.13** | 1.14 |
+| layer 47 | 64 | 1.63 | 1.60 | 2.00 | **1.12** | 1.14 |
+| DeepSeek-R1 prefill, first kept layer | 64 | 1.47 | 1.42 | 1.71 | **1.06** | 1.09 |
+| middle layer | 64 | 1.17 | 1.14 | 1.32 | **1.10** | 1.11 |
+| last layer | 64 | 1.62 | 1.52 | 1.92 | **1.11** | 1.14 |
+| Qwen3-30B, layer 20 | 128 | 2.09 | 2.07 | 3.10 | **1.10** | 1.16 |
+| Qwen3-30B, layer 47 | 128 | 1.93 | 1.88 | 2.22 | **1.12** | 1.20 |
+| DeepSeek-R1 prefill, middle layer (T=512) | 128 | 1.43 | 1.31 | 1.59 | **1.10** | 1.12 |
+| *Controls: experts redrawn independently per token (no co-selection)* | | | | | | |
+| Qwen3-30B layer 20, resampled | 64 | 1.70 | 1.61 | 2.07 | **1.16** | 1.16 |
+| DeepSeek-R1 middle layer, resampled | 64 | 1.12 | 1.10 | 1.28 | 1.11 | 1.10 |
+| FLAME layer 10, resampled | 64 | 1.38 | 1.37 | 1.73 | 1.34 | 1.34 |
+| *Uniform traffic, 4 experts per GPU* | | | | | | |
+| T=1024 | 16 | 1.05 | 1.05 | 1.09 | 1.13 (guard 1.10) | 1.11 |
+| T=1024 | 32 | 1.12 | 1.12 | 1.21 | 1.20 | 1.20 |
+| T=1024 | 64 | 1.40 | 1.38 | 1.62 | 1.43 | 1.41 |
+| T=5120 | 16 | 1.03 | 1.03 | 1.05 | 1.07 (guard 1.06) | 1.08 |
+| T=5120 | 32 | 1.11 | 1.10 | 1.18 | 1.13 | 1.13 |
+
+- On every real trace MoX-T is within 6–15% of the floor at 64 and 128 GPUs; MoX is 17–129% above.
+- **Popularity skew alone is enough**: on the resampled Qwen traffic (no co-selection) MoX is still
+  1.70 and MoX-T 1.16. MoX's weights cannot move traffic off the links into a hot GPU's neighbours
+  without paying tax; prices can.
+- Where the MoX paper's assumptions hold (uniform traffic, or DeepSeek/FLAME resampled), the two
+  are within a few percent: MoX-T is 0–4% better on the resampled traces and 2–8% worse on
+  uniform traffic (the parallel-planning noise; the guard recovers part of it at 16 GPUs).
 
 ## 6. Experiment log
 

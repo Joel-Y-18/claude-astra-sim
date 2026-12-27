@@ -208,7 +208,9 @@
      700,
      697,
      666
-    ]
+    ],
+    "est_moe_inlink_max": 750,
+    "est_moe_compute_ms": 0.75672059904
    },
    "sims": {
     "dispatch": {
@@ -270,7 +272,8 @@
     "dispatch_vs_proxy": 0.0011218843005951218,
     "moe_vs_est": 0.00012288896682521866,
     "fixed_ms": 0.75672059904,
-    "us_per_copy_of_max": 2.294165867946667
+    "us_per_copy_of_max": 2.294165867946667,
+    "us_per_copy_at_critical": 2.294165867946667
    }
   },
   "moxt": {
@@ -428,7 +431,9 @@
      727,
      690,
      620
-    ]
+    ],
+    "est_moe_inlink_max": 770,
+    "est_moe_compute_ms": 0.7451600486400001
    },
    "sims": {
     "dispatch": {
@@ -490,7 +495,8 @@
     "dispatch_vs_proxy": 0.0010728146016929507,
     "moe_vs_est": 0.00030650835257839404,
     "fixed_ms": 0.7451600486400001,
-    "us_per_copy_of_max": 2.294759677090909
+    "us_per_copy_of_max": 2.294759677090909,
+    "us_per_copy_at_critical": 2.294759677090909
    }
   }
  },
