@@ -125,6 +125,13 @@ class Batch:
         self.R = int(keep.sum())
         self.incoming = np.bincount(self.dests[np.arange(k)[None, :] < self.kcount[:, None]], minlength=G)
 
+    def subset(self, keep) -> "Batch":
+        """The tokens selected by index array `keep` (for sampling; gp and incoming are not carried)."""
+        s = Batch.__new__(Batch)
+        s.n, s.roots, s.tok, s.kcount, s.R = self.n, self.roots[keep], self.tok[keep], self.kcount[keep], len(keep)
+        s.dests = np.ascontiguousarray(self.dests[keep])
+        return s
+
     def floor(self, g: Graph) -> float:
         """In-degree floor: copies addressed to a GPU over its incoming capacity."""
         return float((self.incoming / g.cap_in).max())
@@ -326,7 +333,9 @@ class Flame:
 
 
 class Isca:
-    """ISCA'26 inference traces (DeepSeek-R1 256 experts, Kimi-K2 384, Qwen3-235B 128), top-8.
+    """Inference traces stored as (tokens, layers, top-8): ISCA'26 (DeepSeek-R1 256 experts, Kimi-K2 384,
+    Qwen3-235B 128) and the Qwen3-30B-A3B coding-agent trajectories (128 experts; 2,048-token windows of
+    real long sequences, so with T=2048 every GPU holds one consecutive window).
     kind 'prefill': real prompt tokens only, queries shuffled and concatenated; 'context' adds each
     query's decode tokens after its prompt. Experts placed randomly and evenly (fixed seed)."""
     K = 8
@@ -335,7 +344,7 @@ class Isca:
                  resample=False, max_calls=0):
         d = DATA / "isca2" / model
         self.meta = json.loads((d / "meta.json").read_text())
-        self.E = {"deepseek-r1": 256, "kimi-k2": 384, "qwen3-235b": 128}[model]
+        self.E = {"deepseek-r1": 256, "kimi-k2": 384, "qwen3-235b": 128, "qwen3-30b-swe": 128}[model]
         self.model, self.layer_idx, self.G, self.T, self.kind, self.resample = model, layer_idx, G, T, kind, resample
         self.max_calls = max_calls
         pre = np.load(d / "prefill.npy", mmap_mode="r")

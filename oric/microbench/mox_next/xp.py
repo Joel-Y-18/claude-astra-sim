@@ -26,7 +26,7 @@ ORACLES = {"greedy": lambda g, th: lab.Greedy(g, th), "spt": lambda g, th: lab.G
            "lgp": lambda g, th: lab.Greedy(g, th, mode=2, polish=1),
            "sf": lambda g, th: lab.Greedy(g, th, mode=2, polish=1, safe_first=1.3),
            "exact": lambda g, th: lab.Exact(g, th)}
-REGISTRY = {"B": M.Pool, "Q": M.Quantal}
+REGISTRY = {"B": M.Pool, "Q": M.Quantal, "T": M.Trained}
 
 
 def parse_value(v):
@@ -80,8 +80,9 @@ def make_methods(specs, g, inst, threads):
                                           safe_first=1.0 + float(kw.pop("theta", 0.3)) if kw.get("theta", 0.3) >= 0 else 0.0,
                                           beta=float(kw.pop("beta", 8.0)), gamma=float(kw.pop("gamma", 1.0)))
                 kw.pop("theta", None)
-            elif "oracle" in kw:
-                kw["oracle"] = ORACLES[kw["oracle"]](g, threads)
+            for key in ("oracle", "deploy", "train", "plan"):
+                if key in kw:
+                    kw[key] = ORACLES[kw[key]](g, threads)
             out.append(REGISTRY[head](g=g, inst=inst, name=label, **kw))
     return out
 

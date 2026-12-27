@@ -112,6 +112,65 @@ re-measured): independent sampling gives binomial noise ~√L per link; the maxi
 about √(2 L ln m) above the mean (6–8% at L≈1000; ~4% at T=5120). Per-source counters remove it
 because they round deterministically. No index-only scheme can remove it (theory survey Q4).
 
+**F5. A pool of price vectors can be deployed with a fast builder.** On one and the same pool
+(B-exact's 14 vectors at FLAME layer 10, 32 GPUs, call 30) the busiest link is within ±2% of the
+exact oracle's for LG+polish (0.984×), SF0+polish (0.988×) and SF.3+polish (1.023×); TM+polish is
+1.32×. The pool's prices are mild (max ÷ median price ≤ 2), not extreme as assumed in F2.
+
+**F6. The pool must be trained with the builder that deploys it.** FLAME layer 10, 32 GPUs, calls
+24–43, load ÷ LB: learn with exact / deploy with fast 1.49; learn fast / deploy exact 1.54;
+exact / exact 1.28 (committed reference); fast / fast with enough rounds 1.24 (F8). The loss in F2
+is this mismatch plus too few rounds, not the builder's quality.
+
+**F7 (negative). One price vector with a randomised (soft-min) tree choice does not work** ("Q":
+MoX-style multiplicative update of one cost vector, every token samples each attach step with
+probability ∝ exp(−β·step value)). FLAME layer 10, calls 24–43, load ÷ LB: 64 GPUs 1.53–1.63
+(β 4–16; deterministic β=∞ 1.92), 32 GPUs 1.82–1.89, against MoX 1.45 at 32 GPUs. η=1 diverges.
+This agrees with the theory survey: a single price vector cannot represent the mixture the LP
+needs (§2.7 there), and a logit response needs an exact Gibbs sampler over trees and has a bias.
+
+**F8. Background-trained pool + one parallel pass ("T") is the design that works.**
+The pool for call t is trained on the tokens of call t−1 by R rounds of multiplicative weights
+with the fast builder as the oracle; call t is planned in one pass, token i using pool vector
+hash(i). Everything is off the critical path except that one pass.
+
+FLAME layer 10 (training checkpoints 1,100 iterations apart, 4 batches each), load ÷ LB, median:
+
+| | 64 GPUs: calls 0–7 / 8–23 / 24–43 | 32 GPUs: calls 0–7 / 8–23 / 24–43 |
+|---|---|---|
+| MoX fixed weights | 1.57 / 2.13 / 2.20 | 1.32 / 1.47 / 1.45 |
+| MoX, weights updated every call (η=1) | 1.48 / 2.05 / 2.07 | 1.26 / 1.48 / 1.35 |
+| B, exact oracle (committed study) | 1.56 / 1.70 / 1.31 | 1.44 / 1.92 / 1.28 |
+| T, R=32, trained on 1/16 of the previous call | 1.32 / 1.32 / 1.31 | |
+| T, R=32, trained on 1/4 | 1.28 / 1.29 / 1.28 | 1.27 / 1.27 / 1.24 |
+| T, R=32, trained on all of it | **1.17 / 1.18 / 1.19** | |
+
+- T is good from the second call on, also across the routing collapse at checkpoint 3300
+  (calls 8–11), where every across-call learner of the earlier study got worse.
+- ε = 0.25 / 0.5 / 1 make no difference (1.29–1.30). R=16 ≈ R=32 (1.29); R=8 is worse (1.42).
+  A warm start from the previous pool does not help.
+- Builders, trained and deployed consistently: SF.3+polish 1.29, LG+polish 1.29, TM+polish 1.38.
+  So the lookahead matters; the safe-first rule does not (inside this pipeline).
+- More training tokens help (1.32 → 1.28 → 1.18): the pool overfits a small sample.
+- **Never thin a trajectory by taking every other vector**: R=64 keeping every 2nd gives 1.82.
+  MWU trajectories alternate (period 2); only consecutive vectors balance each other.
+
+**F9. First results on the better traces** (64 GPUs, random even expert placement, load ÷ floor,
+median over calls after the first; the floor is a lower bound, so these bound the gap to optimal):
+
+| | MoX fixed | MoX η=0.25 | MoX η=1 | T, R=32 on 1/4 | T, R=32 sample-split |
+|---|---|---|---|---|---|
+| Qwen3-30B coding-agent sequences, T=2048 (one 2,048-token window per GPU), layer 20 | 1.91 | 1.87 | 1.91 | **1.14** | **1.14** |
+| DeepSeek-R1 real prefill tokens, T=1024, layer 27 | 1.17 | 1.14 | 1.13 | 1.12 | **1.08** |
+
+- On real long sequences MoX is 1.9× the floor and T is within 14% of it: a 40% lower busiest link.
+- On DeepSeek prefill the floor is tight and MoX is already close; T still gains 4–8%.
+- **Sample-split training** (round r plans only the tokens with index ≡ r mod R, so all R rounds
+  cost one planning pass in total) is as good as R full rounds on a quarter of the tokens. It is
+  also the form the theory covers (stochastic MWU with unbiased gains; theory survey §6.1 A′).
+- The first call uses a pool trained on uniform-random tokens and is poor on skewed traffic
+  (2.08 vs MoX 1.90 on Qwen): a start-up cost of one call.
+
 ## 6. Experiment log
 
 | Date | Experiment | Command / file | Outcome |
@@ -119,6 +178,11 @@ because they round deterministically. No index-only scheme can remove it (theory
 | 12-27 | Lab validation | `xp.py --inst flame:layer_10 --G 32 --methods mox moxu1 B:oracle=exact` | exact match with committed results |
 | 12-27 | Builders vs exact | scratch `oracle_test.py` | F3 |
 | 12-27 | B with fast oracle, shadow vs subsample | `xp.py --inst flame:layer_10 --G {64,32} --methods mox moxu1 B:oracle=sf B:oracle=sf:est=sub` | F1, F2 |
+| 12-27 | Oracle swap on a fixed pool | scratch `pool_probe.py 32 layer_10 30 2` | F5 |
+| 12-27 | Q: one price vector, soft-min trees | `xp.py ... --methods Q:beta=4 Q:beta=8 Q:beta=16 Q:beta=8:eta=1 Q:beta=0` | F7 (negative) |
+| 12-27 | Hybrids and first T | `xp.py --inst flame:layer_10 --G 32 --methods B:oracle=exact:deploy=sf B:oracle=sf:deploy=exact T:train=exact:plan=sf:R=16 T:train=sf:plan=sf:R=32` | F6, F8 |
+| 12-27 | E4: T sweep (R, sample, builder, ε, warm) | scratch `e4.sh` | F8 |
+| 12-27 | Qwen3-30B and DeepSeek prefill, 64 GPUs | `xp.py --inst isca:qwen3-30b-swe:3 --G 64 --T 2048 --calls 12 ...`, `--inst isca:deepseek-r1:3 --G 64 --T 1024` | F9 |
 
 ## 7. Open questions and queue
 

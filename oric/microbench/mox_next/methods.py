@@ -47,9 +47,10 @@ class Pool:
     """
 
     def __init__(self, g: Graph, oracle, inst, H=8, eps=0.5, est="shadow", form="epoch", gamma=1.0, T0=512,
-                 name="B"):
+                 name="B", deploy=None):
         self.g, self.oracle, self.H, self.eps, self.est, self.form, self.gamma, self.name = \
             g, oracle, H, eps, est, form, gamma, name
+        self.deploy = deploy or oracle          # builder used for the routing that is actually sent
         self.W = 1.0
         b = Batch(inst.offline(T0, 0xB0B))
         logq, C, pool = np.zeros(g.m), np.zeros(g.m), []
@@ -80,7 +81,7 @@ class Pool:
         self.cur.append(p_new)
         pool = (self.prev + self.cur) if self.form == "epoch" else (self.prev + self.cur)[-self.H:]
         choice = b.choice(t, len(pool))
-        L, tab = self.oracle.route(b, np.array(pool) / g.cap, choice)
+        L, tab = self.deploy.route(b, np.array(pool) / g.cap, choice)
         out = {f"{self.name}_max": float((L / g.cap).max()), f"{self.name}_copies": float(L.sum())}
         if self.est == "shadow":
             Lbr, _ = self.oracle.route(b, (p_new / g.cap)[None, :], by_table=False)
@@ -136,3 +137,59 @@ class Quantal:
         L = self.loads(b, t)
         self.update(L, self.eta)
         return {f"{self.name}_max": float(L.max()), f"{self.name}_copies": float(L.sum() )}
+
+
+class Trained:
+    """Background trainer + fast planner ("T").
+
+    The pool of price vectors used for call t is trained on the tokens of call t-1 only (the call
+    before the first one: uniform-random tokens), off the critical path: R rounds of multiplicative
+    weights with `train` as the best-response oracle, on a 1/stride sample of that call's tokens.
+    The pool is the trajectory's R price vectors (or every (R/H)-th of them). Call t is then planned
+    in one fully parallel pass: token i takes the tree `plan` builds under pool vector (hash of i).
+    warm > 0 starts each training from that mix of the previous pool's mean price and uniform.
+    """
+
+    def __init__(self, g: Graph, train, plan, inst, R=16, H=0, eps=0.5, stride=4, warm=0.0, T0=512, name="T",
+                 split=0, every=1, same=0):
+        """split=1: sample-split training: round r plans only the tokens with index % R == r (disjoint
+        slices, so the whole training costs ONE planning pass; this is the form the theory covers).
+        every=k: retrain only every k-th call (the pool is up to k calls stale)."""
+        self.g, self.train_o, self.plan_o, self.R, self.H, self.eps, self.stride, self.warm, self.name = \
+            g, train, plan, R, H or R, eps, stride, warm, name
+        self.split, self.every, self.same = split, every, same   # same=1: train on the call itself (hindsight)
+        self.pool = None
+        self.fit(Batch(inst.offline(T0, 0xB0B)), 1)
+
+    def fit(self, b: Batch, stride: int):
+        g = self.g
+        if self.split:
+            slices = [b.subset(np.flatnonzero(b.tok % self.R == r)) for r in range(self.R)]
+        else:
+            if stride > 1:                               # every stride-th token of every source
+                b = b.subset(np.flatnonzero(b.tok % stride == 0))
+            slices = [b] * self.R
+        logq = np.zeros(g.m)
+        if self.warm > 0 and self.pool is not None:
+            q = self.warm * np.mean(self.pool, axis=0) + (1 - self.warm) / g.m
+            logq = np.log(q / q.sum())
+        C, W, traj = np.zeros(g.m), 1.0, []
+        for r in range(self.R):
+            x = logq + self.eps * C / W
+            p = np.exp(x - x.max())
+            p /= p.sum()
+            traj.append(p)
+            L, _ = self.train_o.route(slices[r], (p / g.cap)[None, :], by_table=False)
+            C += L / g.cap
+            W = max(W, float((L / g.cap).max()))
+        step = max(1, self.R // self.H)
+        self.pool = traj[step - 1::step]
+
+    def step(self, b: Batch, t: int):
+        g = self.g
+        if self.same:
+            self.fit(b, self.stride)
+        L, _ = self.plan_o.route(b, np.array(self.pool) / g.cap, b.choice(t, len(self.pool)), by_table=False)
+        if t % self.every == 0 and not self.same:
+            self.fit(b, self.stride)
+        return {f"{self.name}_max": float((L / g.cap).max()), f"{self.name}_copies": float(L.sum())}
