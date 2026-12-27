@@ -1,0 +1,5 @@
+fetch_*.log
+__pycache__/
+build/
+*.so
+scratch/

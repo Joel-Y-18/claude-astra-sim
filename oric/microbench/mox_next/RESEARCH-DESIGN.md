@@ -1,0 +1,139 @@
+# MoX-next: research log and knowledge base
+
+Branch `mox-next` of `claude-astra-sim` (off `routing-baselines`). Folder `oric/microbench/mox_next/`.
+Started 2026-12-27. Written for the user and for any agent that resumes this work.
+Earlier knowledge: `../routing_baselines/design.md` (read §0, §4, §5, §9.10–§9.15 first) and the
+notes in `notes/` (digest of the guides and the GPU planner, trace survey, theory survey).
+
+Contents: 1 goals · 2 setup and rules · 3 the lab (code) · 4 data · 5 findings (numbered, dated)
+· 6 experiment log · 7 open questions and queue · 8 pitfalls.
+
+---
+
+## 1. Goals (from the user, 2026-12-27)
+
+Improve MoX (multicast-tree routing of MoE expert-parallel traffic on direct-connect networks):
+
+| # | Goal | Status |
+|---|---|---|
+| G1 | Fully parallel planning (one independent thread per token), minimal loss | in progress |
+| G2 | Simpler, conceptually pleasing algorithm instead of a stack of heuristics | in progress |
+| G3 | Arbitrary degree; scale to 128+ GPUs and high-degree expanders | open |
+| G4 | Fix the co-selection failure (MoX 1.9x the optimum on real FLAME routing) | in progress |
+| G5 | A theoretical basis (in-call rounds are out: a planning pass takes ~200 us) | survey done |
+| G6 | Work on topologies other than random expanders (BoardFly converges poorly) | open |
+
+Method rules from the user: analytical max-link-load is the main proxy; ASTRA-sim only for small
+final confirmations; commit occasionally; keep this file; use subagents; do not loop in thought.
+The user doubts the trace quality (FLAME is a small model; the earlier DeepSeek "context" batches
+were artificial): better traces are welcome if cheap in disk and time.
+
+## 2. Setup and operating rules
+
+- Machine: the user's laptop. **At most 8 threads in total, across all jobs and agents.** Memory is
+  tight (14 GB, VS Code must stay usable): keep jobs under ~2 GB. Disk had 19 GB free at the start.
+- Python: `claude-astra-sim/.venv-mox` (system site packages + pyarrow). Run with
+  `../../../.venv-mox/bin/python` from this folder. Threads per job: `--threads` / `MOX_THREADS`.
+- No GPU here. `ssh v100` (Quadro GV100) is allowed for kernel profiling only, with care.
+- ASTRA-sim is not built here (submodules uninitialised); the user has installed protobuf.
+- The BATON generator (`gen_microbench_generalized.py`) needs chakra's `et_def_pb2`; the lab does
+  not import it (topologies are read from the repo's files directly).
+- Hugging Face token: saved by the user with `hf auth login` (needed for the gated ISCA traces).
+
+## 3. The lab (code in this folder)
+
+| File | What |
+|---|---|
+| `pg.c` | C library, OpenMP over tokens. `pg_apsp`: all-pairs cheapest paths for V cost vectors. `pg_plan`: TM greedy ("nearest destination first") or shortest-path tree. `pg_plan_lg`: lookahead greedy with optional safe-first rule, soft-min sampling and polish (see §5 F3–F5). Built automatically into `build/libpg.so`. |
+| `lab.py` | `Graph` (named graphs of the earlier studies, random regular), `Batch` (one call: sources and destination sets, in-degree floor, token striping), planners `Greedy`, `Exact` (Dreyfus–Wagner, also LP dual bounds), `MoX` (exact V5.5 port + its offline prior), instances `Flame`, `Isca`, `Uniform`. |
+| `methods.py` | Across-call methods: `MoXFixed`, `MoXUpdated(eta)`, `Pool` (= algorithm B of design.md §9.15, generalised), `Quantal` (one price vector + randomised trees). |
+| `xp.py` | Runner: `xp.py --inst flame:layer_10 --G 64 --methods mox moxu1 B:oracle=exact Q:beta=8`. Prints load ÷ in-degree floor per call, saves `results/<instance>_<graph>.json` (merged by call). |
+| `fetch_isca2.py` | ISCA trace fetch (largest files first, 8 layers kept). |
+| `notes/` | `digest.md`, `traces_survey.md`, `theory_survey.md` (subagent reports; claims there are marked verified/unverified). |
+
+Validation (2026-12-27): on FLAME layer 10, 32 and 64 GPUs, the lab reproduces the committed
+numbers of `ra_training/results/bc/` exactly (in-degree floor, MoX fixed, MoX η=1, B-exact for the
+first 8 calls). Greedy trees are checked for validity (every destination reached, one parent per
+node, connected to the source).
+
+Conventions: "load" = copies on the busiest directed link ÷ capacity. "floor" = in-degree floor.
+"LB" = max(floor, exact-oracle LP dual). All methods plan a call before seeing its loads.
+
+## 4. Data
+
+| Set | Where (git-ignored) | Notes |
+|---|---|---|
+| FLAME-MoE-1.7B / 721M | `../ra_training/data/flame-moe-*` (1.4 GB) | 64 experts, top-6, 11 training checkpoints; row group 0 of every layer |
+| DeepSeek-R1 (ISCA'26) | `../ra_training/data/isca2/deepseek-r1/` | 568,416 real prefill tokens + 388,413 decode tokens, 8 of 58 MoE layers, from the 3,287 largest files (11.3 GB streamed). 256 experts, top-8 |
+| Qwen3-30B-A3B coding-agent trajectories | `../ra_training/data/isca2/qwen3-30b-swe/` | being fetched (agent): 1,536 windows × 2,048 consecutive tokens, 8 of 48 layers, 128 experts, top-8. Real long contexts, one sequence per GPU; individual uploader, CC-BY-4.0 |
+
+Trace survey verdict (`notes/traces_survey.md`): nothing public beats ISCA for flagship models,
+and FLAME is the only real training trajectory; the Qwen3-30B SWE-rebench set is the best source of
+realistic long sequences. ISCA prompts are short (median ~16 prefill tokens), which is why the
+earlier agent padded batches with decode tokens.
+
+## 5. Findings
+
+**F1 (2026-12-27). The subsampled gain estimate replaces B's shadow pass.** B needs the
+best-response loads of its newest price vector. Scaling up the loads of the tokens that drew that
+vector (1/|pool| of the call) works as well as a second planning pass: FLAME layer 10, medians of
+load ÷ LB over calls 24–43: 64 GPUs 1.67 (shadow) vs 1.69 (subsample); 32 GPUs 1.45 vs 1.40.
+
+**F2. B is only as good as its oracle.** With extreme MWU prices, a tree builder that is 2–4%
+from the exact optimum in *cost* loses 15–30% in *busiest link*: FLAME layer 10, calls 24–43,
+load ÷ LB: 64 GPUs B-exact 1.31, B with the fast builder 1.67 (MoX fixed 2.20, MoX η=1 2.07);
+32 GPUs B-exact 1.28, B-fast 1.45 (MoX 1.45, MoX η=1 1.35). So B with a runtime-feasible oracle
+still beats MoX where funnels dominate (64 GPUs) but not at 32 GPUs.
+
+**F3. Tree builders vs the exact optimum** (cost ÷ exact cost, FLAME layer 10 call 0; "uniform" =
+all costs 1, i.e. copy count; lognormal σ = spread of random arc costs):
+
+| Builder | 32 GPUs: uniform / σ0.25 / σ0.5 / σ1 | 64 GPUs: uniform / σ0.25 / σ0.5 / σ1 | CPU µs/token |
+|---|---|---|---|
+| MoX V5.5 (copies only) | 1.0025 | 1.0177 | ~1 |
+| TM greedy | 1.034 / 1.043 / 1.052 / 1.082 | 1.080 / 1.054 / 1.069 / 1.084 | 0.5 |
+| TM + polish | 1.029 / 1.030 / 1.035 / 1.044 | 1.067 / 1.044 / 1.053 / 1.059 | 1 |
+| Lookahead greedy (LG) + polish | 1.021 / 1.023 / 1.025 / 1.025 | 1.027 / 1.033 / 1.034 / 1.037 | 4–5 |
+| **Safe-first LG (θ=0.3) + polish** | **1.0026 / 1.017 / 1.022 / 1.023** | **1.0185 / 1.029 / 1.033 / 1.036** | 2–4 |
+
+- *Lookahead greedy*: greedy descent on Φ = cost so far + Σ over remaining destinations of their
+  cheapest-path cost from the tree. A step attaches a destination v through an in-neighbour u; its
+  value is (step cost − v's current distance) − Σ gains of the other destinations.
+- *Safe-first*: a destination whose cheapest attachment is one arc from a tree node (and within
+  1+θ of its cheapest in-arc) is attached at once. With unit costs this is provably safe (any
+  completion pays at least one arc into v), and it makes the lookahead gains honest, because they
+  are then measured only when a relay must be paid for.
+- *Polish*: re-parent a tree node to another tree node when cheaper after dropping childless relays.
+- **Safe-first LG with unit costs is MoX's V5.5 rule in price form** (same copy counts: 1.0026 vs
+  1.0025, 1.0185 vs 1.0177), but it takes any link costs, any degree and any diameter.
+
+**F4. Why the parallel version loses a few percent** (from the digest and theory survey, to be
+re-measured): independent sampling gives binomial noise ~√L per link; the maximum over m links is
+about √(2 L ln m) above the mean (6–8% at L≈1000; ~4% at T=5120). Per-source counters remove it
+because they round deterministically. No index-only scheme can remove it (theory survey Q4).
+
+## 6. Experiment log
+
+| Date | Experiment | Command / file | Outcome |
+|---|---|---|---|
+| 12-27 | Lab validation | `xp.py --inst flame:layer_10 --G 32 --methods mox moxu1 B:oracle=exact` | exact match with committed results |
+| 12-27 | Builders vs exact | scratch `oracle_test.py` | F3 |
+| 12-27 | B with fast oracle, shadow vs subsample | `xp.py --inst flame:layer_10 --G {64,32} --methods mox moxu1 B:oracle=sf B:oracle=sf:est=sub` | F1, F2 |
+
+## 7. Open questions and queue
+
+1. Q: one mild price vector + soft-min tree sampling (running). Does it reach B-exact's quality
+   without a pool or an exact oracle?
+2. Why does B need extreme prices? Can the pool be built from mild prices?
+3. Fully parallel noise: measure it; try stratified randomness.
+4. Degree 16/64 and 128–1024 nodes (graphs exist: `generalized_expander/generated/hgx_degree64_optimized/`).
+5. BoardFly (capacities 1 or 2; LP bound 1.81× the floor; bottleneck = inter-group cables).
+6. Theory: the survey recommends B as "stochastic Dantzig–Wolfe with a certified pool"; a single
+   deterministic response to one price vector provably cannot be near-optimal.
+
+## 8. Pitfalls
+
+- A cheapest path to a relay can run through the destination being attached; the commit step must
+  walk the path first and add the last arc only if the destination is still outside the tree
+  (otherwise the "tree" has a cycle and the polish pass never terminates).
+- `tail` on a pipeline hides output until the command ends; long runs should write to a file.
