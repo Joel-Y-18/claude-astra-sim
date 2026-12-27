@@ -324,6 +324,7 @@ int pg_plan_lg(int n, int m, const int32_t* tails, const int32_t* heads, int V, 
       for (int j = 0; j < k; j++) rem[j] = dst[j];
       while (nrem > 0 && !status) {
         double best = INFINITY, bestc = INFINITY;
+        uint64_t besth = 0;
         int bu = -1, ba = -1;
         step++;
         if (safe_first >= 1.0) {
@@ -331,27 +332,36 @@ int pg_plan_lg(int n, int m, const int32_t* tails, const int32_t* heads, int V, 
           // at once: no completion of the tree can bring it in more cheaply from the tree, and
           // lookahead gains are then measured only when a relay really has to be paid for.
           // (safe_first = 1 + theta: the arc must also be within (1 + theta) of v's cheapest in-arc.)
-          for (int j = 0; j < nrem && ba < 0; j++) {
+          // Among the destinations that qualify, the cheapest tree arc wins; exact ties are broken
+          // by a hash of (token, node), never by node order: an order rule would always make
+          // low-numbered destinations the parents of high-numbered ones.
+          double ka = INFINITY;
+          uint64_t ha = 0;
+          for (int j = 0; j < nrem; j++) {
             int v = rem[j];
             double cb = INFINITY, lb = INFINITY;
             int ab = -1;
+            uint64_t hb = 0;
             for (int e = off[v]; e < off[v + 1]; e++) {
               int a = in[e];
               if (W[a] < lb) lb = W[a];
-              if (stamp[tails[a]] == cur && W[a] < cb) { cb = W[a]; ab = a; }
+              if (stamp[tails[a]] != cur) continue;
+              uint64_t h = mix64(tseed ^ (uint64_t)a);
+              if (W[a] < cb || (W[a] == cb && h < hb)) { cb = W[a]; ab = a; hb = h; }
             }
             if (ab >= 0 && cb <= (double)md[v] * (1.0 + 1e-6) + 1e-12 && cb <= lb * safe_first + 1e-12) {
-              ba = ab; bu = tails[ab];
-              if (beta > 0) {  // soft-min over every way to bring v in (tree arcs and relays)
-                double bk = INFINITY;
-                for (int e = off[v]; e < off[v + 1]; e++) {
-                  int a = in[e], u = tails[a];
-                  double c = (stamp[u] == cur ? 0.0 : (double)md[u]) + W[a];
-                  if (!(c < INFINITY)) continue;
-                  double key = c - ib * gumbel(mix64(tseed ^ ((uint64_t)step << 32) ^ (uint64_t)a));
-                  if (key < bk) { bk = key; ba = a; bu = u; }
-                }
-              }
+              if (cb < ka || (cb == ka && hb < ha)) { ka = cb; ha = hb; ba = ab; bu = tails[ab]; }
+            }
+          }
+          if (ba >= 0 && beta > 0) {    // soft-min over every way to bring that destination in
+            int v = heads[ba];
+            double bk = INFINITY;
+            for (int e = off[v]; e < off[v + 1]; e++) {
+              int a = in[e], u = tails[a];
+              double c = (stamp[u] == cur ? 0.0 : (double)md[u]) + W[a];
+              if (!(c < INFINITY)) continue;
+              double key = c - ib * gumbel(mix64(tseed ^ ((uint64_t)step << 32) ^ (uint64_t)a));
+              if (key < bk) { bk = key; ba = a; bu = u; }
             }
           }
         }
@@ -376,8 +386,9 @@ int pg_plan_lg(int n, int m, const int32_t* tails, const int32_t* heads, int V, 
               if (nd < now) score -= gamma * (now - nd);
             }
             if (beta > 0) score -= ib * gumbel(mix64(tseed ^ ((uint64_t)step << 32) ^ (uint64_t)a));
-            if (score < best - 1e-12 || (score < best + 1e-12 && c < bestc - 1e-12)) {
-              best = score; bestc = c; bu = u; ba = a;
+            uint64_t h = mix64(tseed ^ (uint64_t)a);
+            if (score < best - 1e-12 || (score < best + 1e-12 && (c < bestc - 1e-12 || (c < bestc + 1e-12 && h < besth)))) {
+              best = score; bestc = c; besth = h; bu = u; ba = a;
             }
           }
         }
@@ -454,8 +465,8 @@ int pg_plan_lg(int n, int m, const int32_t* tails, const int32_t* heads, int V, 
 
 int pg_plan_hl(int n, int m, const int32_t* tails, const int32_t* heads, int V, const double* w,
                const uint8_t* H, int64_t R, const int32_t* roots, const int32_t* kcount, const int32_t* dests,
-               int kstride, const int32_t* table, double gamma, double theta, int64_t* loads,
-               int64_t* loads_tab, int32_t* out_arcs, int stride, int32_t* out_n, int threads) {
+               int kstride, const int32_t* table, double gamma, double theta, uint64_t seed, const int64_t* tokid,
+               int64_t* loads, int64_t* loads_tab, int32_t* out_arcs, int stride, int32_t* out_n, int threads) {
   int status = 0;
   memset(loads, 0, sizeof(int64_t) * m);
   if (loads_tab) memset(loads_tab, 0, sizeof(int64_t) * (size_t)V * m);
@@ -500,6 +511,7 @@ int pg_plan_hl(int n, int m, const int32_t* tails, const int32_t* heads, int V, 
       cur++;
       if (cur == 0) { memset(stamp, 0, sizeof(uint32_t) * n); memset(hstamp, 0, sizeof(uint32_t) * n); cur = 1; }
       int na = 0, nt = 0, nrem = k;
+      const uint64_t tseed = mix64(seed ^ mix64((uint64_t)(tokid ? tokid[r] : r)));
       for (int j = 0; j < k; j++) { rem[j] = dst[j]; hd[j] = H[(size_t)s * n + dst[j]]; }
       // add node y to the tree: refresh one-arc costs and hop distances
 #define ADD_NODE(y)                                                              \
@@ -508,7 +520,10 @@ int pg_plan_hl(int n, int m, const int32_t* tails, const int32_t* heads, int V, 
         stamp[y_] = cur; tnode[nt++] = y_;                                       \
         for (int e_ = ooff[y_]; e_ < ooff[y_ + 1]; e_++) {                       \
           int a_ = out[e_], z_ = heads[a_];                                      \
-          if (hstamp[z_] != cur || W[a_] < h1[z_]) { hstamp[z_] = cur; h1[z_] = (float)W[a_]; h1a[z_] = a_; } \
+          if (hstamp[z_] != cur || (float)W[a_] < h1[z_] ||                                               \
+              ((float)W[a_] == h1[z_] && mix64(tseed ^ (uint64_t)a_) < mix64(tseed ^ (uint64_t)h1a[z_]))) {       \
+            hstamp[z_] = cur; h1[z_] = (float)W[a_]; h1a[z_] = a_;                                              \
+          }                                                                                                    \
         }                                                                        \
         for (int j_ = 0; j_ < nrem; j_++) {                                      \
           int h_ = H[(size_t)y_ * n + rem[j_]];                                  \
@@ -520,12 +535,25 @@ int pg_plan_hl(int n, int m, const int32_t* tails, const int32_t* heads, int V, 
         int ba = -1, bu = -1;
         // rule a: free first
         if (theta >= 0) {
-          for (int j = 0; j < nrem && ba < 0; j++) {
+          // cheapest qualifying tree arc; exact ties by a hash of (token, arc), never by node order
+          double ka = INFINITY;
+          uint64_t ha = 0;
+          for (int j = 0; j < nrem; j++) {
             int v = rem[j];
             if (hstamp[v] != cur) continue;                    // not adjacent to the tree
-            double lb = INFINITY;
-            for (int e = ioff[v]; e < ioff[v + 1]; e++) if (W[in[e]] < lb) lb = W[in[e]];
-            if (h1[v] <= lb * (1.0 + theta) + 1e-12) { ba = h1a[v]; bu = tails[ba]; }
+            double lb = INFINITY, cb = INFINITY;
+            int ab = -1;
+            uint64_t hb = 0;
+            for (int e = ioff[v]; e < ioff[v + 1]; e++) {
+              int a = in[e];
+              if (W[a] < lb) lb = W[a];
+              if (stamp[tails[a]] != cur) continue;
+              uint64_t h = mix64(tseed ^ (uint64_t)a);
+              if (W[a] < cb || (W[a] == cb && h < hb)) { cb = W[a]; ab = a; hb = h; }
+            }
+            if (ab >= 0 && cb <= lb * (1.0 + theta) + 1e-12 && (cb < ka || (cb == ka && hb < ha))) {
+              ka = cb; ha = hb; ba = ab; bu = tails[ab];
+            }
           }
         }
         if (ba < 0) {
@@ -544,6 +572,7 @@ int pg_plan_hl(int n, int m, const int32_t* tails, const int32_t* heads, int V, 
           }
           if (any) {
             double best = INFINITY, bestc = INFINITY;
+            uint64_t besth = 0;
             for (int j = 0; j < nrem; j++) {
               if (!(cmin[j] < INFINITY)) continue;
               int v = rem[j];
@@ -566,8 +595,10 @@ int pg_plan_hl(int n, int m, const int32_t* tails, const int32_t* heads, int V, 
                   if (nd < hd[q]) delta += hd[q] - nd;
                 }
                 double score = (c - cmin[j]) - gamma * cb * delta;
-                if (score < best - 1e-12 || (score < best + 1e-12 && c < bestc - 1e-12)) {
-                  best = score; bestc = c; ba = a; bu = u;
+                uint64_t h = mix64(tseed ^ (uint64_t)a ^ ((uint64_t)(u_in ? 0 : h1a[u] + 1) << 32));
+                if (score < best - 1e-12 ||
+                    (score < best + 1e-12 && (c < bestc - 1e-12 || (c < bestc + 1e-12 && h < besth)))) {
+                  best = score; bestc = c; besth = h; ba = a; bu = u;
                 }
               }
             }
@@ -577,6 +608,7 @@ int pg_plan_hl(int n, int m, const int32_t* tails, const int32_t* heads, int V, 
             for (int j = 1; j < nrem; j++) if (hd[j] < hd[bj]) bj = j;
             int v = rem[bj];
             double bc = INFINITY;
+            uint64_t bh = 0;
             int best_a = -1;
             for (int i = 0; i < nt; i++) {
               int y = tnode[i];
@@ -584,7 +616,8 @@ int pg_plan_hl(int n, int m, const int32_t* tails, const int32_t* heads, int V, 
               for (int e = ooff[y]; e < ooff[y + 1]; e++) {
                 int a = out[e], z = heads[a];
                 if (stamp[z] == cur || H[(size_t)z * n + v] != hd[bj] - 1) continue;
-                if (W[a] < bc) { bc = W[a]; best_a = a; }
+                uint64_t h = mix64(tseed ^ (uint64_t)a);
+                if (W[a] < bc || (W[a] == bc && h < bh)) { bc = W[a]; best_a = a; bh = h; }
               }
             }
             if (best_a < 0) { status = -1; break; }

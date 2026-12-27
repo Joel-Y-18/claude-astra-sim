@@ -195,8 +195,9 @@ def _lib():
                                ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
     u8 = P(dtype=np.uint8, flags="C_CONTIGUOUS")
     lib.pg_plan_hl.argtypes = [ctypes.c_int, ctypes.c_int, i32, i32, ctypes.c_int, f64, u8, ctypes.c_int64, i32, i32,
-                               i32, ctypes.c_int, i32, ctypes.c_double, ctypes.c_double, i64, ctypes.c_void_p,
-                               ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
+                               i32, ctypes.c_int, i32, ctypes.c_double, ctypes.c_double, ctypes.c_uint64,
+                               ctypes.c_void_p, i64, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p,
+                               ctypes.c_int]
     return lib
 
 
@@ -222,7 +223,7 @@ class Hop:
         arcs = np.full((b.R, stride), -1, dtype=np.int32) if trees else None
         na = np.zeros(b.R, dtype=np.int32) if trees else None
         rc = self.lib.pg_plan_hl(g.n, g.m, g.tails, g.heads, V, Wc, self.H, b.R, b.roots, b.kcount, b.dests,
-                                 b.dests.shape[1], choice, self.gamma, self.theta, loads,
+                                 b.dests.shape[1], choice, self.gamma, self.theta, seed, None, loads,
                                  tab.ctypes.data if by_table else None, arcs.ctypes.data if trees else None, stride,
                                  na.ctypes.data if trees else None, self.threads)
         if rc:
@@ -234,13 +235,14 @@ class Greedy:
     """Priced greedy trees (pg.c): nearest destination first along cheapest paths."""
     name = "greedy"
 
-    def __init__(self, g: Graph, threads=THREADS, mode=0, gamma=1.0, polish=0, safe_first=0.0, beta=0.0):
+    def __init__(self, g: Graph, threads=THREADS, mode=0, gamma=1.0, polish=0, safe_first=0.0, beta=0.0, quant=0.0):
         """mode 0: nearest destination first (TM); 1: shortest-path tree; 2: lookahead greedy (LG).
         polish=1 adds the local re-parenting pass. safe_first = 1 + theta (mode 2): a destination whose
         cheapest attachment is one arc from the tree, within (1 + theta) of its cheapest in-arc, is
         attached at once (0 = off; 1e9 = always when the direct arc is its cheapest path)."""
         self.g, self.threads, self.mode, self.gamma, self.polish, self.lib = g, threads, mode, gamma, polish, _lib()
         self.safe_first, self.beta = safe_first, beta   # beta > 0: soft-min step choice (mode 2)
+        self.quant = quant      # > 0: costs are rounded to a multiplicative grid e^quant; equal costs tie (hash)
         self.arcidx = np.ascontiguousarray(g.arc, dtype=np.int32)
 
     def tables(self, W):
@@ -253,6 +255,11 @@ class Greedy:
 
     def route(self, b: Batch, W, choice=None, by_table=True, trees=False, seed=0):
         """W: (V, m) arc costs; choice: (R,) table per token. Returns loads (m,), loads per table (V, m)."""
+        if self.beta > 0:
+            W = np.atleast_2d(W) / np.atleast_2d(W).mean(axis=1, keepdims=True)
+        if self.quant > 0:      # price resolution: differences below e^quant are treated as ties
+            W = np.atleast_2d(W)
+            W = np.exp(self.quant * np.round(np.log(W / np.exp(np.log(W).mean(axis=1, keepdims=True))) / self.quant))
         V, dist, par = self.tables(W)
         g = self.g
         choice = np.zeros(b.R, dtype=np.int32) if choice is None else np.ascontiguousarray(choice, dtype=np.int32)

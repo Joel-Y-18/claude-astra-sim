@@ -247,6 +247,74 @@ K = 8, 4 experts per GPU, load ÷ floor, median over 12 (T=1024) or 8 (T=5120) c
 - HL needs no all-pairs price tables (so no shortest-path computation in the trainer and a kernel
   shaped like the existing GPU planner) and is 0–3% behind. Candidate for the GPU kernel.
 
+**F15 (bug found and fixed, 2026-12-27 afternoon). Ties must be broken by a hash of the token,
+never by node order.** The first safe-first rule attached qualifying destinations in increasing
+node number, so low-numbered destinations always became the parents of high-numbered ones and the
+links u→v with u<v carried most relay traffic. The pool had been compensating for this. Now: among
+qualifying destinations the cheapest tree arc wins, and exact ties (in both rules) are broken by
+a hash of (token, arc). Effect:
+- One uniform cost table ("flat" = no pool, no counters; essentially a counter-free MoX with unit
+  weights) went from 3.7–14× the floor to: 1.21 (uniform, 32 GPUs; MoX 1.12, MoX-T 1.20),
+  1.62 (uniform, 64 GPUs; MoX-T 1.43), **1.30 on the degree-64 graph hgx128 with uniform traffic
+  (MoX 1.41, MoX-T 1.47)**, but 2.2–7.3 on real traces (MoX-T 1.15–1.6): it has no tax-for-balance.
+- MoX-T itself changed by less than 1% on FLAME and Qwen. The suites F11/F14 were run before the
+  fix and are to be rerun for the record.
+- Results before the fix that involve "flat" (first scale suite) are void.
+
+**F16. Theory note** (`theory/moxt_theory.pdf`, 10 pages, written by a subagent and to be checked by
+a human; every citation there is marked read / abstract / secondary / not verified):
+- *Why a pool*: any rule that gives every token type one tree under one price vector is a factor
+  d off on d parallel routes; uniform tie-breaking is 3/2 off with capacities 1 and 2, and 4/3 off
+  on a 5-node unit-capacity instance. A pool of R vectors needs R ≥ d/(1+ε) on the first instance,
+  i.e. **the pool size must grow with the number of parallel routes** (matches F17 below).
+- *Main theorem* (sample-split trainer, stationary traffic, gains clipped at a fixed width V):
+  with probability ≥ 1−δ the pool policy's expected loads satisfy
+  max ≤ (1+ε)²·ρ·λ*_P + 4V·ln(2m/δ)/(εR) + (clipping bias), ρ the builder's aggregate
+  approximation factor. The next call's realised load adds √(2μ ln(m/δ')) + (2/3) ln(m/δ'),
+  and drift between calls adds (1 + (1+ε)²ρ)·Δ(P, P').
+- *Honest limits*: the bound is vacuous at R = 32 (it needs R in the thousands for 1.4×); it
+  explains the design, not the measured 1.1–1.3. The code's running-max width, the lookahead
+  builder (only ≤ k× per token is provable; plain TM is aggregate 4-good) and correlated tokens
+  within a sequence are outside the theorem.
+- *Design changes it asks for*: (1) a width fixed before training with clipped gains instead of the
+  running maximum; (2) disjoint slices, cut as contiguous blocks when consecutive tokens are
+  correlated; (3) train and plan with the same deterministic builder, and report an exact-oracle
+  dual certificate. (1) and (2) are implemented as options `fixw` and `block` (to be tested).
+
+**F17. Degree 64 (hgx128: 128 GPUs, 64 links each, diameter 2).** Per-link loads are small here
+(130–280 copies per call), so everything is noisier. Load ÷ floor, medians:
+
+| | MoX fixed | flat (1 uniform table, hashed ties) | MoX-T (split, R=32) | MoX-T, 4 past calls | MoX-T, 32 full rounds | hindsight (32 full rounds on the call itself) |
+|---|---|---|---|---|---|---|
+| uniform, T=1024 (≈130 copies per link) | 1.41 | **1.30** | 1.47 | 1.50 | 1.38 | 1.24 |
+| Qwen3-30B sequences, T=2048 (≈280 per link) | 2.43 | 7.3 | 1.60 | **1.50** | 1.59 | 1.15 |
+
+- On real traffic MoX-T is still far ahead of MoX (1.5–1.6 vs 2.4), but it is far from its own
+  hindsight (1.15). Each GPU holds one sequence, and which experts that sequence favours changes
+  from call to call; with so few copies per link this call-specific part dominates. At degree 8 the
+  same gap is 4–12% (F12).
+- On uniform traffic there is nothing to learn, and a pool fitted to 130 copies per link is fitted
+  to noise: one uniform table with hashed ties is best. Smaller ε does not help (1.47–1.51): prices
+  that are almost equal break ties deterministically per table, which is worse than hashing.
+  Rounding prices to a grid (ties within e^δ, δ = 0.05–0.5) does not help either (1.47–1.50): the
+  training noise in log-price (±0.5) is as large as any useful δ.
+- **Guard** (`guard=1`): plan every call in the background with the flat table too and deploy
+  whichever of the two did better on the previous call. Results in F19.
+- The pool-size bound of the theory note (R ≥ number of parallel routes) is a second reason the
+  pool is weak here: 32 tables against 64 links per node.
+
+**F18 (negative). Cheap in-call adaptation does not recover the hindsight gap.**
+- *Source-local waves* (`Waves`, spec `MW`): plan the call in K waves; after each wave a source
+  raises the cost of the links its own tokens have loaded so far (what MoX's counters do, in K
+  parallel batches). Qwen on hgx128: K = 2 / 4 / 8 give 1.56–1.86 against 1.63 for K = 1. No gain:
+  the imbalance is created by many sources together, and no source can see it alone.
+- *All-reduce waves* (`GWaves`, spec `MG`): the same with the global loads so far (one all-reduce
+  per wave). K = 2–8 give 8–32× the floor: one common correction applied to all pool vectors makes
+  the next wave herd onto the links that were empty. Multiplicative weights needs many small
+  rounds (32 in hindsight); 2–8 large ones oscillate, as the feasibility study found (19 ↔ 224).
+- So the hindsight gap is the price of one planning pass per call; closing it needs tens of
+  in-call rounds, which the 200 µs kernel rules out.
+
 ## 6. Experiment log
 
 | Date | Experiment | Command / file | Outcome |

@@ -1,0 +1,833 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.0cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\T}{\mathcal{T}}
+\newcommand{\F}{\mathcal{F}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\lam}{\lambda^*}
+\newcommand{\cmin}{c_{\min}}
+\newcommand{\hg}{\hat g}
+\newcommand{\Wb}{\overline{W}}
+\setlist{nosep,leftmargin=1.6em}
+\setlength{\parskip}{2pt}
+
+\title{MoX-T: what can be proven\\[2pt]
+\large Sample-split multiplicative weights for a pool of price vectors and one parallel planning pass}
+\author{Theory note for \texttt{oric/microbench/mox\_next} (December 2026)}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.5em}
+
+\noindent\textbf{Summary.}
+MoX-T plans a call in one parallel pass: every token builds its multicast tree with a fast builder
+under one of $R$ price vectors, chosen by a hash of the token's index. The $R$ vectors are the
+trajectory of $R$ rounds of multiplicative weights (MWU), run in the background on $R$ disjoint
+slices of the previous call. This note states what can be proven about that design, with constants:
+(i) the LP, its dual and the relation between a call's LP and the population (``fluid'') LP;
+(ii) that one response per type cannot work, with exact factors;
+(iii) a high-probability bound on the expected loads of the pool policy (Theorem~\ref{thm:main}).
+Its proof is a supermartingale argument that needs conditionally unbiased gains and a conditional
+\emph{second-moment} bound only, so the noise of short slices costs an additive $R/\cmin$ in the
+width, not $\sqrt{R\lambda}$;
+(iv) the realised load of the next call, drift and staleness;
+(v) what holds for the greedy tree builders, and what does not.
+The main caveat comes first: \textbf{with the measured width the bound is vacuous at $R=32$}
+(Table~\ref{tab:num}); it certifies a factor below $1.5$ only for $R$ in the thousands. The theorem
+explains the design and its scaling laws. The measured $1.1$--$1.3\times$ rests on the experiments
+and on the per-call certificate of Section~\ref{sec:oracle}. Notation follows the in-call
+sketch~\cite{sketch}. Statements of the survey~\cite{survey} were re-derived; corrections are
+listed in Section~\ref{sec:claims}. Complete proofs are given unless a statement is marked as a sketch.
+
+%======================================================================
+\section{Setting, LP, dual, fluid LP}\label{sec:setting}
+%======================================================================
+
+\paragraph{Network and traffic.}
+A directed graph with arc set $A$, $|A|=m$, capacities $c_a>0$, $\cmin=\min_ac_a$. In the project
+the graph is bidirected: every link $\{u,v\}$ is two arcs of equal capacity. This is used in
+Section~\ref{sec:oracle} only. A token has a \emph{type} $\theta=(s,D)$: a source $s$ and a
+destination set $D\not\ni s$, $1\le|D|\le k$. $\T(\theta)$ is the set of out-arborescences rooted
+at $s$ that reach $D$. The type space $\Theta$ is finite. A \emph{call} holds $N_s$ tokens at
+source $s$, at positions $j=0,\dots,N_s-1$; $N=\sum_sN_s$. The traffic is a family $P=(P_s)_s$ of
+distributions on the types with source $s$.
+
+\paragraph{LPs.}
+A \emph{policy} $x$ maps a type to a distribution $x_\theta$ on $\T(\theta)$;
+$x_\theta(a)=\sum_{T\ni a}x_\theta(T)$. Its expected relative load, the fluid LP and, for a call
+$\mathcal D=(\theta_i)_{i\in I}$ with one distribution $x_i$ per token, the call's LP are
+\[
+ \ell_a(x)=\ell^P_a(x)=\frac1{c_a}\sum_sN_s\,\E_{\theta\sim P_s}[x_\theta(a)],\qquad
+ \lam_P=\min_x\max_a\ell_a(x),\qquad
+ \lam(\mathcal D)=\min_{(x_i)}\max_a\frac1{c_a}\sum_{i\in I}x_i(a).
+\]
+$\mathrm{OPT}(\mathcal D)\ge\lam(\mathcal D)$ is the same minimum over integral routings. A price
+vector is $p\ge0$ with $\sum_ap_a=1$; $p(T)=\sum_{a\in T}p_a/c_a$;
+$D_P(p)=\sum_sN_s\E_{\theta\sim P_s}[\min_{T\in\T(\theta)}p(T)]$ and
+$D_{\mathcal D}(p)=\sum_i\min_Tp(T)$.
+
+\paragraph{Oracle.}
+A \emph{tree builder} $O$ returns a tree $O(\theta,p)\in\T(\theta)$ for every type and every
+strictly positive $p$, deterministically (fixed tie rule). $\ell(p)$ denotes the load vector of the
+policy $\theta\mapsto O(\theta,p)$. Regrouping by token, $p\cdot\ell(p)=\sum_sN_s\E[p(O(\theta,p))]$.
+
+\begin{definition}\label{def:good}
+$O$ is \emph{$\rho$-good} (for $P$) if $p\cdot\ell(p)\le\rho\,\lam_P$ for every $p>0$. It is a
+\emph{per-token $\rho$-approximation} if $p(O(\theta,p))\le\rho\min_Tp(T)$ for every $\theta$
+and $p>0$.
+\end{definition}
+
+\begin{proposition}[Duality; fluid LP versus a call]\label{prop:fluid}
+\begin{enumerate}[label=(\alph*)]
+\item $D_P(p)\le\lam_P$ for every price vector, with equality for some $p^*$; likewise
+ $D_{\mathcal D}(p)\le\lam(\mathcal D)$. A per-token $\rho$-approximation is $\rho$-good.
+\item If every token of $\mathcal D$ at source $s$ has marginal distribution $P_s$, then
+ $\lam_P\le\E[\lam(\mathcal D)]$.
+\item If moreover the tokens of $\mathcal D$ are independent, then with probability at least
+ $1-2\delta$, with $L=\ln(m/\delta)$,
+ $\;|\lam(\mathcal D)-\lam_P|\le\sqrt{2\lam_PL/\cmin}+\tfrac23L/\cmin$.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(a) For any policy $x$: $\max_a\ell_a(x)\ge\sum_ap_a\ell_a(x)=\sum_sN_s\E[\sum_Tx_\theta(T)p(T)]\ge
+D_P(p)$. Equality for some $p^*$ is LP duality ($\Theta$ is finite). The last claim follows by
+summing the per-token inequality: $p\cdot\ell(p)\le\rho D_P(p)\le\rho\lam_P$.
+(b) Let $(x_i)$ be optimal for $\mathcal D$ and define, for $P_s(\theta)>0$,
+$\bar x_\theta(T)=\E[\sum_jx_{(s,j)}(T)\mathbf 1\{\theta_{s,j}=\theta\}]/(N_sP_s(\theta))$. This is a
+policy, and $\ell_a(\bar x)=\E[\frac1{c_a}\sum_ix_i(a)]\le\E[\lam(\mathcal D)]$ for every $a$.
+(c) Upper side: apply a fluid-optimal policy $x^*$ to $\mathcal D$. For each arc,
+$\sum_ix^*_{\theta_i}(a)$ is a sum of independent variables in $[0,1]$ with mean at most
+$c_a\lam_P$; Bernstein's inequality (as in Corollary~\ref{cor:real}) and a union bound over arcs
+give the claim with probability $1-\delta$. Lower side: $\lam(\mathcal D)\ge D_{\mathcal D}(p^*)$,
+a sum of independent terms in $[0,1/\cmin]$ with mean $D_P(p^*)=\lam_P$; the lower-tail bound
+$\Pr[S\le\E S-t]\le\exp(-t^2/(2\sum\E Y_i^2))$ for non-negative independent $Y_i$ (it follows
+from $e^{-y}\le1-y+y^2/2$) gives $t=\sqrt{2\lam_PL/\cmin}$.
+\end{proof}
+
+\noindent So $\lam_P$, the benchmark of a planner that cannot see the call, and $\lam(\mathcal D)\le
+\mathrm{OPT}(\mathcal D)$ agree up to $\pm\sqrt{2\lam_P\ln(m/\delta)}$ (about $8\%$ at
+$\lam_P=3000$, $m=512$, $\delta=0.05$). Lower bounds used as certificates are $D_{\mathcal D}(p)$ computed with an
+exact oracle, and the in-degree floor.
+
+%======================================================================
+\section{Why a pool: one response per type cannot work}\label{sec:pool}
+%======================================================================
+
+Instance $\mathsf A_d$ (unit capacities, bidirected): nodes $s,u_1,\dots,u_d,t$, links
+$s$--$u_j$ and $u_j$--$t$; $N$ tokens of the single type $(s,\{t\})$, $d\mid N$. The only trees
+are the $d$ paths $s\to u_j\to t$, so $\lam=\mathrm{OPT}=N/d$. Instance $\mathsf B$:
+$\mathsf A_2$ plus a node $s'$ joined to $u_1$, and $N/2$ further tokens of type $(s',\{t\})$.
+
+\begin{proposition}[Single-response rules]\label{prop:single}
+\begin{enumerate}[label=(\alph*)]
+\item \emph{One tree per type.} Let every token of type $\theta$ use the tree $f(\theta)$, for
+ an arbitrary map $f$ (for instance $f(\theta)=O(\theta,p)$ for a price vector $p$ chosen with
+ full knowledge of the instance). On $\mathsf A_d$ the maximum load is $N=d\cdot\lam$. The factor
+ is exactly $d$.
+\item \emph{Uniform split over a type-determined set, unequal capacities.} Let every token of type
+ $\theta$ draw its tree uniformly from a set $S(\theta)\subseteq\T(\theta)$ (for instance the
+ cheapest trees under one price vector, ties broken uniformly). On $\mathsf A_2$ with capacity $1$
+ on route~1 and $2$ on route~2, $\lam=N/3$ and every such rule has maximum expected relative
+ load at least $N/2$: exactly $\tfrac32\lam$.
+\item \emph{Cheapest trees under one price vector, uniform ties, unit capacities.} On $\mathsf B$,
+ $\lam=3N/4$. For every strictly positive $p$, the rule ``uniform over
+ $\arg\min_Tp(T)$'' has maximum expected load at least $N=\tfrac43\lam$, with equality for some~$p$.
+ On $\mathsf B$ with the reverse arcs deleted (a directed graph) the same holds for every rule of
+ the form~(b).
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(a) All $N$ tokens use one path. (b) The splits available are $(1,0)$, $(0,1)$,
+$(\frac12,\frac12)$, with relative loads $N$, $N/2$, $N/2$; the optimum is $(\frac13,\frac23)$.
+(c) Type~1 $=(s,\{t\})$ has the routes $r_1,r_2$ through $u_1,u_2$; type~2 has the direct path
+$s'\to u_1\to t$ and the detour $s'\to u_1\to s\to u_2\to t$. The $3N/2$ copies for $t$ enter over
+two arcs, so $\lam\ge3N/4$, attained by sending $\frac14$ of type~1 over $r_1$. Let $\alpha$ be the
+share of type~1 on $r_1$ and $\gamma$ the share of type~2 on the detour. If $\alpha=0$, arc
+$u_2\to t$ carries at least $N$. If $\alpha\in\{\frac12,1\}$ then $p(r_1)\le p(r_2)$, and the detour
+is dearer than the direct path by $p_{u_1s}+p(r_2)-p_{u_1t}\ge p_{u_1s}+p_{su_1}>0$ (unit
+capacities), so $\gamma=0$ and arc $u_1\to t$ carries $\alpha N+N/2\ge N$. Without reverse arcs
+type~2 has one tree and the three splits of type~1 give $N$, $N$, $\frac32N$.
+\end{proof}
+
+\begin{remark}[Scope]\label{rem:scope}
+(i) In (c) positivity of $p$ matters on a bidirected graph: with $p_{u_1t}=p_{u_2t}=\frac12$ and
+zero elsewhere both types are tied and uniform ties are optimal. A rule that treats trees within
+$(1+\delta)$ of the cheapest as tied can imitate this. (b) has no such loophole.
+(ii) \emph{Sketch, checked numerically only:} take the directed version of $\mathsf A_d$, type-1
+mass $M\lam$, and a background flow $\beta_j\lam$ on route $j$ with $\beta_j=1-\min(1,M/j-u)$, $u$
+the largest value that leaves room for type~1 at level $\lam$. Every rule of form~(b) then has load
+at least $(1+u)\lam$, and $u\to1/(e-1)$ as $M\to\infty$: a factor $e/(e-1)\approx1.58$ ($1.385$ with
+three routes). We did not determine the supremum.
+(iii) \emph{Not excluded:} arbitrary type-dependent weights on the cheapest trees
+(Proposition~\ref{prop:cs}); a response that depends on the token index or on per-source state (a
+pool, or the counters of the earlier heuristic); a smooth (logit) response, which encodes a split
+in price \emph{differences}, is biased by its temperature and needs an exact sampler over
+trees~\cite{survey} (\S4 there; not re-checked), and was measured not to work (finding F7
+of~\cite{log}); traffic so type-diverse that ties carry negligible mass.
+\end{remark}
+
+\begin{proposition}[What a price vector lacks]\label{prop:cs}
+Let $p^*$ be optimal for the fluid dual. Every optimal policy $x^*$ is supported on
+$\arg\min_Tp^*(T)$ for $P$-almost every type, and a basic optimal $x^*$ splits at most $m-1$ types.
+So one price vector suffices together with the right weights on its cheapest trees. These weights
+are primal information; a pool carries them as the empirical distribution of $O(\theta,p_r)$ over $r$.
+\end{proposition}
+\begin{proof}
+$\lam_P=\max_a\ell_a(x^*)\ge p^*\!\cdot\ell(x^*)=\sum_sN_s\E[\sum_Tx^*_\theta(T)p^*(T)]\ge D_P(p^*)
+=\lam_P$, so $x^*_\theta$ charges cheapest trees only. A basic solution of the LP ($|\Theta|$
+equalities, $m$ inequalities) has at most $|\Theta|+m$ non-zero variables including $\lambda$
+and slacks.
+\end{proof}
+
+\begin{proposition}[Pool size, worst case]\label{prop:size}
+On $\mathsf A_d$ every pool of $R$ price vectors with a type-determined response per vector has
+maximum load at least $N/\min(R,d)$. A $(1+\eps)$-optimal pool needs $R\ge d/(1+\eps)$ vectors,
+which is $m/(2(1+\eps))$ on this instance.
+\end{proposition}
+\begin{proof}
+The tokens use at most $\min(R,d)$ distinct paths.
+\end{proof}
+
+%======================================================================
+\section{The algorithm as analysed}\label{sec:alg}
+%======================================================================
+
+\paragraph{Planner.}
+Given a pool $(p_1,\dots,p_R)$, the token at position $j$ of source $s$ uses the tree
+$O(\theta_{s,j},p_{h(s,j)})$, where $h(s,j)\in\{1,\dots,R\}$ is a fixed function of the index
+(and the call number). It is \emph{balanced}: for every $s$ each value is taken $N_s/R$ times. The
+code uses $h=(7919s+104729j+131t+17)\bmod R$, which is balanced when $R\mid N_s$ and
+$\gcd(R,104729)=1$. The \emph{pool policy} is $\bar x_\theta=\frac1R\sum_r\delta_{O(\theta,p_r)}$,
+with $\ell(\bar x)=\frac1R\sum_r\ell(p_r)$.
+
+\paragraph{Trainer (analysed form).}
+Input: the tokens of the training call, cut into slices $I_r=\{(s,j):j\equiv r-1\pmod R\}$,
+$r=1,\dots,R$; we assume $R\mid N_s$. Parameters, \emph{all fixed before the training call is
+seen}: $\eps\in(0,1]$, a width $V>0$, a clip level $B\in(0,V/\eps]$; $\eta=\eps/V$. Set $C_0=0$ and,
+for $r=1,\dots,R$,
+\[
+ p_{r,a}=\frac{e^{\eta C_{r-1,a}}}{\Phi_{r-1}},\ \ \Phi_{r-1}=\sum_ae^{\eta C_{r-1,a}};\quad
+ g_{r,a}=\frac R{c_a}\bigl|\{i\in I_r:a\in O(\theta_i,p_r)\}\bigr|;\quad
+ \hg_r=\min(g_r,B);\quad C_r=C_{r-1}+\hg_r .
+\]
+The pool is $(p_1,\dots,p_R)$ with equal weights. The gain $g_r$ is the load of slice $r$ scaled to
+a full call. Total work: one planning pass, $R$ tallies, $R$ price updates.
+
+\paragraph{The code} (\texttt{methods.Trained.fit}) differs in three ways.
+(i) It accumulates unscaled slice loads $g_r/R$; the update is scale-free, so this is immaterial.
+(ii) It uses a \emph{learned} width: $p_{r+1}\propto\exp(\eps C_r/W_r)$ with $W_r$ the running
+maximum of the observed gains, and it does not clip (Lemma~\ref{lem:learned}).
+(iii) Variants: every round on the same fixed $1/s$ sample (\texttt{split=0}); training on the call
+that is being planned (\texttt{same=1}); see Section~\ref{sec:variants}.
+
+%======================================================================
+\section{Main theorem (stationary traffic)}\label{sec:main}
+%======================================================================
+
+Let $\F_r$ be the $\sigma$-field generated by the tokens of slices $I_1,\dots,I_r$. Trainer and
+oracle are deterministic, so $p_r$ and $\ell(p_r)$ are $\F_{r-1}$-measurable and $g_r$ is
+$\F_r$-measurable. Assumptions, for $r=1,\dots,R$ and all arcs:
+\begin{description}[leftmargin=2.6em,labelindent=0.6em]
+\item[(S)] \emph{Unbiased gains.} $\E[g_r\mid\F_{r-1}]=\ell(p_r)$.
+\item[(M)] \emph{Second moment.} $\E[\hg_{r,a}^{\,2}\mid\F_{r-1}]\le V\,\ell_a(p_r)$.
+\item[(O)] \emph{Oracle.} $p_r\cdot\ell(p_r)\le\rho\lam_P$ (true if $O$ is $\rho$-good).
+\end{description}
+The clipping bias is $\Xi=\max_a\frac1R\sum_r\xi_{r,a}$ with
+$\xi_{r,a}=\E[(g_{r,a}-B)_+\mid\F_{r-1}]$.
+
+\begin{theorem}[Sample-split trainer]\label{thm:main}
+Assume (S), (M), (O), $0<\eps\le1$ and $B\le V/\eps$. With probability at least $1-\delta$ over
+the training call, the pool policy satisfies
+\[
+ \max_a\ell_a(\bar x)\;\le\;\frac1{1-\eps/2}\Bigl[(1+\eps)\,\rho\lam_P
+ +\frac{2V\ln(2m/\delta)}{\eps R}+\Xi\Bigr]
+ \;\le\;(1+\eps)^2\rho\lam_P+\frac{4V\ln(2m/\delta)}{\eps R}+2\,\Xi .
+\]
+For $\eps\le\frac12$ the right-hand side is at most
+$(1+2\eps)\rho\lam_P+\frac83V\ln(2m/\delta)/(\eps R)+\frac43\Xi$.
+\end{theorem}
+\begin{proof}
+Write $\Lambda=\rho\lam_P$ and $L=\ln(2m/\delta)$.
+
+\emph{Step 1 (one round, pathwise).} $\eta\hg_{r,a}\le\eta B\le1$, and $e^y\le1+y+y^2$ for
+$y\le1$. Since $p_{r,a}=e^{\eta C_{r-1,a}}/\Phi_{r-1}$,
+\[
+ \Phi_r/\Phi_{r-1}=\textstyle\sum_ap_{r,a}e^{\eta\hg_{r,a}}
+ \le1+\eta\,p_r\cdot\hg_r+\eta^2\sum_ap_{r,a}\hg_{r,a}^{\,2}.
+\]
+\emph{Step 2 (conditional expectation).} $p_r$ is $\F_{r-1}$-measurable. By $\hg_r\le g_r$, (S) and
+(O), $\E[p_r\cdot\hg_r\mid\F_{r-1}]\le p_r\cdot\ell(p_r)\le\Lambda$. By (M),
+$\E[\sum_ap_{r,a}\hg_{r,a}^{\,2}\mid\F_{r-1}]\le V\,p_r\cdot\ell(p_r)\le V\Lambda$. With $\eta V=\eps$,
+\[
+ \E[\Phi_r\mid\F_{r-1}]\le\Phi_{r-1}(1+\kappa),\qquad\kappa=\eta(1+\eps)\Lambda .
+\]
+\emph{Step 3 (realised cumulative gains).} $\Phi_r(1+\kappa)^{-r}$ is a non-negative
+supermartingale that starts at $m$. By Markov's inequality, with probability at least $1-\delta/2$,
+$\Phi_R\le(2m/\delta)e^{\kappa R}$. On this event, for every arc, $\eta C_{R,a}\le\ln\Phi_R$, hence
+\begin{equation}\label{eq:real}
+ C_{R,a}\le R(1+\eps)\Lambda+VL/\eps .
+\end{equation}
+\emph{Step 4 (from realised to expected).} Fix an arc $a$. By (S),
+$\E[\hg_{r,a}\mid\F_{r-1}]=\ell_a(p_r)-\xi_{r,a}$. By $e^{-y}\le1-y+y^2/2$ for $y\ge0$ and (M),
+\[
+ \E[e^{-\eta\hg_{r,a}}\mid\F_{r-1}]\le1-\eta(\ell_a(p_r)-\xi_{r,a})+\tfrac12\eta^2V\ell_a(p_r)
+ \le\exp\bigl(-\eta(1-\tfrac\eps2)\ell_a(p_r)+\eta\,\xi_{r,a}\bigr).
+\]
+As $\ell_a(p_r)$ and $\xi_{r,a}$ are $\F_{r-1}$-measurable,
+$Z_r=\exp\bigl(-\eta C_{r,a}+\eta(1-\frac\eps2)\sum_{j\le r}\ell_a(p_j)-\eta\sum_{j\le r}\xi_{j,a}\bigr)$
+is a non-negative supermartingale with $Z_0=1$. By Markov, with probability at least
+$1-\delta/(2m)$, $Z_R\le2m/\delta$, that is
+\begin{equation}\label{eq:exp}
+ (1-\tfrac\eps2)\textstyle\sum_r\ell_a(p_r)\le C_{R,a}+\sum_r\xi_{r,a}+VL/\eps .
+\end{equation}
+\emph{Step 5.} By a union bound, \eqref{eq:real} and \eqref{eq:exp} for all $m$ arcs hold with
+probability at least $1-\delta$. Insert \eqref{eq:real} into \eqref{eq:exp} and divide by
+$R(1-\eps/2)$; $\sum_r\ell_a(p_r)=R\,\ell_a(\bar x)$. The simpler forms use
+$(1+\eps)/(1-\eps/2)\le(1+\eps)^2$ and $1/(1-\eps/2)\le2$ for $\eps\le1$, and
+$(1+\eps)/(1-\eps/2)\le1+2\eps$ for $\eps\le\frac12$.
+\end{proof}
+
+\begin{lemma}[When (S) and (M) hold]\label{lem:SM}
+\begin{enumerate}[label=(\roman*)]
+\item (S) holds if the tokens of the training call are independent with $\theta_{s,j}\sim P_s$ and
+ $R\mid N_s$.
+\item \emph{Fixed width and clipping.} (M) holds with $V=B=:W$, whatever the dependence between
+ tokens. $\Xi=0$ if $g_r\le W$ almost surely.
+\item \emph{Independent tokens.} Under (i), if $\|\ell(p_r)\|_\infty\le\Wb$ almost surely for all
+ $r$, then (M) holds with $V=\Wb+R/\cmin$ for every $B$. With $B=V/\eps$ and $\eps<1/e$,
+ $\;\Xi\le\Wb\,(e\eps)^{\tau}/(1-e\eps)$, where $\tau=\cmin V/(\eps R)\ge(\cmin\Wb/R+1)/\eps$.
+\item More generally, if $\mathrm{Var}(g_{r,a}\mid\F_{r-1})\le b\,R\,\ell_a(p_r)/c_a$ for some
+ $b\ge1$, then (M) holds with $V=\Wb+bR/\cmin$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+(i) $I_r$ is independent of $\F_{r-1}$ and holds $N_s/R$ tokens of each source. Hence
+$\E[g_{r,a}\mid\F_{r-1}]$ is the function
+$p\mapsto\frac R{c_a}\sum_s\frac{N_s}R\Pr_{\theta\sim P_s}[a\in O(\theta,p)]=\ell_a(p)$,
+evaluated at $p=p_r$.
+(ii) $\hg^2\le B\hg\le Bg$; take expectations and use (S).
+(iii),(iv) $\E[\hg^2]\le\E[g^2]=\ell_a(p_r)^2+\mathrm{Var}(g_{r,a})$. Given $\F_{r-1}$,
+$X=c_ag_{r,a}/R$ is a sum of independent indicators with mean $\mu=c_a\ell_a(p_r)/R$, so
+$\mathrm{Var}(g_{r,a})\le(R/c_a)^2\mu=R\ell_a(p_r)/c_a$ and
+$\E[g_{r,a}^2]\le\ell_a(p_r)(\Wb+R/\cmin)$. For the bias, clipping $g$ at $V/\eps$ is clipping $X$
+at $t=c_aV/(\eps R)\ge\tau\ge1/\eps$, and $\mu/t=\eps\ell_a(p_r)/V\le\eps$. With the Chernoff
+bound $\Pr[X\ge j]\le(e\mu/j)^j$ and $q=e\mu/t\le e\eps<1$,
+$\E[(X-t)_+]\le\sum_{j\ge t}\Pr[X\ge j]\le q^{t}/(1-q)$. Since $\frac R{c_a}\mu=\ell_a(p_r)$
+and $1/t\le\eps$,
+\[
+ \xi_{r,a}=\frac R{c_a}\,\E[(X-t)_+]\le\frac{e\,\ell_a(p_r)}{t}\cdot\frac{q^{t-1}}{1-q}
+ \le\ell_a(p_r)\,\frac{(e\eps)^t}{1-e\eps}\le\Wb\,\frac{(e\eps)^\tau}{1-e\eps}.
+\]
+\end{proof}
+
+\begin{remark}[Reading the bound]\label{rem:read}
+(a) No $\sqrt R$ martingale term appears: both concentration steps are multiplicative.
+(b) Case (ii) is the classical fixed-width statement and reproduces Theorem~1 of~\cite{survey},
+with the bias $\Xi$ that the survey omitted: clipping lowers the gains, which helps Step~3 and
+hurts Step~4.
+(c) Case (iii) is the useful one. In slice units (those of the code) the width is
+$V/R=\Wb/R+1/\cmin$: \emph{the expected largest slice load plus one copy}. The sampling noise of
+a slice, of order $\sqrt{\Wb/R}$ copies, enters only through its variance. A first-order analysis
+would need $W\ge\max g_r\approx\Wb+\sqrt{2R\Wb\ln(mR/\delta)}$. The bias is negligible, for example
+$\Xi<3\cdot10^{-6}\,\Wb$ for $\eps\le\frac14$ and $\cmin\Wb/R\ge8$.
+(d) $\Wb$ must bound the \emph{population} best-response loads along the trajectory; it is not
+observable. The statement also holds in the form ``with probability at most $\delta$, the bound
+fails although $\|\ell(p_r)\|_\infty\le\Wb$ for all $r$'' (stop the process at the first, predictable,
+violation). A worst-case $\Wb$ is $N/\cmin$; the realised width measured in the in-call study~\cite{sketch}
+was $2$--$6\,\lam$.
+(e) The proof uses the oracle only through (O) at the $R$ visited price vectors, and it needs the
+\emph{same} deterministic builder in training and planning (finding F6 of~\cite{log}).
+(f) The code's step is $\eps_{\rm code}/\max_{j<r}\|g_j\|_\infty$. In the theorem's terms this is
+$\eps=\eps_{\rm code}V/\max_j\|g_j\|_\infty\le\eps_{\rm code}$, up to the difference between the
+realised maximum and $V$. The values $0.25$--$1$ that were run lie in the theorem's range.
+\end{remark}
+
+\begin{corollary}[Realised load of the next call]\label{cor:real}
+Let $\mu$ be the right-hand side of Theorem~\ref{thm:main}. Let the next call be independent of the
+training call, with independent tokens $\theta_{s,j}\sim P_s$, and let $h$ be balanced. Then with
+probability at least $1-\delta-\delta'$ every arc load $L_a$ (copies over capacity) satisfies
+\[
+ L_a\;\le\;\mu+\sqrt{2\mu\ln(m/\delta')/\cmin}+\tfrac23\ln(m/\delta')/\cmin .
+\]
+If instead every position has marginal $P_s$ and blocks of $b$ consecutive positions of a source
+are independent of each other (arbitrary dependence inside a block), the last two terms become
+$\sqrt{2b\mu\ln(m/\delta')/\cmin}+\tfrac23b\ln(m/\delta')/\cmin$.
+\end{corollary}
+\begin{proof}
+Condition on the pool. $h(s,j)$ is a function of the index only, so
+$X_i=\mathbf 1\{a\in O(\theta_i,p_{h(i)})\}$ are independent across tokens, and by balance
+$\E[\sum_iX_i]=\sum_s\sum_r\frac{N_s}R\Pr_{P_s}[a\in O(\theta,p_r)]=c_a\ell_a(\bar x)\le c_a\mu$.
+Bernstein's inequality $\Pr[S-\E S\ge t]\le\exp(-t^2/(2(\sigma^2+\beta t/3)))$ for independent
+summands bounded by $\beta$, with $\sigma^2\le\beta\,\E S$, gives
+$t=\sqrt{2\beta c_a\mu\ln(m/\delta')}+\frac23\beta\ln(m/\delta')$; $\beta=1$ for tokens, $\beta=b$
+for blocks. A union bound over arcs and division by $c_a$ finish the proof.
+\end{proof}
+
+\begin{remark}[What (S) asks of one call, and what breaks it]\label{rem:S}
+The $R$ slices are parts of \emph{one} call, so (S) is an assumption on the dependence between
+slices: given the earlier slices, slice $r$ must still be a fresh sample.
+\begin{enumerate}[label=(\arabic*)]
+\item \emph{Exchangeable tokens, mixture form} (co-selection across the tokens of a call). If
+ the tokens are conditionally independent given a call-level variable $Z$ (prompt mix, topic),
+ add $Z$ to every $\F_r$; then (S) holds with $P:=P^Z$ and everything above holds conditionally on
+ $Z$. The pool is good for the training call's \emph{own} traffic $P^Z$. The next call has another
+ $Z'$, which enters as drift $\Delta(P^Z,P^{Z'})$ (Section~\ref{sec:drift}). No guarantee holds
+ for the mixture $\E_ZP^Z$: one call carries no information about other values of $Z$.
+\item \emph{Finite exchangeable population} (random order). Slice $r$ is then a sample without
+ replacement from the tokens not yet used. $g_r$ is unbiased for those only, and the last slices
+ are nearly determined by the past. We give no proof for this model; the random-order
+ analyses~\cite{gm} treat it.
+\item \emph{Consecutive tokens of a sequence are correlated.} Slicing by $j\bmod R$ puts neighbours
+ into consecutive slices, the most dependent arrangement, and (S) fails. In the extreme case of
+ runs of $R$ identical tokens all slices coincide and the trainer is the fixed-sample variant on
+ $N/R$ tokens (Section~\ref{sec:variants}). The proof suggests contiguous blocks of positions with
+ a gap of $\gamma$ unused positions between them: if every source's token sequence is
+ $\gamma$-dependent (parts more than $\gamma$ positions apart are independent), (S) holds exactly
+ and (M) holds with $b=2\gamma+1$ (Lemma~\ref{lem:SM}(iv)). The
+ price is that a block sees the traffic of its own positions, which matters if the call is not
+ stationary in position. Which error is smaller is an empirical question.
+\item In the planner, correlation of consecutive tokens \emph{helps} the striping: a run of $R$
+ identical tokens gets all $R$ vectors once and contributes exactly $R\,\bar x_\theta(a)$. What
+ the factor $\sqrt b$ of Corollary~\ref{cor:real} pays for is the burstiness of the demand.
+\end{enumerate}
+\end{remark}
+
+\subsection{Learned width, and the variants}\label{sec:variants}
+
+\begin{lemma}[Learned $W$, pathwise]\label{lem:learned}
+Let $g_1,\dots,g_R\in\mathbb R^A_{\ge0}$ be arbitrary and run the code's rule: $C_r=\sum_{j\le r}g_j$,
+$W_r=\max(1,\max_{j\le r}\|g_j\|_\infty)$, $p_1$ uniform, $p_{r+1}\propto\exp(\eps C_r/W_r)$. Let
+$b_1=1$, $b_r=W_r/W_{r-1}\ge1$ for $r\ge2$, and $\varphi(y)=(e^y-1)/y$. Then
+\[
+ \max_aC_{R,a}\;\le\;\sum_{r=1}^R\varphi(\eps b_r)\,p_r\cdot g_r+\frac{W_R\ln m}\eps .
+\]
+\end{lemma}
+\begin{proof}
+Put $\eta_1=\eta_2=\eps/W_1$ and $\eta_r=\eps/W_{r-1}$ for $r\ge2$; then $p_r\propto e^{\eta_rC_{r-1}}$
+for all $r$ ($p_1$ is uniform for any $\eta_1$), $\eta_r$ is non-increasing and
+$\eta_rg_{r,a}\le\eps b_r$. Let $\Psi_r(\eta)=\frac1\eta\ln\bigl(\frac1m\sum_ae^{\eta C_{r,a}}\bigr)$.
+(1) $\Psi_r(\eta)$ is non-decreasing in $\eta$ (power means), so $\Psi_r(\eta_{r+1})\le\Psi_r(\eta_r)$.
+(2) $\Psi_r(\eta_r)-\Psi_{r-1}(\eta_r)=\frac1{\eta_r}\ln\sum_ap_{r,a}e^{\eta_rg_{r,a}}
+\le\varphi(\eps b_r)\,p_r\cdot g_r$, by $e^y\le1+\varphi(c)y$ on $[0,c]$ and $\ln(1+y)\le y$.
+(3) $\Psi_0=0$ and $\max_aC_{R,a}\le\Psi_R(\eta_R)+\ln m/\eta_R$. Sum (1) and (2) over $r$.
+\end{proof}
+
+\paragraph{Deterministic gains.} If every round sees the same token set $\mathcal S$ (the
+fixed-sample variant with $\mathcal S$ a $1/s$ sample, gains scaled by $s$; or in-call rounds on
+the call itself), then $p_r\cdot g_r\le\rho\hat\lambda$ for every $r$, where $\hat\lambda$ is the
+(scaled) LP optimum of $\mathcal S$, and Lemma~\ref{lem:learned} gives for the pool's loads
+\emph{on $\mathcal S$}
+\[
+ \max_a\tfrac1RC_{R,a}\le\bar\varphi\,\rho\hat\lambda+W_R\ln m/(\eps R),\qquad
+ \bar\varphi=\tfrac1R\textstyle\sum_r\varphi(\eps b_r).
+\]
+A round without a new maximum has $b_r=1$; one that raises the maximum by a factor $b$ costs
+$\varphi(\eps b)$ instead of $\varphi(\eps)$ in that round only. This settles, for deterministic
+gains, the item left open in~\cite{sketch}.
+
+\paragraph{Stochastic gains.} Here the learned width breaks the proof of Theorem~\ref{thm:main} in
+two places: a gain can exceed the current $W_{r-1}$ (the bound of Step~1 fails in exactly the
+rounds that matter), and $b_r$ is not $\F_{r-1}$-measurable, so Step~2 cannot be taken inside the
+potential. The pathwise lemma still holds, but bounding $\sum_r\varphi(\eps b_r)p_r\cdot g_r$ by
+$R\Lambda$ then needs a separate martingale inequality (Freedman's~\cite{freedman}), which costs an
+extra term of order $\sqrt{V\Lambda\ln(1/\delta)/R}$ in the average and still needs bounded $b_r$.
+Doubling with restarts wastes the slices already used, because a slice that triggered a restart
+cannot be reused without selection bias. The clean fix is the one of Section~\ref{sec:alg}: take $V$
+from the \emph{previous} training run (it is independent of the current training call), and clip.
+
+\paragraph{Fixed-sample variant} (\texttt{split=0}, stride $s$). The display above bounds the
+optimisation error on the sample, and by Proposition~\ref{prop:fluid}(c) applied to the sample,
+$|\hat\lambda-\lam_P|\le\sqrt{2s\lam_P\ln(m/\delta)/\cmin}+\dots$ What is \emph{not} bounded is the
+gap between the pool's loads on the sample and on the population: every $p_r$ with $r\ge2$ depends
+on the sample, and uniform convergence over price-induced policies needs $\lam\gtrsim m\log(\cdot)$,
+which fails here (\cite{survey} \S2.5). The tokens outside the sample are a free hold-out set:
+on them Corollary~\ref{cor:real} applies to the pool as it is.
+
+\paragraph{Hindsight variant} (\texttt{same=1}). The pool depends on the call it is used on, so the
+independence used in Corollary~\ref{cor:real} is lost and with a fixed hash nothing is proven.
+Two provable forms exist. With full-batch rounds and private randomness per token it is the in-call
+algorithm of~\cite{sketch}. With slices, if token $i$ is planned under the vector of its own slice,
+the deployed routing is the trainer's routing and \eqref{eq:real} bounds the \emph{realised} load
+directly by $(1+\eps)\rho\lam_P+V\ln(m/\delta)/(\eps R)$ (plus clipped excess), with no drift and no
+rounding term. This is the classical online algorithm with $R$ price updates
+(cf.~\cite{gm,ad}); it needs $R$ sequential price updates inside the call, which the latency
+budget excludes. It is a benchmark for the cost of drift, not a deployable variant.
+
+%======================================================================
+\section{Drift and staleness}\label{sec:drift}
+%======================================================================
+
+For two traffic families on the same sources define
+$\Delta(P,P')=\sup_x\|\ell^{P'}(x)-\ell^P(x)\|_\infty$, the supremum over all policies. It is a
+pseudo-metric, and $\Delta(P,P')\le\max_a\frac1{c_a}\sum_sN_s\,\mathrm{TV}(P_s,P'_s)$.
+
+\begin{theorem}[Drift]\label{thm:drift}
+Let the pool be trained under $P$ as in Theorem~\ref{thm:main}, with bound $\mu$, and let the next
+call have independent tokens from $P'$. Then, on the event of Theorem~\ref{thm:main},
+\[
+ \max_a\ell^{P'}_a(\bar x)\le\mu+\Delta(P,P')\le(1+\eps)^2\rho\,\lam_{P'}
+ +\frac{4V\ln(2m/\delta)}{\eps R}+2\,\Xi+\bigl(1+(1+\eps)^2\rho\bigr)\Delta(P,P'),
+\]
+and Corollary~\ref{cor:real} holds with $\mu+\Delta(P,P')$ in place of $\mu$.
+\end{theorem}
+\begin{proof}
+$\bar x$ is a fixed policy, so $\ell^{P'}_a(\bar x)\le\ell^P_a(\bar x)+\Delta$. If $x'$ is optimal
+for $P'$, then $\lam_P\le\max_a\ell^P_a(x')\le\lam_{P'}+\Delta$.
+\end{proof}
+
+\noindent\emph{Remarks.}
+(a) For the first inequality the supremum over the $R$ best-response policies of the pool
+suffices, which can be far smaller than the total-variation bound. Neither is observable before
+the call.
+(b) \emph{Staleness.} A pool retrained every $q$ calls is used under $P_t$ while trained under
+$P_{t-j}$, $j\le q$. By the triangle inequality the drift term is at most
+$\sum_{i<j}\Delta(P_{t-i-1},P_{t-i})$: linear in the age in the worst case, and nothing else changes.
+The first call uses a pool trained on uniform tokens; its cost is $\Delta(P_{\rm unif},P)$ (measured:
+$2.08\times$ on the first call, F9 of~\cite{log}).
+(c) Pooling the tokens of the last $q$ calls allows $q$ times more rounds at the same slice size
+(the term $V/R$ falls) but trains for the mixture of $P_{t-q},\dots,P_{t-1}$ (the drift term
+grows). This is the usual variance--variation trade-off (\cite{survey} \S3.3; not re-derived).
+(d) A loss proportional to $\Delta$ is unavoidable for any policy fixed before the call. On the
+directed version of $\mathsf A_2$ let $\beta N$ tokens ($\beta\le1$) whose only route is the arc
+$u_1\to t$ be present under $P'$ and absent under $P$, so $\Delta=\beta N$. A fixed split of the
+$N$ tokens of type $(s,\{t\})$ loses at least $\frac{\beta}{2+\beta}\cdot\frac N2\ge\Delta/6$
+against the optimum of one of the two states.
+(e) In the mixture model of Remark~\ref{rem:S}(1), call-to-call variation of $Z$ is drift. The gap
+between T and its hindsight variant measures $\Delta$ plus the fixed-hash effect.
+
+%======================================================================
+\section{Sample size and the choice of \texorpdfstring{$R$}{R}}\label{sec:size}
+%======================================================================
+
+In Theorem~\ref{thm:main} with Lemma~\ref{lem:SM}(iii), writing $\omega=\Wb/\lam_P$, the additive
+term and its minimum over $\eps\le\frac12$ are
+\[
+ \frac{8\ln(2m/\delta)}{3\,\eps}\Bigl(\frac{\omega\lam_P}{R}+\frac1{\cmin}\Bigr),\qquad
+ \text{excess over }\rho\lam_P\;\approx\;4.6\,\sqrt{\rho\,\lam_P\ln(2m/\delta)
+ \bigl(\omega\lam_P/R+1/\cmin\bigr)} .
+\]
+\begin{itemize}
+\item \emph{Short slices are almost free.} A slice of $N/R$ tokens adds $R/\cmin$ to a width of
+ $\omega\lam_P$: $0.5\%$ at $R=32$, $\lam_P=3000$, $\omega=2$ (a first-order analysis would add
+ $39\%$). This matches the measurement that sample-split training is as good as $R$ full rounds on
+ a quarter of the call (F9).
+\item \emph{More rounds always help the bound}, until $R\approx\cmin\,\omega\lam_P$, where a slice's
+ largest expected load is one copy and the term saturates at
+ $\frac83\ln(2m/\delta)/(\eps\,\cmin)$ copies. That limit is the per-request regime of online
+ packing, where $\lam\gtrsim\ln m/\eps^2$ suffices~\cite{gm,ad}.
+\item \emph{A principled $R$.} By the bound, $R=\min\{N_s,\ \cmin\omega\lam_P,\ \text{the planner's
+ table budget}\}$; to certify $(1+\gamma)\rho$ it needs roughly
+ $R\ge21\,\omega\ln(2m/\delta)/(\rho\gamma^2)$ and
+ $\cmin\lam_P\ge21\ln(2m/\delta)/(\rho\gamma^2)$. The theory gives \emph{no} support for
+ $R=16$--$32$. A pool cannot be thinned either: an equal-weight average over \emph{all} rounds is
+ what the potential controls, and the measured $1.82$ for every second vector of a trajectory
+ (period-two alternation, F8) shows that a subset can be far worse. Sparse mixtures of
+ $O(\ln m/\gamma^2)$ columns exist in general~\cite{ly}; finding one needs a restricted master or
+ a held-out check, not a rule of thumb.
+\end{itemize}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+$R$ & 32 & 256 & 2048 & 16384 & $\infty$ \\
+\midrule
+$\lam_P=3000$: bound$/\lam_P$ at $\eps=0.5$ & 5.33 & 2.43 & 2.07 & 2.02 & 2.02 \\
+$\lam_P=3000$: minimum over $\eps$ (minimiser) & 5.25 (0.59) & 2.16 (0.28) & 1.42 (0.12) & 1.24 (0.08) & 1.21 (0.06) \\
+$\lam_P=30000$: minimum over $\eps$ (minimiser) & 5.24 (0.59) & 2.14 (0.27) & 1.37 (0.11) & 1.14 (0.04) & 1.06 (0.02) \\
+\bottomrule
+\end{tabular}
+\caption{Theorem~\ref{thm:main}, sharper form, with $V=\omega\lam_P+R$, $\omega=2$, $\rho=1$,
+$\cmin=1$, $m=512$, $\delta=0.05$, $\Xi=0$. $R>N_s$ needs the tokens of several calls. On a toy
+instance (24 arcs, exact path oracle, $R=16$--$64$) the pool was $1.07$--$1.09\,\lam_P$ where the
+bound gives $6$--$12\,\lam_P$; the two supermartingale inequalities were checked by simulation.}
+\label{tab:num}
+\end{table}
+
+\paragraph{Against the measurements.}
+(1) $R=8$ worse, $16\approx32$: the direction of the $\omega/R$ term; the saturation at $16$ is
+not predicted.
+(2) $\eps\in[0.25,1]$ makes no difference: \emph{not explained}. The bound has an interior optimum in
+$\eps$ and is too loose to say anything at $R=32$.
+(3) Training on $\frac1{16}$, $\frac14$, all of the previous call gives $1.32$, $1.28$, $1.18$.
+These runs are the \emph{fixed-sample} variant, to which Theorem~\ref{thm:main} does not apply. The
+only provable part is that the sample's LP optimum deviates by
+$\sqrt{2s\ln(m/\delta)/\lam_P}$: $8\%$, $16\%$, $31\%$ for $s=1,4,16$ at an illustrative
+$\lam_P=3000$. The sign
+agrees (the pool overfits a small sample); the shape does not: the measured steps are $+10$ and
+$+4$ points, a $\sqrt s$ law predicts $+8$ and $+16$. The fitted pool generalises better than the
+noise level of its sample suggests, and we have no theorem for that.
+(4) The remaining $1.1$--$1.2$ on full data contains the next call's own noise
+(Corollary~\ref{cor:real}: $5$--$9\%$ for $\lam_P$ between $10^4$ and $3000$), drift, and the
+oracle; the theorem cannot separate them, the hindsight variant and the certificate can.
+
+%======================================================================
+\section{The oracle}\label{sec:oracle}
+%======================================================================
+
+Here the graph is bidirected with $c_{uv}=c_{vu}$. Write $w_a=p_a/c_a>0$ for the (asymmetric)
+price of an arc, $w(T)$ for the price of a tree, $T^*$ for a cheapest tree of the token $(s,D)$,
+$\ell=|D|+1\le k+1$ for its number of terminals, $d_w$ for directed cheapest-path distances, and
+$w^{\max}_{\{u,v\}}=\max(w_{uv},w_{vu})$. $\mathrm{St}(\cdot)$ is the undirected Steiner optimum
+of the token under symmetric weights. The per-token problem is the directed Steiner tree problem:
+pricing reverse arcs prohibitively embeds any digraph. For general $k$ it is hard to approximate
+within $\log^{2-\epsilon}k$~\cite{hk}; for $k\le8$ the exact dynamic programme~\cite{dw} is
+polynomial but too slow for the planner, and is used offline.
+
+\begin{proposition}[Nearest-destination-first greedy, TM~\cite{tm}; \texttt{pg\_plan} mode 0]
+\label{prop:tm}
+For every $p>0$ the tree $T$ built on \emph{directed} distances satisfies
+\begin{enumerate}[label=(\roman*)]
+\item $w(T)\le2(1-\frac1\ell)\,\mathrm{St}(w^{\max})$;
+\item $w(T)\le\min\{k,\ 2(1-\frac1\ell)\alpha\}\cdot w(T^*)$, where
+ $\alpha=\max_{\{u,v\}}\max(w_{uv}/w_{vu},\,w_{vu}/w_{uv})$ is the asymmetry of the prices; the
+ factor $k$ is attained in the limit of strongly asymmetric prices;
+\item in aggregate, $\sum_iw(T_i)\le4(1-\frac1{k+1})\,Q(p)\,\lam$ with
+ $Q(p)=\sum_{\{u,v\}}\max(p_{uv},p_{vu})\in[\frac12,1]$, for a call and for the population.
+ So TM is $\rho$-good with $\rho=4(1-\frac1{k+1})Q(p)<4$, and
+ $\sum_iw(T_i)/\bigl(4(1-\frac1{k+1})Q(p)\bigr)$ is a certified lower bound on $\lam$.
+\end{enumerate}
+The polish pass only lowers $w(T)$, so (i)--(iii) hold for TM+polish.
+\end{proposition}
+\begin{proof}
+(i) Let $S_0=\{s\}\subset S_1\subset\dots\subset S_J$ be the sets of terminals in the tree after
+each step, and $\kappa_j$ the price added in step $j$. The step attaches the remaining destination
+nearest to the tree along a cheapest path, so $\kappa_j\le d_w(u,v)$ for all terminals
+$u\in S_{j-1}$, $v\notin S_{j-1}$. Let $d^{\max}$ be the shortest-path metric of the undirected
+graph under $w^{\max}$. An undirected path can be walked in either direction at a price of at most
+its $w^{\max}$-length, so $\kappa_j\le\min\{d^{\max}(u,v):u\in S_{j-1},v\notin S_{j-1}\}$. Let
+$\mathcal Q$ be a minimum spanning tree of the terminals under $d^{\max}$. Any $q$ of the nested
+cuts split the terminals into $q+1$ non-empty classes, and the connected $\mathcal Q$ has at least
+$q$ edges between different classes, each crossing one of these cuts. By Hall's theorem the steps
+can be matched to distinct edges $f_j\in\mathcal Q$ with $f_j$ crossing the cut of step $j$, hence
+$w(T)\le\sum_j\kappa_j\le d^{\max}(\mathcal Q)$. Finally $d^{\max}(\mathcal Q)\le2(1-\frac1\ell)
+\mathrm{St}(w^{\max})$: double an optimal Steiner tree, walk its Euler tour, cut it at the $\ell$
+terminals and drop the longest of the $\ell$ segments.
+(ii) An out-arborescence uses a link in one direction only, so $\mathrm{St}(w^{\max})\le
+w^{\max}(T^*)\le\alpha\,w(T^*)$. Also $\kappa_j\le d_w(s,v)\le w(T^*)$ for the destination $v$
+attached in step $j$. For tightness take arcs $s\to h$ of price $1$, $h\to v_i$ of price $\zeta$,
+$s\to v_i$ of price $1-\zeta$ ($i\le k$) and all reverse arcs of price $M\gg1$ (up to
+normalisation): TM takes the $k$ direct arcs, of price $k(1-\zeta)$; the optimum is $1+k\zeta$.
+(iii) For any routing $x$ with maximum relative load $\lambda$, both arcs of a link carry at most
+$\lambda c$, so with $q_e=\max(p_{uv},p_{vu})$:
+$2\lambda Q(p)\ge\sum_eq_e(\ell_{uv}+\ell_{vu})=\sum_i\sum_Tx_{iT}w^{\max}(T)\ge
+\sum_i\mathrm{St}_i(w^{\max})$. Combine with (i).
+\end{proof}
+
+\begin{proposition}[Lookahead greedy, LG; \texttt{pg\_plan\_lg}, with or without safe-first and
+polish]\label{prop:lg}
+For every $p>0$, $w(T^{\rm LG})\le\sum_{v\in D}d_w(s,v)\le k\,w(T^*)$, and the factor $k$ is
+attained in the limit. In aggregate $\sum_iw(T_i^{\rm LG})\le\lam_{\rm uni}\le k\lam$, where
+$\lam_{\rm uni}$ is the optimum when every destination is served by its own path.
+\end{proposition}
+\begin{proof}
+LG descends on $\Phi=w(\text{tree so far})+\sum_{v\text{ remaining}}d_w(\text{tree},v)$. Attaching
+any remaining $v$ along its cheapest path through its last arc has step value $0$ minus
+non-negative gains; the code takes the step of smallest value, or under safe-first a step with
+price equal to $d_w(\text{tree},v)$; the true decrease of $\Phi$ is at least the computed one
+because all new tree nodes are used to refresh the distances. So $\Phi$ never increases, from
+$\Phi_0=\sum_vd_w(s,v)$ to $w(T^{\rm LG})$. Tightness: subdivide the arcs $h\to v_i$ of the
+previous example by a relay; then no in-neighbour of a destination is a hub, the lookahead sees no
+gain and LG takes the $k$ direct arcs. The aggregate bound is weak duality for unicast routing.
+\end{proof}
+
+\paragraph{What this says about the claim ``the fast oracle is 4-good''~\cite{sketch,survey}.}
+(1) The claim is correct in the sense of Definition~\ref{def:good} (aggregate price against
+$\lam$) and holds for asymmetric prices. The symmetrisation is of \emph{prices} ($z=w_{uv}+w_{vu}$);
+the second factor $2$ comes from \emph{loads} (the two arcs of a link each carry at most $\lambda
+c$) and needs symmetric capacities. Proposition~\ref{prop:tm}(iii) sharpens the constant to
+$4(1-\frac1{k+1})Q(p)$, about $2$ for nearly symmetric prices, and shows that the builder need not
+symmetrise: plain directed TM has the property.
+(2) It is \emph{not} a per-token statement. With asymmetric prices the per-token ratio of TM, and
+of symmetrised KMB~\cite{kmb}, grows with $\alpha$; the worst case of both greedy builders is
+exactly $k$.
+(3) It does not cover the builder that MoX-T deploys. For LG we can prove only the factor $k$,
+neither the aggregate $4$ nor, even for symmetric prices, the factor $2(1-\frac1\ell)$. Evidence,
+not proof: on about 3000 random toy instances ($n\le9$, $k\le4$, log-normal asymmetric prices) run through
+the project's library, every inequality above held, LG+polish stayed below $0.84$ times the bound
+(i), its worst per-token ratio was $1.44$ (TM: $1.93$), and both examples reached $0.98k$.
+
+\paragraph{Best of several builders.} Let each token take the cheaper of the TM and the LG+polish
+tree under its own price vector. This is a deterministic oracle, it inherits
+Proposition~\ref{prop:tm} and Proposition~\ref{prop:lg}, and it costs one extra TM build
+(about $0.5\,\mu$s on $4$--$5\,\mu$s). It must be used in training and planning alike.
+
+\paragraph{The a-posteriori route.} No worst-case $\rho$ near $1$ is available, so near-optimality
+of a routing is certified per call, offline: for the realised call $\mathcal D$ and any price
+vector $p$ (the pool's vectors are natural candidates),
+\[
+ \frac{\max_aL_a}{\max\{D_{\mathcal D}(p),\ \text{in-degree floor}\}}\;\ge\;
+ \frac{\max_aL_a}{\lam(\mathcal D)}\;\ge\;\frac{\max_aL_a}{\mathrm{OPT}(\mathcal D)},
+\]
+with $D_{\mathcal D}(p)$ from the exact oracle. This is the ``LB'' of the measurements. It needs
+no assumption on traffic, oracle, $W$ or $R$. The ratio $p_r\cdot g_r/D_{I_r}(p_r)$ on the training
+slices estimates the $\rho$ that enters (O); it is an estimate, not a certificate.
+
+%======================================================================
+\section{Lower bounds and limits}\label{sec:lower}
+%======================================================================
+
+\begin{enumerate}[label=\textbf{L\arabic*.},leftmargin=2.4em]
+\item \textbf{Demand noise is unavoidable for every algorithm, relative to $\lam_P$.} Star with
+ centre $s$ and leaves $t_1,\dots,t_n$; $N$ tokens at $s$, destination uniform. Then $\lam_P=N/n$
+ and every routing puts on arc $s\to t_j$ exactly the tokens for $t_j$. By Raab and
+ Steger~\cite{rs} (Theorem~1; \emph{read}), for $n\log n\ll N\le n\,\mathrm{polylog}(n)$ the
+ maximum exceeds $N/n+\alpha\sqrt{2(N/n)\ln n}$ with probability $1-o(1)$ for every $\alpha<1$ (and
+ similarly for larger $N$). So the term $\sqrt{2\mu\ln m}$ of Corollary~\ref{cor:real} is tight
+ in its leading constant against the fluid benchmark.
+\item \textbf{Private randomisation costs the same again; striping does not.} On $\mathsf A_d$,
+ if every token draws its route independently and uniformly (a private random pool index, or one
+ price vector with uniform ties), the loads are One-Choice loads, and the gap to the mean
+ exceeds $\frac1{10}\sqrt{(N/d)\ln d}$ with probability $1-d^{-2}$ for $N>d\ln d$ (Los and
+ Sauerwald~\cite{ls}, Observation~5.1; their Theorem~5.2 gives the same order, for loads
+ accumulated over two batches, when the allocation vector is chosen adaptively per batch;
+ \emph{both read}). The balanced hash has gap $0$ on this instance. These results do \emph{not}
+ cover index-striped policies; the survey's sentence that $\Omega(\sqrt{\lambda\ln m})$ holds ``for
+ any policy frozen within the call'' is too strong.
+\item \textbf{What is true for every frozen policy} (own, elementary). If a token's tree is a
+ function of its type, its index and state fixed before the call, and types are independent, then
+ $\mathrm{Var}(c_aL_a)=\sum_iq_{i,a}(1-q_{i,a})$ with $q_{i,a}$ the probability that token $i$
+ uses $a$. A standard deviation of order $\sqrt{\lambda}$ per arc remains wherever no token uses the
+ arc with probability near $1$. We do not prove the factor $\sqrt{\ln m}$ for striped policies.
+\item \textbf{Number of price vectors.} Proposition~\ref{prop:size}: $R\ge d/(1+\eps)$ on $\mathsf
+ A_d$. Klein and Young~\cite{ky} (\emph{abstract read}): on random $0/1$ packing instances of width
+ $\omega$ every Dantzig--Wolfe-type algorithm needs $\Omega(\omega\log m/\eps^2)$ oracle iterations
+ for a $(1+\eps)$-approximation, which matches the $\omega/R$ term of Theorem~\ref{thm:main}.
+ Whether those instances embed into multicast routing on our graphs is open; we do not claim it.
+ That $R=16$--$32$ suffices in practice is an empirical property of type-diverse traffic.
+\item \textbf{Why in-call rounds are not needed, and what they could still buy.} Under
+ stationarity the LP to be solved is the fluid LP, the same in every call, so the
+ $\Omega(\omega\log m/\eps^2)$ rounds can be run between calls on the tokens of earlier calls.
+ What a frozen policy cannot do is react to the realised call. By L1 and
+ Proposition~\ref{prop:fluid}(c) that is worth at most the order of the $\sqrt{\lambda\ln m}$
+ terms ($5$--$9\%$ here), plus the drift $\Delta$. Removing it needs load feedback inside the call,
+ e.g.\ adaptive parallel load balancing with $\log^*n+O(1)$ rounds~\cite{lw} (\emph{abstract read};
+ not adapted to trees).
+\end{enumerate}
+
+%======================================================================
+\section{What is and is not claimed}\label{sec:claims}
+%======================================================================
+
+\noindent\fbox{\begin{minipage}{0.975\linewidth}\small
+\textbf{Claimed (proved here).}
+(1) Propositions \ref{prop:fluid}--\ref{prop:size}: duality, the fluid LP as benchmark, the
+factors $d$, $\frac32$, $\frac43$ for single-response rules, $R\ge d/(1+\eps)$.
+(2) Theorem~\ref{thm:main} with Lemma~\ref{lem:SM}: for the trainer with a width fixed in advance
+and clipped gains, independent (or conditionally independent) tokens and a $\rho$-good builder,
+the pool's expected loads are at most $(1+\eps)^2\rho\lam_P+4V\ln(2m/\delta)/(\eps R)+2\Xi$,
+$V=\Wb+R/\cmin$.
+(3) Corollary~\ref{cor:real}, Theorem~\ref{thm:drift}: the realised load, also for block-dependent
+tokens and under drift.
+(4) Lemma~\ref{lem:learned}: the learned width is harmless for deterministic gains.
+(5) Propositions \ref{prop:tm}, \ref{prop:lg}: TM is $4(1-\frac1{k+1})Q(p)$-good in aggregate;
+both greedy builders are exactly $k$-approximate per token in the worst case.
+
+\smallskip
+\textbf{Not claimed.}
+(a) Any guarantee at $R=16$--$32$: the bound is vacuous there (Table~\ref{tab:num}). A small or
+thinned pool is justified by measurement and by the per-call certificate only.
+(b) The code as it runs: learned $W$ with stochastic gains, no clipping, LG+polish as oracle
+(only $\rho\le k$), slices by $j\bmod R$ on sequence-correlated tokens (unbiasedness unproven).
+(c) The fixed-sample and hindsight variants beyond their optimisation error; the measured trend in
+the sample size; the insensitivity to $\eps$.
+(d) A $\sqrt{\ln m}$ noise lower bound for striped policies; Klein--Young-type instances in our
+graphs; the supremum of the uniform-tie factor (at least $1.58$, numerical).
+(e) Anything about the integral optimum beyond $\lam(\mathcal D)\le\mathrm{OPT}(\mathcal D)$.
+
+\smallskip
+\textbf{Corrections to the survey~\cite{survey}.}
+Thm.~1: valid for almost surely bounded gains; with clipping a bias $\Xi$ appears (its remark
+``clipping only lowers them'' is wrong for Step~4).
+\S3.2: the noise of a tagged group or slice does not inflate $W$ by $\approx4\sqrt{\lambda R}$; only
+$+R/\cmin$ is needed.
+\S2.7: the $\frac43$ example needs a directed graph or strictly positive prices
+(Remark~\ref{rem:scope}).
+\S5.1/\S6.3: the frozen-policy noise bound holds for private randomisation, not for striping (L2).
+\S6.1 A$'$: ``the Theorem~1 guarantee after one call'' holds for (conditionally) independent slices
+and for the training call's own traffic, hence plus drift; and the limit $R\lesssim\lambda/\ln m$
+is replaced by $R\approx\cmin\Wb$.
+Oracle: ``4-good'' is an aggregate property, not per token, and is not known for LG.
+\end{minipage}}
+
+\paragraph{Comparison with the earlier heuristic} (MoX V5.5: per-source counters, link costs
+trained offline). It is \emph{not} excluded by Proposition~\ref{prop:single}: its counters weight
+every choice by cost times the source's own count, which realises unequal splits, that is, primal
+information kept as per-source state. What it lacks is any link between its cost vector and the
+traffic. The costs are fitted to uniform traffic; a counter sees one source only, so sources do not
+coordinate; and for its multiplicative cost update we know no fixed-point or regret statement. So
+there is no bound against $\lam_P$ even for stationary traffic, and Proposition~\ref{prop:cs} shows
+what would have to be learned. Measured: $1.45$--$2.2\times$ the certified bound where T has
+$1.1$--$1.3\times$. In its favour: counters round the source's own tokens deterministically (no
+$\sqrt\lambda$ term for that part), and it has no start-up call.
+
+\paragraph{What the proofs ask of the algorithm} (in order of importance).
+\begin{enumerate}
+\item \emph{Width.} Replace the running maximum by a width fixed before the training call,
+ $V=\widehat W+R/\cmin$ in full-call units ($\widehat W/R+1/\cmin$ in slice units), with
+ $\widehat W$ the largest best-response load of the previous run times a safety factor, and clip
+ gains at $V/\eps$. Report how often the clip is active.
+\item \emph{Slices.} Keep disjoint slices (never the same sample twice), with $R\mid N_s$ and a
+ balanced hash. For sequence-correlated tokens, cut slices so that tokens of different slices
+ are far apart (contiguous blocks with a gap, or whole sequences), and check against the
+ current $j\bmod R$ slices. Use every vector of the trajectory with equal weight.
+\item \emph{Oracle and certificate.} Train and plan with the same deterministic builder; use the
+ best of (TM, LG+polish) if a worst-case constant is wanted; report the exact-oracle dual bound
+ of every evaluated call, and the hold-out or hindsight gap as the measure of drift.
+\end{enumerate}
+
+\small
+\begin{thebibliography}{99}\setlength{\itemsep}{0pt}
+\bibitem{log} Project log, \texttt{mox\_next/RESEARCH-DESIGN.md}, findings F1--F9 (measurements
+ quoted here).
+\bibitem{survey} \texttt{mox\_next/notes/theory\_survey.md}. Its derived statements were re-derived
+ here; where we cite a section without re-derivation this is said.
+\bibitem{sketch} \texttt{round\_allreduce/docs/theory/ra\_steiner\_proof\_sketch.tex} (in-call
+ sketch; notation).
+\bibitem{ahk} S.~Arora, E.~Hazan, S.~Kale. The multiplicative weights update method: a
+ meta-algorithm and applications. \emph{Theory of Computing} 8:121--164, 2012. [Bibliographic data
+ verified. The potential argument is reproduced in full, not cited.]
+\bibitem{ky} P.~Klein, N.~Young. On the number of iterations for Dantzig--Wolfe optimization and
+ packing-covering approximation algorithms. \emph{SIAM J.\ Comput.} 44(4):1154--1172, 2015;
+ arXiv:cs/0205046. [Abstract read; theorem numbers not checked.]
+\bibitem{rs} M.~Raab, A.~Steger. ``Balls into bins'' -- a simple and tight analysis. \emph{RANDOM
+ 1998}, LNCS 1518. [Theorem~1 read in the authors' copy.]
+\bibitem{ls} D.~Los, T.~Sauerwald. Balanced allocations in batches: the tower of two choices.
+ \emph{SPAA 2023}; arXiv:2302.04399. [Observation~5.1 and Theorem~5.2 read.]
+\bibitem{lw} C.~Lenzen, R.~Wattenhofer. Tight bounds for parallel randomized load balancing.
+ \emph{STOC 2011}; arXiv:1102.5425. [Abstract read.]
+\bibitem{gm} A.~Gupta, M.~Molinaro. How the experts algorithm can help solve LPs online.
+ \emph{ESA 2014}; arXiv:1407.5298. [Abstract read; the load-balancing theorem as quoted
+ in~\cite{survey}, not re-read.]
+\bibitem{ad} S.~Agrawal, N.~Devanur. Fast algorithms for online stochastic convex programming.
+ \emph{SODA 2015}; arXiv:1410.7596. [Abstract read; details as in~\cite{survey}, not re-read.]
+\bibitem{ly} R.~Lipton, N.~Young. Simple strategies for large zero-sum games with applications to
+ complexity theory. \emph{STOC 1994}; arXiv:cs/0205035. I.~Alth\"ofer, \emph{Linear Algebra Appl.}
+ 199, 1994. [Verified through secondary sources only.]
+\bibitem{tm} H.~Takahashi, A.~Matsuyama. An approximate solution for the Steiner problem in
+ graphs. \emph{Math.\ Japonica} 24(6):573--577, 1980. [Bibliographic data and ratio $2$ verified
+ through secondary sources; the bound used is proved here.]
+\bibitem{kmb} L.~Kou, G.~Markowsky, L.~Berman. A fast algorithm for Steiner trees. \emph{Acta
+ Informatica} 15:141--145, 1981. [Ratio $2(1-1/\ell)$ verified through the abstract.]
+\bibitem{hk} E.~Halperin, R.~Krauthgamer. Polylogarithmic inapproximability. \emph{STOC 2003}.
+ [Verified through secondary sources.]
+\bibitem{dw} S.~Dreyfus, R.~Wagner. The Steiner problem in graphs. \emph{Networks} 1:195--207,
+ 1971. [Not verified; standard.]
+\bibitem{freedman} D.~Freedman. On tail probabilities for martingales. \emph{Ann.\ Probab.}
+ 3(1):100--118, 1975. [Not verified; standard. Not used in a proof.]
+\end{thebibliography}
+\end{document}

@@ -30,7 +30,7 @@ ORACLES = {"greedy": lambda g, th: lab.Greedy(g, th), "tm": lambda g, th: lab.Gr
            "hl": lambda g, th: lab.Hop(g, th), "hl0": lambda g, th: lab.Hop(g, th, theta=-1.0),
            "hlh": lambda g, th: lab.Hop(g, th, gamma=0.5),
            "exact": lambda g, th: lab.Exact(g, th)}
-REGISTRY = {"B": M.Pool, "Q": M.Quantal, "T": M.Trained}
+REGISTRY = {"B": M.Pool, "Q": M.Quantal, "T": M.Trained, "W": M.Waves, "G": M.GWaves}
 
 
 def parse_value(v):
@@ -76,6 +76,14 @@ def make_methods(specs, g, inst, threads):
             out.append(M.MoXFixed(g, mox, prior, "mox") if head == "mox"
                        else M.MoXUpdated(g, mox, prior, float(head[4:]), head))
         else:
+            if head == "MW":     # MoX-T with in-call waves: hop-lookahead planner, 32 sample-split rounds
+                head = "W"
+                for k_, v_ in (("train", "hl"), ("plan", "hl"), ("R", 32), ("split", 1)):
+                    kw.setdefault(k_, v_)
+            if head == "MG":     # MoX-T with in-call all-reduce waves
+                head = "G"
+                for k_, v_ in (("train", "sfn"), ("plan", "sfn"), ("R", 32), ("split", 1)):
+                    kw.setdefault(k_, v_)
             if head == "MT":     # MoX-T defaults: safe-first lookahead greedy, 32 sample-split rounds
                 head = "T"
                 for k_, v_ in (("train", "sfn"), ("plan", "sfn"), ("R", 32), ("split", 1)):
@@ -88,7 +96,13 @@ def make_methods(specs, g, inst, threads):
                 kw.pop("theta", None)
             for key in ("oracle", "deploy", "train", "plan"):
                 if key in kw:
-                    kw[key] = ORACLES[kw[key]](g, threads)
+                    nm = str(kw[key])
+                    if nm.startswith("sfq"):      # sfq<delta>: safe-first lookahead greedy, prices rounded to e^delta
+                        kw[key] = lab.Greedy(g, threads, mode=2, safe_first=1.3, quant=float(nm[3:]))
+                    elif nm.startswith("sfb"):      # sfb<beta>: safe-first lookahead greedy with soft-min step choice
+                        kw[key] = lab.Greedy(g, threads, mode=2, safe_first=1.3, beta=float(nm[3:]))
+                    else:
+                        kw[key] = ORACLES[nm](g, threads)
             out.append(REGISTRY[head](g=g, inst=inst, name=label, **kw))
     return out
 
