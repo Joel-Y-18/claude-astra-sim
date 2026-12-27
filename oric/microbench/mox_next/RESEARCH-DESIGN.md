@@ -444,7 +444,7 @@ load ÷ certified LB = max(floor, exact-oracle LP dual); `suite_topo.sh`):
 | Traffic | floor | certified LB | flat | **MoX-T** | MoX-T, 32 full rounds |
 |---|---|---|---|---|---|
 | uniform, 4 experts per board, T=256 | 134 | 288 (2.14× floor) | 1.65× LB | **1.54× LB** | 1.52× LB |
-| uniform, 4 experts per board, T=1024 | 538 | 1,217 (2.26× floor) | 1.54× LB | **1.39× LB** | |
+| uniform, 4 experts per board, T=1024 | 521 | 1,177 (2.26× floor) | 1.54× LB | **1.39× LB** | |
 | DeepSeek-R1 prefill, 1 expert per board, T=512 | | (floor only) | 3.66× floor | **1.13× floor** | |
 
 - For reference, the earlier study on its file traffic at T=256 had V5.5 at 1.71× LB, RA-V5.5
