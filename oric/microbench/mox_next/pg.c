@@ -431,3 +431,200 @@ int pg_plan_lg(int n, int m, const int32_t* tails, const int32_t* heads, int V, 
   free(off); free(in);
   return status;
 }
+
+// ---------------------------------------------------------------------------
+// Hop-lookahead planner ("HL"): the GPU-shaped form of the lookahead greedy.
+// It needs no all-pairs price tables: only this token's arc costs W (one table of the pool) and
+// the static hop distances H of the graph. A step attaches a remaining destination v
+//   (1) by one arc from a tree node u, or
+//   (2) through a relay u that is one arc away from the tree (a "tax" hop unless u is itself a
+//       remaining destination).
+// Rules, in order:
+//   a. Free first: if some v has a tree arc within (1 + theta) of v's cheapest in-arc, attach it
+//      through its cheapest tree arc.
+//   b. Otherwise take the step with the smallest
+//          (cost of the step - cheapest step cost for the same v) - gamma * cbar * Delta,
+//      Delta = total number of hops by which the step brings the other remaining destinations
+//      closer to the tree (MoX's lookahead score), cbar = mean arc cost of the table.
+//   c. If no destination is within two hops of the tree, extend the tree by one arc towards the
+//      nearest remaining destination, along a hop-shortest direction, cheapest arc first.
+// With unit costs this is MoX's V5.5 order (direct, free relays, taxed relays by Delta, far
+// destinations last) without counters; with a pool of cost tables the costs do the balancing.
+// H: [n][n] uint8 hop distances. theta < 0 disables rule a.
+
+int pg_plan_hl(int n, int m, const int32_t* tails, const int32_t* heads, int V, const double* w,
+               const uint8_t* H, int64_t R, const int32_t* roots, const int32_t* kcount, const int32_t* dests,
+               int kstride, const int32_t* table, double gamma, double theta, int64_t* loads,
+               int64_t* loads_tab, int32_t* out_arcs, int stride, int32_t* out_n, int threads) {
+  int status = 0;
+  memset(loads, 0, sizeof(int64_t) * m);
+  if (loads_tab) memset(loads_tab, 0, sizeof(int64_t) * (size_t)V * m);
+  int32_t* ioff = calloc(n + 1, sizeof(int32_t));
+  int32_t* ooff = calloc(n + 1, sizeof(int32_t));
+  int32_t* in = malloc(sizeof(int32_t) * (m > 0 ? m : 1));
+  int32_t* out = malloc(sizeof(int32_t) * (m > 0 ? m : 1));
+  for (int a = 0; a < m; a++) { ioff[heads[a] + 1]++; ooff[tails[a] + 1]++; }
+  for (int v = 0; v < n; v++) { ioff[v + 1] += ioff[v]; ooff[v + 1] += ooff[v]; }
+  int32_t* fi = malloc(sizeof(int32_t) * n);
+  int32_t* fo = malloc(sizeof(int32_t) * n);
+  memcpy(fi, ioff, sizeof(int32_t) * n);
+  memcpy(fo, ooff, sizeof(int32_t) * n);
+  for (int a = 0; a < m; a++) { in[fi[heads[a]]++] = a; out[fo[tails[a]]++] = a; }
+  free(fi); free(fo);
+  double* cbar = malloc(sizeof(double) * V);
+  for (int v = 0; v < V; v++) {
+    double s = 0;
+    for (int a = 0; a < m; a++) s += w[(size_t)v * m + a];
+    cbar[v] = s / m;
+  }
+#pragma omp parallel num_threads(threads)
+  {
+    int64_t* L = calloc(m, sizeof(int64_t));
+    int64_t* LT = loads_tab ? calloc((size_t)V * m, sizeof(int64_t)) : NULL;
+    uint32_t* stamp = calloc(n, sizeof(uint32_t));   // == cur: in the tree
+    uint32_t* hstamp = calloc(n, sizeof(uint32_t));  // == cur: h1/h1a valid (one arc from the tree)
+    float* h1 = malloc(sizeof(float) * n);           // cheapest arc cost tree -> node
+    int32_t* h1a = malloc(sizeof(int32_t) * n);      // that arc
+    int32_t* arcs = malloc(sizeof(int32_t) * n);
+    int32_t* tnode = malloc(sizeof(int32_t) * n);
+    int32_t rem[64], hd[64];                         // remaining destinations, their hop distance to the tree
+    double cmin[64];
+    uint32_t cur = 0;
+#pragma omp for schedule(static)
+    for (int64_t r = 0; r < R; r++) {
+      int k = kcount[r], tb = table[r], s = roots[r];
+      if (k > 64) { status = -2; continue; }
+      const double* W = w + (size_t)tb * m;
+      const double cb = cbar[tb];
+      const int32_t* dst = dests + r * (int64_t)kstride;
+      cur++;
+      if (cur == 0) { memset(stamp, 0, sizeof(uint32_t) * n); memset(hstamp, 0, sizeof(uint32_t) * n); cur = 1; }
+      int na = 0, nt = 0, nrem = k;
+      for (int j = 0; j < k; j++) { rem[j] = dst[j]; hd[j] = H[(size_t)s * n + dst[j]]; }
+      // add node y to the tree: refresh one-arc costs and hop distances
+#define ADD_NODE(y)                                                              \
+      do {                                                                       \
+        int y_ = (y);                                                            \
+        stamp[y_] = cur; tnode[nt++] = y_;                                       \
+        for (int e_ = ooff[y_]; e_ < ooff[y_ + 1]; e_++) {                       \
+          int a_ = out[e_], z_ = heads[a_];                                      \
+          if (hstamp[z_] != cur || W[a_] < h1[z_]) { hstamp[z_] = cur; h1[z_] = (float)W[a_]; h1a[z_] = a_; } \
+        }                                                                        \
+        for (int j_ = 0; j_ < nrem; j_++) {                                      \
+          int h_ = H[(size_t)y_ * n + rem[j_]];                                  \
+          if (h_ < hd[j_]) hd[j_] = h_;                                          \
+        }                                                                        \
+      } while (0)
+      ADD_NODE(s);
+      while (nrem > 0 && !status) {
+        int ba = -1, bu = -1;
+        // rule a: free first
+        if (theta >= 0) {
+          for (int j = 0; j < nrem && ba < 0; j++) {
+            int v = rem[j];
+            if (hstamp[v] != cur) continue;                    // not adjacent to the tree
+            double lb = INFINITY;
+            for (int e = ioff[v]; e < ioff[v + 1]; e++) if (W[in[e]] < lb) lb = W[in[e]];
+            if (h1[v] <= lb * (1.0 + theta) + 1e-12) { ba = h1a[v]; bu = tails[ba]; }
+          }
+        }
+        if (ba < 0) {
+          // rule b: best step over (v, u); first the cheapest step per v
+          int any = 0;
+          for (int j = 0; j < nrem; j++) {
+            int v = rem[j];
+            double c0 = INFINITY;
+            for (int e = ioff[v]; e < ioff[v + 1]; e++) {
+              int a = in[e], u = tails[a];
+              double c = stamp[u] == cur ? W[a] : (hstamp[u] == cur ? (double)h1[u] + W[a] : INFINITY);
+              if (c < c0) c0 = c;
+            }
+            cmin[j] = c0;
+            if (c0 < INFINITY) any = 1;
+          }
+          if (any) {
+            double best = INFINITY, bestc = INFINITY;
+            for (int j = 0; j < nrem; j++) {
+              if (!(cmin[j] < INFINITY)) continue;
+              int v = rem[j];
+              const uint8_t* Hv = H + (size_t)v * n;
+              for (int e = ioff[v]; e < ioff[v + 1]; e++) {
+                int a = in[e], u = tails[a];
+                int u_in = stamp[u] == cur;
+                if (!u_in && hstamp[u] != cur) continue;
+                double c = u_in ? W[a] : (double)h1[u] + W[a];
+                const uint8_t* Hu = H + (size_t)u * n;
+                int delta = 0;
+                for (int q = 0; q < nrem; q++) {
+                  int x = rem[q];
+                  if (x == v) continue;
+                  int nd = Hv[x];
+                  if (!u_in) {
+                    if (x == u) { delta += hd[q]; continue; }  // relay is itself a destination: free
+                    if (Hu[x] < nd) nd = Hu[x];
+                  }
+                  if (nd < hd[q]) delta += hd[q] - nd;
+                }
+                double score = (c - cmin[j]) - gamma * cb * delta;
+                if (score < best - 1e-12 || (score < best + 1e-12 && c < bestc - 1e-12)) {
+                  best = score; bestc = c; ba = a; bu = u;
+                }
+              }
+            }
+          } else {
+            // rule c: nobody within two hops; one arc towards the nearest remaining destination
+            int bj = 0;
+            for (int j = 1; j < nrem; j++) if (hd[j] < hd[bj]) bj = j;
+            int v = rem[bj];
+            double bc = INFINITY;
+            int best_a = -1;
+            for (int i = 0; i < nt; i++) {
+              int y = tnode[i];
+              if (H[(size_t)y * n + v] != hd[bj]) continue;
+              for (int e = ooff[y]; e < ooff[y + 1]; e++) {
+                int a = out[e], z = heads[a];
+                if (stamp[z] == cur || H[(size_t)z * n + v] != hd[bj] - 1) continue;
+                if (W[a] < bc) { bc = W[a]; best_a = a; }
+              }
+            }
+            if (best_a < 0) { status = -1; break; }
+            if (na >= n - 1) { status = -2; break; }
+            arcs[na++] = best_a;
+            ADD_NODE(heads[best_a]);
+            continue;
+          }
+        }
+        if (ba < 0) { status = -1; break; }
+        // commit: relay first (if new), then the destination
+        if (stamp[bu] != cur) {
+          if (na >= n - 1) { status = -2; break; }
+          arcs[na++] = h1a[bu];
+          ADD_NODE(bu);
+        }
+        if (na >= n - 1) { status = -2; break; }
+        arcs[na++] = ba;
+        ADD_NODE(heads[ba]);
+        int wv = 0;
+        for (int j = 0; j < nrem; j++) if (stamp[rem[j]] != cur) { rem[wv] = rem[j]; hd[wv] = hd[j]; wv++; }
+        nrem = wv;
+      }
+#undef ADD_NODE
+      if (status) continue;
+      for (int i = 0; i < na; i++) L[arcs[i]]++;
+      if (LT) for (int i = 0; i < na; i++) LT[(size_t)tb * m + arcs[i]]++;
+      if (out_arcs) {
+        if (na > stride) { status = -2; continue; }
+        memcpy(out_arcs + r * (int64_t)stride, arcs, sizeof(int32_t) * na);
+        out_n[r] = na;
+      }
+    }
+#pragma omp critical
+    {
+      for (int a = 0; a < m; a++) loads[a] += L[a];
+      if (LT) for (size_t i = 0; i < (size_t)V * m; i++) loads_tab[i] += LT[i];
+    }
+    free(L); free(LT); free(stamp); free(hstamp); free(h1); free(h1a); free(arcs); free(tnode);
+  }
+  free(ioff); free(ooff); free(in); free(out); free(cbar);
+  return status;
+}

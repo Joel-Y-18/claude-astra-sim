@@ -21,10 +21,14 @@ import lab
 import methods as M
 
 HERE = Path(__file__).resolve().parent
-ORACLES = {"greedy": lambda g, th: lab.Greedy(g, th), "spt": lambda g, th: lab.Greedy(g, th, mode=1),
+ORACLES = {"greedy": lambda g, th: lab.Greedy(g, th), "tm": lambda g, th: lab.Greedy(g, th), "spt": lambda g, th: lab.Greedy(g, th, mode=1),
            "lg": lambda g, th: lab.Greedy(g, th, mode=2), "tmp": lambda g, th: lab.Greedy(g, th, mode=0, polish=1),
            "lgp": lambda g, th: lab.Greedy(g, th, mode=2, polish=1),
            "sf": lambda g, th: lab.Greedy(g, th, mode=2, polish=1, safe_first=1.3),
+           "sfn": lambda g, th: lab.Greedy(g, th, mode=2, polish=0, safe_first=1.3),
+           "lgh": lambda g, th: lab.Greedy(g, th, mode=2, polish=0, gamma=0.5),
+           "hl": lambda g, th: lab.Hop(g, th), "hl0": lambda g, th: lab.Hop(g, th, theta=-1.0),
+           "hlh": lambda g, th: lab.Hop(g, th, gamma=0.5),
            "exact": lambda g, th: lab.Exact(g, th)}
 REGISTRY = {"B": M.Pool, "Q": M.Quantal, "T": M.Trained}
 
@@ -53,12 +57,9 @@ def make_instance(spec, G, T, args):
 
 
 def make_graph(name, G):
-    if name:
-        if name.startswith("rr"):                      # rr<n>d<d>: random regular
-            n, d = name[2:].split("d")
-            return lab.Graph.regular(int(n), int(d))
-        return lab.Graph.named(name)
-    return lab.Graph.named(f"expander{G}")
+    """Any name topos.load knows (expander*, exp64d16, hgx<n>, rr<n>d<d>, boardfly256, dragonfly114, ...)."""
+    import topos
+    return topos.load(name or f"expander{G}")
 
 
 def make_methods(specs, g, inst, threads):
@@ -75,6 +76,11 @@ def make_methods(specs, g, inst, threads):
             out.append(M.MoXFixed(g, mox, prior, "mox") if head == "mox"
                        else M.MoXUpdated(g, mox, prior, float(head[4:]), head))
         else:
+            if head == "MT":     # MoX-T defaults: safe-first lookahead greedy, 32 sample-split rounds
+                head = "T"
+                for k_, v_ in (("train", "sfn"), ("plan", "sfn"), ("R", 32), ("split", 1)):
+                    kw.setdefault(k_, v_)
+                label = spec.replace(":", "-") if "name=" not in spec else label
             if head == "Q":      # Q:beta=8:theta=0.3:polish=1:gamma=1 -> soft-min lookahead greedy
                 kw["oracle"] = lab.Greedy(g, threads, mode=2, polish=int(kw.pop("polish", 1)),
                                           safe_first=1.0 + float(kw.pop("theta", 0.3)) if kw.get("theta", 0.3) >= 0 else 0.0,
@@ -87,7 +93,7 @@ def make_methods(specs, g, inst, threads):
     return out
 
 
-def run(inst, g, meths, calls=0, lb_exact=None, log=print):
+def run(inst, g, meths, calls=0, lb_exact=None, log=lambda s: print(s, flush=True)):
     rows = []
     for t, (label, gp) in enumerate(inst):
         if calls and t >= calls:

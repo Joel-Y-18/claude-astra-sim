@@ -151,13 +151,14 @@ class Trained:
     """
 
     def __init__(self, g: Graph, train, plan, inst, R=16, H=0, eps=0.5, stride=4, warm=0.0, T0=512, name="T",
-                 split=0, every=1, same=0):
+                 split=0, every=1, same=0, lb=0):
         """split=1: sample-split training: round r plans only the tokens with index % R == r (disjoint
         slices, so the whole training costs ONE planning pass; this is the form the theory covers).
         every=k: retrain only every k-th call (the pool is up to k calls stale)."""
         self.g, self.train_o, self.plan_o, self.R, self.H, self.eps, self.stride, self.warm, self.name = \
             g, train, plan, R, H or R, eps, stride, warm, name
         self.split, self.every, self.same = split, every, same   # same=1: train on the call itself (hindsight)
+        self.exact = Exact(g) if lb else None    # lb=1: certified LP bound of every call (exact oracle, slow)
         self.pool = None
         self.fit(Batch(inst.offline(T0, 0xB0B)), 1)
 
@@ -190,6 +191,9 @@ class Trained:
         if self.same:
             self.fit(b, self.stride)
         L, _ = self.plan_o.route(b, np.array(self.pool) / g.cap, b.choice(t, len(self.pool)), by_table=False)
+        out = {f"{self.name}_max": float((L / g.cap).max()), f"{self.name}_copies": float(L.sum())}
+        if self.exact is not None:               # weak duality: valid for this call whatever the prices
+            out["lb_dual"] = self.exact.dual(b, np.mean(self.pool, axis=0))
         if t % self.every == 0 and not self.same:
             self.fit(b, self.stride)
-        return {f"{self.name}_max": float((L / g.cap).max()), f"{self.name}_copies": float(L.sum())}
+        return out

@@ -144,7 +144,17 @@ class Batch:
 def uniform_gp(G, E, K, T, seed, slot=None):
     """K distinct uniform experts per token; expert e on GPU slot[e] // (E/G) (contiguous by default)."""
     rng = np.random.default_rng(seed)
-    picks = np.argsort(rng.random((G, T, E)), axis=2)[:, :, :K]
+    if G * T * E <= 1 << 28:
+        picks = np.argsort(rng.random((G, T, E)), axis=2)[:, :, :K]
+    else:                                   # many experts: draw K ids and redraw the rare rows with repeats
+        picks = rng.integers(0, E, size=(G * T, K))
+        while True:
+            s = np.sort(picks, axis=1)
+            bad = np.flatnonzero((s[:, 1:] == s[:, :-1]).any(axis=1))
+            if bad.size == 0:
+                break
+            picks[bad] = rng.integers(0, E, size=(bad.size, K))
+        picks = picks.reshape(G, T, K)
     if slot is not None:
         picks = slot[picks]
     return (picks // (E // G)).astype(np.int32)
@@ -183,7 +193,41 @@ def _lib():
                                i32, i32, ctypes.c_int, i32, ctypes.c_double, i32, ctypes.c_int, ctypes.c_double, ctypes.c_double,
                                ctypes.c_uint64, ctypes.c_void_p, i64,
                                ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
+    u8 = P(dtype=np.uint8, flags="C_CONTIGUOUS")
+    lib.pg_plan_hl.argtypes = [ctypes.c_int, ctypes.c_int, i32, i32, ctypes.c_int, f64, u8, ctypes.c_int64, i32, i32,
+                               i32, ctypes.c_int, i32, ctypes.c_double, ctypes.c_double, i64, ctypes.c_void_p,
+                               ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
     return lib
+
+
+class Hop:
+    """Hop-lookahead planner (pg_plan_hl): arc costs of the token's table + static hop distances only.
+    No all-pairs price tables; this is the form meant for the GPU kernel."""
+    name = "hl"
+
+    def __init__(self, g: Graph, threads=THREADS, gamma=1.0, theta=0.3):
+        self.g, self.threads, self.gamma, self.theta, self.lib = g, threads, gamma, theta, _lib()
+        if not hasattr(g, "_hops8"):
+            g._hops8 = np.ascontiguousarray(np.minimum(g.hops(), 255).astype(np.uint8))
+        self.H = g._hops8
+
+    def route(self, b: Batch, W, choice=None, by_table=True, trees=False, seed=0):
+        g = self.g
+        Wc = np.ascontiguousarray(np.atleast_2d(W), dtype=np.float64)
+        V = Wc.shape[0]
+        choice = np.zeros(b.R, dtype=np.int32) if choice is None else np.ascontiguousarray(choice, dtype=np.int32)
+        loads = np.zeros(g.m, dtype=np.int64)
+        tab = np.zeros((V, g.m), dtype=np.int64) if by_table else None
+        stride = g.n - 1
+        arcs = np.full((b.R, stride), -1, dtype=np.int32) if trees else None
+        na = np.zeros(b.R, dtype=np.int32) if trees else None
+        rc = self.lib.pg_plan_hl(g.n, g.m, g.tails, g.heads, V, Wc, self.H, b.R, b.roots, b.kcount, b.dests,
+                                 b.dests.shape[1], choice, self.gamma, self.theta, loads,
+                                 tab.ctypes.data if by_table else None, arcs.ctypes.data if trees else None, stride,
+                                 na.ctypes.data if trees else None, self.threads)
+        if rc:
+            raise RuntimeError(f"pg_plan_hl failed ({rc})")
+        return (loads.astype(np.float64), None if tab is None else tab.astype(np.float64)) + ((arcs, na) if trees else ())
 
 
 class Greedy:

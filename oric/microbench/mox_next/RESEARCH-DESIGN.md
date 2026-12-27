@@ -16,11 +16,11 @@ Improve MoX (multicast-tree routing of MoE expert-parallel traffic on direct-con
 
 | # | Goal | Status |
 |---|---|---|
-| G1 | Fully parallel planning (one independent thread per token), minimal loss | in progress |
-| G2 | Simpler, conceptually pleasing algorithm instead of a stack of heuristics | in progress |
+| G1 | Fully parallel planning (one independent thread per token), minimal loss | done in the lab: MoX-T (F10); cost on uniform traffic 2–6% (F13); GPU timing open |
+| G2 | Simpler, conceptually pleasing algorithm instead of a stack of heuristics | MoX-T: one tree rule + one training rule (F10) |
 | G3 | Arbitrary degree; scale to 128+ GPUs and high-degree expanders | open |
-| G4 | Fix the co-selection failure (MoX 1.9x the optimum on real FLAME routing) | in progress |
-| G5 | A theoretical basis (in-call rounds are out: a planning pass takes ~200 us) | survey done |
+| G4 | Fix the co-selection failure (MoX 1.9x the optimum on real FLAME routing) | done: 1.09–1.28× the optimum on FLAME (F11); 1.14× the floor on Qwen3-30B (F9) |
+| G5 | A theoretical basis (in-call rounds are out: a planning pass takes ~200 us) | survey done; proof note being written (`theory/`) |
 | G6 | Work on topologies other than random expanders (BoardFly converges poorly) | open |
 
 Method rules from the user: analytical max-link-load is the main proxy; ASTRA-sim only for small
@@ -170,6 +170,82 @@ median over calls after the first; the floor is a lower bound, so these bound th
   also the form the theory covers (stochastic MWU with unbiased gains; theory survey §6.1 A′).
 - The first call uses a pool trained on uniform-random tokens and is poor on skewed traffic
   (2.08 vs MoX 1.90 on Qwen): a start-up cost of one call.
+
+**F10. The proposed algorithm, "MoX-T" (default configuration since 2026-12-27).**
+- *Planner* (critical path, one fully parallel pass, no counters, no communication): token i takes
+  cost table h(i) = hash(source, position) mod R and builds its tree with the safe-first lookahead
+  greedy (F3) under that table.
+- *Trainer* (background, between calls): the R cost tables are the price vectors of R rounds of
+  multiplicative weights run on the previous call's tokens, **sample-split**: round r plans only
+  the tokens with position ≡ r (mod R), with the planner's own builder, and adds their link loads
+  to the cumulative loads that set the next prices (p ∝ exp(ε·C/W), ε = 0.5). All R rounds together
+  cost one planning pass. R = 32.
+- In `xp.py`: method spec `MT` (= `T:train=sfn:plan=sfn:R=32:split=1`).
+
+**F11. FLAME-1.7B suite** (`suite_flame.sh`, `report_flame.py`; 44 calls per layer; medians over
+calls 4–43 of load ÷ LB; last two columns: the last call against its dedicated optimum bracket):
+
+| GPUs | Layer | MoX fixed | MoX η=0.25 | MoX η=1 | B exact (earlier) | **MoX-T** | MoX-T ÷ MoX fixed | last call ÷ optimum: MoX fixed | MoX-T |
+|---|---|---|---|---|---|---|---|---|---|
+| 32 | 02 | 1.39 | 1.37 | 1.37 | 1.53 | **1.11** | 0.85 | 1.43–1.49 | 1.11–1.16 |
+| 32 | 06 | 1.59 | 1.55 | 1.54 | 1.45 | **1.14** | 0.73 | 1.63–1.67 | 1.09–1.11 |
+| 32 | 10 | 1.45 | 1.40 | 1.37 | 1.45 | **1.19** | 0.83 | 1.44–1.49 | 1.20–1.24 |
+| 32 | 12 | 1.39 | 1.37 | 1.35 | 1.40 | **1.17** | 0.84 | 1.41–1.46 | 1.10–1.14 |
+| 32 | 14 | 1.73 | 1.70 | 1.70 | 1.44 | **1.22** | 0.73 | 1.71–1.78 | 1.14–1.19 |
+| 32 | 18 | 1.43 | 1.33 | 1.32 | 1.53 | **1.21** | 0.86 | 1.36–1.43 | 1.16–1.21 |
+| 64 | 02 | 1.75 | 1.71 | 1.68 | 2.06 | **1.16** | 0.71 | 1.71–1.81 | 1.12–1.18 |
+| 64 | 06 | 1.45 | 1.37 | 1.31 | 1.50 | **1.17** | 0.83 | 1.44–1.47 | 1.12–1.15 |
+| 64 | 10 | 2.17 | 2.08 | 2.05 | 1.49 | **1.19** | 0.56 | 2.00–2.10 | 1.10–1.16 |
+| 64 | 14 | 2.45 | 2.27 | 2.28 | 1.76 | **1.22** | 0.50 | 2.43–2.58 | 1.20–1.28 |
+| 32 | mean | 1.50 | 1.45 | 1.44 | 1.47 | **1.17** | 0.81 | | |
+| 64 | mean | 1.96 | 1.86 | 1.83 | 1.70 | **1.18** | 0.65 | | |
+
+- The busiest link is 19% lower than MoX at 32 GPUs and 35% lower at 64 GPUs, on every layer.
+- MoX is 1.4–2.6× the optimum on these batches; MoX-T is 1.09–1.28×.
+
+**F12. How much training, and what is left** (FLAME layer 10; load ÷ LB, median over all calls):
+
+| Training of the pool | 64 GPUs | 32 GPUs |
+|---|---|---|
+| sample-split, R = 16 / 32 / 64 / 128 (one pass of work each) | 1.24 / 1.18 / 1.18 / 1.18 | 1.19 / 1.19 / 1.19 / 1.19 |
+| R = 32 full rounds on the whole previous call (32 passes) | 1.18 | 1.19 |
+| R = 64 full rounds | 1.17 | 1.19 |
+| hindsight: trained on the call itself (not deployable; = in-call rounds) | 1.14 | 1.06 |
+
+- Sample-split with R = 32 is as good as 32 full rounds: more training work buys nothing.
+- The gap between next-call and hindsight (4% at 64 GPUs, 12% at 32) is the price of planning a
+  call before seeing it: the pool is fitted to the previous call's tokens and the fresh call's
+  loads fluctuate around their means. In-call rounds would recover it but cost R planning passes.
+
+**F13. Uniform traffic (the MoX paper's model): MoX-T is a few percent behind MoX there.**
+K = 8, 4 experts per GPU, load ÷ floor, median over 12 (T=1024) or 8 (T=5120) calls:
+
+| | 16 GPUs | 32 GPUs | 64 GPUs |
+|---|---|---|---|
+| T = 1024: MoX fixed / MoX η=0.25 / MoX-T | 1.05 / 1.05 / 1.12 | 1.12 / 1.12 / 1.19 | 1.40 / 1.37 / 1.42 |
+| T = 5120: MoX fixed / MoX η=0.25 / MoX-T | 1.03 / 1.03 / 1.07 | 1.11 / 1.10 / 1.14 | |
+| T = 1024, MoX-T trained in hindsight | | 1.12 (= MoX) | |
+
+- With hindsight training MoX-T equals MoX, so the deficit is not a weaker plan. It is the noise
+  of deciding every token independently of the others (F4): ≈ 6% at T=1024, 2–3% at T=5120.
+  MoX's per-source counters see the realised traffic of the call; no parallel planner can.
+- This is the honest cost of full parallelism, and it shrinks with the batch size.
+
+**F14. Which builder inside the pipeline** (sample-split R=32, train and plan with the same one):
+
+| Builder | FLAME L10, 64 GPUs (÷LB) | copies vs MoX | Qwen3-30B, 64 GPUs (÷floor) |
+|---|---|---|---|
+| shortest-path tree (unicast-like) | | | 1.37 |
+| TM greedy / + polish | 1.33 / 1.31 | +6.9% / +5.9% | 1.14 / 1.14 |
+| lookahead greedy / + polish | 1.20 / 1.20 | +2.2% / +2.0% | 1.16 / 1.15 |
+| **safe-first lookahead greedy** / + polish | **1.19** / 1.18 | +0.7% / +0.7% | 1.15 / 1.14 |
+| hop-lookahead (HL: link costs + hop distances only, no price tables) | 1.21 | | 1.18 |
+
+- The polish pass buys nothing in the pipeline: dropped. Safe-first is worth 1–2% and makes the
+  builder cheaper. Plain TM is as good on skew-dominated traffic but loses 10% where relays are
+  many (one expert per GPU).
+- HL needs no all-pairs price tables (so no shortest-path computation in the trainer and a kernel
+  shaped like the existing GPU planner) and is 0–3% behind. Candidate for the GPU kernel.
 
 ## 6. Experiment log
 

@@ -18,7 +18,8 @@ names = [n for n in sorted({k[:-4] for r in rows for k in r if k.endswith("_max"
          if not a.only or n in a.only]
 n = len(rows)
 bounds = a.phases or sorted({0, min(8, n), min(24, n), n})
-print(f"{a.file.split('/')[-1]}: {n} calls; median of load / " + (a.vs or ("LB" if ref else "floor")))
+has_lb = bool(ref) or any("lb_dual" in r for r in rows)
+print(f"{a.file.split('/')[-1]}: {n} calls; median of load / " + (a.vs or ("LB" if has_lb else "floor")))
 print(f"  {'method':22s}" + "".join(f"{f'calls {lo}-{hi - 1}':>14s}" for lo, hi in zip(bounds[:-1], bounds[1:])) + f"{'all':>10s}")
 for nm in names:
     cells = []
@@ -27,7 +28,8 @@ for nm in names:
         for r in rows[lo:hi]:
             if f"{nm}_max" not in r:
                 continue
-            den = r[f"{a.vs}_max"] if a.vs else max(r["floor"], ref[r["call"]]["lb_dual"]) if r["call"] in ref else r["floor"]
+            den = r[f"{a.vs}_max"] if a.vs else max(r["floor"], ref[r["call"]]["lb_dual"]) if r["call"] in ref \
+                else max(r["floor"], r.get("lb_dual", 0.0))
             v.append(r[f"{nm}_max"] / den)
         cells.append(f"{np.median(v):.3f}" if v else "-")
     print(f"  {nm:22s}" + "".join(f"{c:>14s}" for c in cells[:-1]) + f"{cells[-1]:>10s}")
