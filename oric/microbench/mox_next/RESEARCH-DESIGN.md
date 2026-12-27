@@ -6,7 +6,7 @@ Earlier knowledge: `../routing_baselines/design.md` (read §0, §4, §5, §9.10�
 notes in `notes/` (digest of the guides and the GPU planner, trace survey, theory survey).
 
 Contents: 0 summary · 1 goals · 2 setup and rules · 3 the lab (code) · 4 data · 5 findings
-(F1–F26, in the order they were found; negative results are marked) · 6 experiment log and how to
+(F1–F28, in the order they were found; negative results and limits are marked) · 6 experiment log and how to
 reproduce · 7 open questions and limits · 8 pitfalls.
 
 ---
@@ -71,9 +71,9 @@ reproduce · 7 open questions and limits · 8 pitfalls.
   (F26).
 
 **Not solved / limits** (§7): the gap to hindsight training (4–12% at degree 8, ~30% at degree
-64) needs in-call feedback that two cheap schemes did not deliver (F18); the theorem's constants
-are far from the measured behaviour; MoX-T's first call after start-up uses tables trained on
-uniform traffic.
+64) needs in-call feedback that two cheap schemes did not deliver (F18); an abrupt change of the
+routing costs one call that is worse than MoX (F28); the theorem's constants are far from the
+measured behaviour; MoX-T's first call after start-up uses tables trained on uniform traffic.
 
 ---
 
@@ -228,8 +228,8 @@ FLAME layer 10 (training checkpoints 1,100 iterations apart, 4 batches each), lo
 | T, R=32, trained on 1/4 | 1.28 / 1.29 / 1.28 | 1.27 / 1.27 / 1.24 |
 | T, R=32, trained on all of it | **1.17 / 1.18 / 1.19** | |
 
-- T is good from the second call on, also across the routing collapse at checkpoint 3300
-  (calls 8–11), where every across-call learner of the earlier study got worse.
+- T is good from the second call on. **Correction (F28):** the phase medians hide the two calls at
+  the boundaries of the routing collapse (calls 8 and 12), where T is much worse for one call.
 - ε = 0.25 / 0.5 / 1 make no difference (1.29–1.30). R=16 ≈ R=32 (1.29); R=8 is worse (1.42).
   A warm start from the previous pool does not help.
 - Builders, trained and deployed consistently: SF.3+polish 1.29, LG+polish 1.29, TM+polish 1.38.
@@ -620,6 +620,29 @@ degree 8, load ÷ floor):
   within 15–22% of the floor and MoX-T gains 0–8%; on one layer it is 1% behind.
 - Pattern over all traces: the fewer experts per GPU and the more skewed or co-selected the
   routing, the larger MoX's loss and MoX-T's gain.
+
+**F28 (limit, found 2026-12-27 evening while answering a question). Abrupt traffic changes cost
+MoX-T one bad call.** In the FLAME runs consecutive checkpoints are 1,100 training iterations
+apart, so every fourth call is the first after a jump, and calls 8 and 12 enter and leave the
+routing collapse of checkpoint 3300. Load ÷ LB over the suite's layers (median, range):
+
+| Call | 32 GPUs: MoX-T / MoX fixed / MoX η=1 | 64 GPUs: MoX-T / MoX fixed / MoX η=1 |
+|---|---|---|
+| inside a checkpoint (tables trained on a call of the same checkpoint) | 1.17 | 1.17 |
+| first call after an ordinary 1,100-iteration jump | 1.22 (1.15–1.92) / 1.43 / 1.38 | 1.34 (1.20–2.25) / 1.84 / 1.92 |
+| call entering the collapse | **3.29 (2.12–4.22)** / 2.66 / 2.70 | **4.26 (3.37–4.46)** / 3.16 / 3.42 |
+| call leaving the collapse | **2.46 (2.08–2.77)** / 1.46 / 1.70 | **3.13 (2.67–3.21)** / 1.80 / 1.99 |
+
+- Ordinary drift over 1,100 iterations costs 5–17 points for one call and MoX-T stays ahead of MoX.
+- When the routing changes completely from one call to the next, tables trained on the old
+  traffic are worse than MoX's neutral weights for that one call (by 25–70%); the next call is
+  fine again because the tables are retrained. This is the drift term of the theory, visible.
+- In real training consecutive calls are one iteration apart, not 1,100, so jumps of this size
+  should be rare; a genuine sudden collapse would still cost one call. No detector can help the
+  first call (it is planned before its traffic is seen). A cheap mitigation, untested: mix a few
+  neutral (uniform-cost) tables into the pool so that part of the traffic is always planned
+  without assumptions.
+- Earlier statements that MoX-T is unaffected by the collapse (F8) were wrong and are corrected.
 
 ## 6. Experiment log and how to reproduce
 
